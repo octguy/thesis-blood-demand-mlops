@@ -480,148 +480,9 @@
   },
   {
    "id": 2,
-   "type": "row",
-   "title": "Days in the time range",
-   "collapsed": false,
-   "gridPos": {
-    "x": 0,
-    "y": 4,
-    "w": 24,
-    "h": 1
-   },
-   "panels": []
-  },
-  {
-   "id": 3,
    "type": "stat",
-   "title": "Environment",
-   "description": "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.",
-   "datasource": {
-    "type": "grafana-postgresql-datasource",
-    "uid": "${env}"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 5,
-    "w": 12,
-    "h": 3
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "${env}"
-     },
-     "rawSql": "SELECT CASE '${env}'::text WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}'::text END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD')), '—') AS value",
-     "rawQuery": true,
-     "editorMode": "code",
-     "format": "table"
-    }
-   ],
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "/^value$/"
-    },
-    "textMode": "value",
-    "colorMode": "value",
-    "graphMode": "none",
-    "wideLayout": true,
-    "text": {
-     "valueSize": 22
-    }
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "—",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": []
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 4,
-   "type": "stat",
-   "title": "Champion",
-   "description": "Version serving the forecast on the day shown, and the date it started serving.",
-   "datasource": {
-    "type": "grafana-postgresql-datasource",
-    "uid": "${env}"
-   },
-   "gridPos": {
-    "x": 12,
-    "y": 5,
-    "w": 12,
-    "h": 3
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "${env}"
-     },
-     "rawSql": "SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || ( SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD')), '') FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY target_date DESC LIMIT 1) f) AS value",
-     "rawQuery": true,
-     "editorMode": "code",
-     "format": "table"
-    }
-   ],
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "/^value$/"
-    },
-    "textMode": "value",
-    "colorMode": "value",
-    "graphMode": "none",
-    "wideLayout": true,
-    "text": {
-     "valueSize": 16
-    }
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "—",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": []
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 5,
-   "type": "stat",
-   "title": "Pipeline · latest",
-   "description": "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.",
+   "title": "Pipeline",
+   "description": "Status of the most recent nightly attempt.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
@@ -629,7 +490,7 @@
    "gridPos": {
     "x": 0,
     "y": 1,
-    "w": 4,
+    "w": 3,
     "h": 3
    },
    "targets": [
@@ -639,7 +500,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT CASE WHEN (SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1) = 'failed' THEN 'failed' WHEN COALESCE((((SELECT value FROM state WHERE key = 'replay_completed'))::jsonb #>> '{}') IN ('true', '1'), false) THEN 'period finished' WHEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') IS NULL THEN 'no night yet' WHEN (SELECT value FROM state WHERE key = 'schedule') IS NULL OR (((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}') IS NULL THEN 'no schedule stored' WHEN EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM (((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}')::timestamptz) > CASE WHEN (((SELECT value FROM state WHERE key = 'schedule'))::jsonb #>> '{every_seconds}')::float8 IS NULL THEN 93600 ELSE GREATEST(900, 3 * (((SELECT value FROM state WHERE key = 'schedule'))::jsonb #>> '{every_seconds}')::float8) END THEN 'late' ELSE 'on time' END AS value",
+     "rawSql": "SELECT COALESCE((SELECT CASE WHEN status = 'started' THEN 'running' ELSE status END FROM night_runs ORDER BY rowid DESC LIMIT 1), CASE WHEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') IS NULL THEN 'no night yet' ELSE 'ok' END) AS value",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -679,21 +540,21 @@
       {
        "type": "value",
        "options": {
-        "on time": {
-         "text": "on time",
+        "ok": {
+         "text": "ok",
          "color": "green"
         },
-        "late": {
-         "text": "late",
-         "color": "orange"
+        "running": {
+         "text": "running",
+         "color": "blue"
         },
         "failed": {
          "text": "failed",
          "color": "red"
         },
-        "period finished": {
-         "text": "period finished",
-         "color": "blue"
+        "interrupted": {
+         "text": "interrupted",
+         "color": "orange"
         }
        }
       }
@@ -703,18 +564,18 @@
    }
   },
   {
-   "id": 6,
+   "id": 3,
    "type": "stat",
-   "title": "Last run · latest",
-   "description": "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.",
+   "title": "Last run",
+   "description": "Forecast day and duration of the most recent attempt. The last successful run ended at ${real_clock}.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 4,
+    "x": 3,
     "y": 1,
-    "w": 5,
+    "w": 6,
     "h": 3
    },
    "targets": [
@@ -724,7 +585,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT CASE WHEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') IS NULL THEN 'no night yet' ELSE 'night of ' || (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') || ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN 'finished ' || COALESCE(to_char(((((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}'))::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC', 'at an unknown time') ELSE 'day ' || (((((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}'))::date - ((((SELECT value FROM state WHERE key = 'ops_start'))::jsonb #>> '{}'))::date + 1) || COALESCE(' of ' || (((((SELECT value FROM state WHERE key = 'ops_end'))::jsonb #>> '{}'))::date - ((((SELECT value FROM state WHERE key = 'ops_start'))::jsonb #>> '{}'))::date + 1), '') END END AS value",
+     "rawSql": "SELECT COALESCE((SELECT 'night of ' || forecast_date || CASE WHEN seconds IS NULL THEN ' · ' || CASE WHEN status = 'started' THEN 'running' ELSE status END ELSE ' · ' || to_char(seconds, 'FM99999990.0') || ' s' END FROM night_runs ORDER BY rowid DESC LIMIT 1), 'night of ' || (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}'), 'no night yet') AS value",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -766,9 +627,9 @@
    }
   },
   {
-   "id": 7,
+   "id": 4,
    "type": "stat",
-   "title": "Shadow active · latest",
+   "title": "Shadow active",
    "description": "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
@@ -840,9 +701,9 @@
    }
   },
   {
-   "id": 8,
+   "id": 5,
    "type": "stat",
-   "title": "Next step · latest",
+   "title": "Next step",
    "description": "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. trial: the day on which the running trial is decided.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
@@ -903,9 +764,9 @@
    }
   },
   {
-   "id": 9,
+   "id": 6,
    "type": "stat",
-   "title": "Model changes · latest",
+   "title": "Model changes",
    "description": "Automatic: checks, trials and changes of the model in service run by themselves. Paused: a person stopped them; forecasts go on.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
@@ -983,6 +844,155 @@
      ]
     },
     "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "row",
+   "title": "Days in the time range",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Environment",
+   "description": "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${env}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 3
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "rawSql": "SELECT CASE '${env}'::text WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}'::text END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD')), '—') AS value",
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "textMode": "value",
+    "colorMode": "value",
+    "graphMode": "none",
+    "wideLayout": true,
+    "text": {
+     "valueSize": 22
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "—",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 9,
+   "type": "stat",
+   "title": "Champion (version in service)",
+   "description": "Version serving the forecast on the day shown, and the date it started serving.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${env}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 3
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "rawSql": "SELECT 'v' || f.model_version || COALESCE(' since ' || ( SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD')), '') AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY target_date DESC LIMIT 1) AS model_version) f",
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "textMode": "value",
+    "colorMode": "value",
+    "graphMode": "none",
+    "wideLayout": true,
+    "text": {
+     "valueSize": 22
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "—",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "value"
+      },
+      "properties": [
+       {"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.value_link}", "targetBlank": true}]}
+      ]
+     }
+    ]
    }
   },
   {
@@ -1173,7 +1183,7 @@
    "id": 11,
    "type": "table",
    "title": "Flow runs",
-   "description": "One row per attempt of a night, newest first; above them the nights that still have no forecast because the last attempt failed or was interrupted. repaired later: a later attempt of the same night succeeded. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. status: opens the log of the night where its address was kept; without an address it is plain text. An attempt without a forecast has no model, dataset, configuration or commit.",
+   "description": "One row per attempt, newest first. Unresolved failures and interruptions come first. Repaired later means a retry succeeded. Day is the forecast date. Dataset gives the data version and its last day. Seconds covers the whole night. MLflow Duration covers only writing the record. Open the model version, that night’s config.yaml or the nightly run in MLflow. Status opens the log when available.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
@@ -1191,7 +1201,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL THEN LEAST(v.last_data_date, ((n.forecast_date)::date + (-1)::int)::text) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'configurations'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'configurations'))::jsonb ELSE '[]'::jsonb END) AS c(value) WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS \"commit\", n.seconds, CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN ' · ' || to_char((n.started_at)::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || COALESCE(' – ' || to_char((n.finished_at)::timestamptz AT TIME ZONE 'UTC', 'HH24:MI:SS'), ', end not recorded') || ' UTC' ELSE '' END AS run, CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link, CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' WHEN (SELECT t.config_sha256 FROM forecasts t WHERE t.model_version = f.model_version ORDER BY t.target_date LIMIT 1) = f.config_sha256 AND (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') IS NOT NULL AND (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') || '/runs/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') || '/artifacts/config.yaml' WHEN v.mlflow_run_id IS NOT NULL AND (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link, CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link, n.log AS status_link FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id, CASE WHEN COALESCE((SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent), '') != '' THEN (SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent) WHEN '__PREFECT_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' OR COALESCE(flow_run_id, '') = '' OR COALESCE((SELECT (SELECT runner FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS runner) absent), 'Prefect') != 'Prefect' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log, status != 'ok' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.forecast_date = night_runs.forecast_date AND m.rowid > night_runs.rowid AND m.status = 'ok') AS repaired, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE EXTRACT(EPOCH FROM (forecast_date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok' ORDER BY CASE WHEN n.repaired THEN 2 WHEN n.status_now = 'failed' THEN 0 WHEN n.status_now = 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC",
+     "rawSql": "SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, 'none') AS model, CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL THEN LEAST(v.last_data_date, ((n.forecast_date)::date + (-1)::int)::text) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset, CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'configurations'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'configurations'))::jsonb ELSE '[]'::jsonb END) AS c(value) WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration, CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS \"commit\", n.seconds, CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN ' · ' || to_char((n.started_at)::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || COALESCE(' – ' || to_char((n.finished_at)::timestamptz AT TIME ZONE 'UTC', 'HH24:MI:SS'), ', end not recorded') || ' UTC' ELSE '' END AS run, CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link, CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' WHEN v.mlflow_run_id IS NOT NULL AND (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link, CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning&startTimeLabel=ALL' END AS run_link, n.log AS status_link FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id, CASE WHEN COALESCE((SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent), '') != '' THEN (SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent) WHEN '__PREFECT_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' OR COALESCE(flow_run_id, '') = '' OR COALESCE((SELECT (SELECT runner FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS runner) absent), 'Prefect') != 'Prefect' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log, status != 'ok' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.forecast_date = night_runs.forecast_date AND m.rowid > night_runs.rowid AND m.status = 'ok') AS repaired, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE EXTRACT(EPOCH FROM (forecast_date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok' ORDER BY CASE WHEN n.repaired THEN 2 WHEN n.status_now = 'failed' THEN 0 WHEN n.status_now = 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -3416,7 +3426,7 @@
    "id": 18,
    "type": "timeseries",
    "title": "Night duration (s)",
-   "description": "Real seconds each nightly run took, by the day it forecasts. Red: failed attempts, at the time they ran. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
+   "description": "Real seconds each nightly run took, by the day it forecasts. Red points show failed attempts on the forecast day. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"

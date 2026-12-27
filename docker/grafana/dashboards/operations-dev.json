@@ -502,148 +502,9 @@
    "panels": []
   },
   {
-   "id": 2,
-   "type": "row",
-   "title": "Days in the time range",
-   "collapsed": false,
-   "gridPos": {
-    "x": 0,
-    "y": 4,
-    "w": 24,
-    "h": 1
-   },
-   "panels": []
-  },
-  {
-   "id": 3,
-   "type": "stat",
-   "title": "Environment",
-   "description": "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.",
-   "datasource": {
-    "type": "frser-sqlite-datasource",
-    "uid": "${env}"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 5,
-    "w": 12,
-    "h": 3
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "datasource": {
-      "type": "frser-sqlite-datasource",
-      "uid": "${env}"
-     },
-     "queryType": "table",
-     "rawQueryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')), '—') AS value",
-     "queryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')), '—') AS value",
-     "timeColumns": []
-    }
-   ],
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "/^value$/"
-    },
-    "textMode": "value",
-    "colorMode": "value",
-    "graphMode": "none",
-    "wideLayout": true,
-    "text": {
-     "valueSize": 22
-    }
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "—",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": []
-    },
-    "overrides": []
-   }
-  },
-  {
    "id": 4,
    "type": "stat",
-   "title": "Champion",
-   "description": "Version serving the forecast on the day shown, and the date it started serving.",
-   "datasource": {
-    "type": "frser-sqlite-datasource",
-    "uid": "${env}"
-   },
-   "gridPos": {
-    "x": 12,
-    "y": 5,
-    "w": 12,
-    "h": 3
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "datasource": {
-      "type": "frser-sqlite-datasource",
-      "uid": "${env}"
-     },
-     "queryType": "table",
-     "rawQueryText": "SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || ( SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= date($__to / 1000, 'unixepoch')), '') FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch') ORDER BY target_date DESC LIMIT 1) f) AS value",
-     "queryText": "SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || ( SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= date($__to / 1000, 'unixepoch')), '') FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch') ORDER BY target_date DESC LIMIT 1) f) AS value",
-     "timeColumns": []
-    }
-   ],
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "/^value$/"
-    },
-    "textMode": "value",
-    "colorMode": "value",
-    "graphMode": "none",
-    "wideLayout": true,
-    "text": {
-     "valueSize": 16
-    }
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "—",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": []
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 7,
-   "type": "stat",
-   "title": "Shadow active · latest",
+   "title": "Shadow active",
    "description": "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.",
    "datasource": {
     "type": "frser-sqlite-datasource",
@@ -715,9 +576,9 @@
    }
   },
   {
-   "id": 8,
+   "id": 5,
    "type": "stat",
-   "title": "Next step · latest",
+   "title": "Next step",
    "description": "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. trial: the day on which the running trial is decided.",
    "datasource": {
     "type": "frser-sqlite-datasource",
@@ -778,9 +639,9 @@
    }
   },
   {
-   "id": 9,
+   "id": 6,
    "type": "stat",
-   "title": "Model changes · latest",
+   "title": "Model changes",
    "description": "Automatic: checks, trials and changes of the model in service run by themselves. Paused: a person stopped them; forecasts go on.",
    "datasource": {
     "type": "frser-sqlite-datasource",
@@ -856,6 +717,145 @@
        }
       }
      ]
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 7,
+   "type": "row",
+   "title": "Days in the time range",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Environment",
+   "description": "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.",
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "${env}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 3
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "queryType": "table",
+     "rawQueryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')), '—') AS value",
+     "queryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')), '—') AS value",
+     "timeColumns": []
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "textMode": "value",
+    "colorMode": "value",
+    "graphMode": "none",
+    "wideLayout": true,
+    "text": {
+     "valueSize": 22
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "—",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 9,
+   "type": "stat",
+   "title": "Champion (version in service)",
+   "description": "Version serving the forecast on the day shown, and the date it started serving.",
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "${env}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 3
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "queryType": "table",
+     "rawQueryText": "SELECT 'v' || f.model_version || COALESCE(' since ' || ( SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= date($__to / 1000, 'unixepoch')), '') AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch') ORDER BY target_date DESC LIMIT 1) AS model_version) f",
+     "queryText": "SELECT 'v' || f.model_version || COALESCE(' since ' || ( SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= date($__to / 1000, 'unixepoch')), '') AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch') ORDER BY target_date DESC LIMIT 1) AS model_version) f",
+     "timeColumns": []
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "textMode": "value",
+    "colorMode": "value",
+    "graphMode": "none",
+    "wideLayout": true,
+    "text": {
+     "valueSize": 22
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "—",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": []
     },
     "overrides": []
    }

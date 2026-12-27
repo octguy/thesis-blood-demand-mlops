@@ -81,27 +81,19 @@ def within(column):
 
 
 LIVE = f"COALESCE({text(state('run_mode'))}, 'replay') = 'live'"
-FIRST_DAY, END_DAY, RAN_AT = text(state("ops_start")), text(state("ops_end")), text(state("last_run_at"))
-NIGHT_OF = f"(({LAST_DAY})::date - ({FIRST_DAY})::date + 1) || COALESCE(' of ' || (({END_DAY})::date - ({FIRST_DAY})::date + 1), '')"
-OVERDUE = (f"EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM {RAN_AT}::timestamptz) > CASE WHEN {num(state('schedule'), 'every_seconds')} IS NULL THEN 93600 "
-           f"ELSE GREATEST(900, 3 * {num(state('schedule'), 'every_seconds')}) END")
-
-
+FIRST_DAY, RAN_AT = text(state("ops_start")), text(state("last_run_at"))
 def clock(value, form="YYYY-MM-DD HH24:MI"):
     return f"to_char(({value})::timestamptz AT TIME ZONE 'UTC', '{form}')"
 
 
 PIPELINE = f"""
-SELECT CASE
-  WHEN (SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1) = 'failed' THEN 'failed'
-  WHEN {true(state('replay_completed'))} THEN 'period finished'
-  WHEN {LAST_DAY} IS NULL THEN 'no night yet'
-  WHEN {state('schedule')} IS NULL OR {RAN_AT} IS NULL THEN 'no schedule stored'
-  WHEN {OVERDUE} THEN 'late' ELSE 'on time' END AS value
+SELECT COALESCE((SELECT CASE WHEN status = 'started' THEN 'running' ELSE status END FROM night_runs ORDER BY rowid DESC LIMIT 1),
+                CASE WHEN {LAST_DAY} IS NULL THEN 'no night yet' ELSE 'ok' END) AS value
 """
 LAST_RUN = f"""
-SELECT CASE WHEN {LAST_DAY} IS NULL THEN 'no night yet'
-  ELSE 'night of ' || {LAST_DAY} || ' · ' || CASE WHEN {LIVE} THEN 'finished ' || COALESCE({clock(RAN_AT)} || ' UTC', 'at an unknown time') ELSE 'day ' || {NIGHT_OF} END END AS value
+SELECT COALESCE((SELECT 'night of ' || forecast_date || CASE WHEN seconds IS NULL THEN ' · ' || CASE WHEN status = 'started' THEN 'running' ELSE status END
+       ELSE ' · ' || {fixed('seconds', 1)} || ' s' END FROM night_runs ORDER BY rowid DESC LIMIT 1),
+       'night of ' || {LAST_DAY}, 'no night yet') AS value
 """
 REAL_CLOCK = f"SELECT COALESCE({clock(RAN_AT)} || ' UTC', 'not recorded') AS value"
 ENVIRONMENT = f"""
@@ -109,9 +101,11 @@ SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'D
   COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}), '—') AS value
 """
 CHAMPION = f"""
-SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
+SELECT 'v' || f.model_version || COALESCE(' since ' || (
   SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}), '')
-  FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) f) AS value
+  AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
+  || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link
+FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) AS model_version) f
 """
 CHALLENGER = f"SELECT COALESCE({text(state('shadow_flag'), 'text')}, 'not recorded') AS value"
 KIND = text(state("policy"), "kind")
@@ -253,10 +247,6 @@ SELECT {epoch('forecast_date')} AS time,
   CASE WHEN status = 'interrupted' THEN 0 END AS interrupted
 FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast_date, id
 """
-TRAINING_RUN = f"(({state('runs')})::jsonb -> f.model_version ->> 'run_id')"
-TRAINING_EXP = f"(({state('runs')})::jsonb -> f.model_version ->> 'experiment_id')"
-
-TRAINED_WITH = "(SELECT t.config_sha256 FROM forecasts t WHERE t.model_version = f.model_version ORDER BY t.target_date LIMIT 1)"
 NIGHTS_EXPERIMENT = text(state("nights_experiment"))
 
 
@@ -267,19 +257,18 @@ def later_column(name):
 
 LOG_URL, RUNNER = later_column("log_url"), later_column("runner")
 FLOW_RUNS = f"""
-SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
-  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
+SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, 'none') AS model,
+  CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
     THEN LEAST(v.last_data_date, {later('n.forecast_date', -1)}) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset,
-  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM {each(state('configurations'))} AS c(value)
+  CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM {each(state('configurations'))} AS c(value)
     WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
-  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
+  CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
   CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END
     || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
-    WHEN {TRAINED_WITH} = f.config_sha256 AND {TRAINING_RUN} IS NOT NULL AND {TRAINING_EXP} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml'
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
-  CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning&startTimeLabel=ALL' END AS run_link,
   n.log AS status_link
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
     CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''

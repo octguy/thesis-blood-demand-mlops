@@ -114,11 +114,11 @@ def connect(db):
     return conn
 
 
-LATEST = " · latest"
+CHAMPION = "Champion (version in service)"
 
 
 def sql_of(title):
-    panel = next(p for p in OPS["panels"] if p["title"].removesuffix(LATEST) == title)
+    panel = next(p for p in OPS["panels"] if p["title"] == title)
     return panel["targets"][0]["rawQueryText"]
 
 
@@ -322,16 +322,12 @@ def test_every_limit_is_explained_from_the_stored_policy(store):
 # ---------------------------------------------------------------- status row and tables
 
 def test_pipeline_state(store, tmp_path):
-    now = pd.Timestamp.now(tz="UTC")
-    assert value(store, "Pipeline") == "no schedule stored"  # nothing guessed
-    fast, daily = {"every_seconds": 86400}, {"cron": "0 2 * * *"}
-    for want, hours, state in (
-        ("on time", 1, dict(schedule=fast)), ("late", 96, dict(schedule=fast)), ("on time", 25, dict(schedule=daily)), ("late", 27, dict(schedule=daily)),
-        ("period finished", 960, dict(schedule=fast, replay_completed=True)),
-    ):
-        assert value(edited(store, tmp_path, last_run_at=(now - pd.Timedelta(hours=hours)).isoformat(), **state), "Pipeline") == want
-    failing = edited(store, tmp_path, schedule=fast, last_run_at=now.isoformat())
-    night_finished(failing, night_started(failing, "2019-03-01"), RuntimeError("boom"))
+    assert value(store, "Pipeline") == "ok"
+    failing = edited(store, tmp_path, replay_completed=True)
+    assert value(failing, "Pipeline") == "ok"
+    attempt = night_started(failing, "2019-03-01")
+    assert value(failing, "Pipeline") == "running"
+    night_finished(failing, attempt, RuntimeError("boom"))
     assert value(failing, "Pipeline") == "failed"
 
 
@@ -341,16 +337,16 @@ def variable(db, name):
 
 def test_the_screens_behave_as_if_the_simulated_day_were_today(store, tmp_path):
     past = edited(store, tmp_path, run_mode="replay", last_run_at="2026-12-23T09:13:30+00:00")
-    assert value(past, "Last run") == f"night of {state_of(store)['last_run_day']} · day {NIGHTS} of 365" and variable(past, "real_clock") == "2026-12-23 09:13 UTC"
+    assert re.fullmatch(r"night of 2019-02-20 · \d+\.\d s", value(past, "Last run")) and variable(past, "real_clock") == "2026-12-23 09:13 UTC"
     assert not run(past, sql_of("Flow runs"))["run"].str.contains("UTC").any()
     assert not re.search(r"\b(replay|demo|simulated)\b", " ".join(p["title"] + p["description"] for p in OPS["panels"] + OPS["trial"]), re.I)
     live = edited(store, tmp_path, run_mode="live", last_run_at="2026-12-23T09:13:30+00:00")
-    assert value(live, "Last run").endswith("finished 2026-12-23 09:13 UTC") and run(live, sql_of("Flow runs"))["run"].str.contains(r" · \d{4}-\d\d-\d\d .* UTC$").all()
+    assert value(live, "Last run") == value(past, "Last run") and run(live, sql_of("Flow runs"))["run"].str.contains(r" · \d{4}-\d\d-\d\d .* UTC$").all()
 
 
 def test_champion_forecast_date_and_last_run(store):
     st_ = state_of(store)
-    assert value(store, "Champion").startswith(f"v{st_['champion']}")
+    assert value(store, CHAMPION).startswith(f"v{st_['champion']}")
     with connect(store) as conn:
         newest = conn.execute("SELECT MAX(target_date) FROM forecasts WHERE role = 'champion'").fetchone()[0]
     assert value(store, "Environment") == f"Prod · {newest}"  # the range ends later: the tile names the last forecast day
@@ -417,13 +413,13 @@ def test_the_current_status_has_its_own_row_apart_from_the_days_viewed():
     now, viewed, trial = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
     assert now["title"].startswith("Now") and viewed["title"].startswith("Days in the time range") and trial["title"].startswith("Shadow model: ") and trial["collapsed"]
     for panel in OPS["panels"]:
-        assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == panel["title"].endswith(LATEST), panel["title"]
+        assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == ("$__to" not in panel["targets"][0]["queryText"] and panel["type"] == "stat"), panel["title"]
 
 
 def test_dev_has_its_own_dashboard_without_the_panels_it_cannot_fill():
     dev = _load("operations-dev.json")
     prod_titles, dev_titles = [{p["title"] for p in d["panels"]} for d in (OPS, dev)]
-    assert prod_titles - dev_titles == {"Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)", "Flow runs"} and dev_titles < prod_titles
+    assert prod_titles - dev_titles == {"Pipeline", "Last run", "Night duration (s)", "Flow runs"} and dev_titles < prod_titles
     env = next(v for v in dev["templating"]["list"] if v["name"] == "env")
     assert env["current"]["value"] == "bloodcast-dev" and re.fullmatch(env["regex"].strip("/"), "Development store")
     assert '"title": "MLflow"' not in (GRAFANA / "dashboards/operations-dev.json").read_text(encoding="utf-8")  # Dev models are not there
@@ -451,10 +447,10 @@ def test_the_dev_dashboard_exists_only_where_the_dev_store_is_shown(tmp_path):
 
 def test_tiles_that_know_only_the_last_night_say_so_and_the_others_follow_the_range_end():
     titles = {p["title"] for p in OPS["panels"] if p["type"] == "stat"}
-    assert {"Pipeline" + LATEST, "Last run" + LATEST, "Shadow active" + LATEST, "Next step" + LATEST, "Model changes" + LATEST} <= titles
-    assert {"Environment", "Champion"} <= titles
+    assert {"Pipeline", "Last run", "Shadow active", "Next step", "Model changes"} <= titles
+    assert {"Environment", CHAMPION} <= titles
     for title in titles:
-        assert ("$__to" in sql_of(title.removesuffix(LATEST))) == (not title.endswith(LATEST)), title  # exactly the tiles not marked latest follow the range
+        assert ("$__to" in sql_of(title)) == (title in {"Environment", CHAMPION}), title
 
 
 def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
@@ -465,7 +461,8 @@ def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
         seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = ?", (day,)).fetchone()[0]
         newest_decision = max(r["started"] for r in state_of(store)["decision_records"] if r["started"] <= day)
     assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
-    assert value(store, "Champion", last=day).startswith(f"v{served}")
+    assert run(store, sql_of(CHAMPION), last=day).iloc[0]["value_link"].endswith(f"/versions/{served}?workflowType=machine_learning")
+    assert value(store, CHAMPION, last=day).startswith(f"v{served}")
     alerts = run(store, sql_of("Forecast quality alerts"), last=day)
     assert list(alerts["alert"]) == [run_tags.RULES[i["rule"]][0] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
     log = run(store, sql_of("Decisions"), last=day)
@@ -529,9 +526,9 @@ def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
     assert rows.loc["2019-02-13", "dataset"] == f"{seen[0][:8]} · to 2019-02-12"  # no version kept: the hash of the rows it knew
     assert rows.loc["2019-02-10", "model_link"].endswith(f"/versions/{served['2019-02-10']}?workflowType=machine_learning")
     assert rows.loc["2019-02-10", "configuration_link"].endswith("/artifacts/config.yaml")
-    assert rows.loc["2019-02-10", "run"] == "night …12345678" and rows.loc["2019-02-10", "run_link"].endswith("/#/experiments/6/runs/abcdefgh12345678?workflowType=machine_learning")
+    assert rows.loc["2019-02-10", "run"] == "night …12345678" and rows.loc["2019-02-10", "run_link"].endswith("/#/experiments/6/runs/abcdefgh12345678?workflowType=machine_learning&startTimeLabel=ALL")
     failed = run(db, sql_of("Flow runs"), **FLOWS).iloc[0]
-    assert failed[["model", "dataset", "configuration", "commit"]].tolist() == [""] * 4  # it made no forecast
+    assert failed[["model", "dataset", "configuration", "commit"]].tolist() == ["none"] + ["no forecast"] * 3  # it made no forecast
     with sqlite3.connect(db) as conn:
         conn.execute("DELETE FROM data_versions")
         conn.execute("UPDATE night_details SET data_seen_sha256 = NULL")
@@ -675,7 +672,7 @@ def test_no_panel_errors_on_an_empty_store_or_one_without_a_champion(tmp_path):
     for db in (empty, young):
         for sql in all_queries():
             run(db, sql)  # raises on any SQL error
-    assert value(empty, "Pipeline") == "no night yet" and value(empty, "Champion") is None
+    assert value(empty, "Pipeline") == "no night yet" and value(empty, CHAMPION) is None
     assert value(empty, "Shadow active") == "not recorded" and value(empty, "Model changes") == "automatic" and value(empty, "Next step") == "—"
     assert run(empty, sql_of("Forecast quality alerts"))["alert"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
 

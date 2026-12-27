@@ -267,14 +267,13 @@ def test_the_configuration_cell_opens_what_it_names(store, tmp_path):  # noqa: F
 
     db = shutil.copy(store, tmp_path / "copy.db")
     with sqlite3.connect(db) as conn:
-        served = conn.execute("SELECT model_version FROM forecasts WHERE target_date = '2019-02-10' AND role = 'champion'").fetchone()[0]
+        conn.execute("INSERT INTO data_versions (forecast_date, mlflow_run_id) VALUES ('2019-02-10', 'sameconfig')")
         conn.execute("UPDATE forecasts SET config_sha256 = 'aaaa'")
         conn.execute("UPDATE forecasts SET config_sha256 = 'bbbb' WHERE target_date IN ('2019-02-12', '2019-02-13')")
         conn.execute("INSERT INTO data_versions (forecast_date, dvc_md5, last_data_date, mlflow_run_id) VALUES ('2019-02-12', 'x', '2019-02-11', 'nightrun')")
         conn.execute("INSERT OR REPLACE INTO state VALUES ('nights_experiment', '\"6\"')")
-        trained = json.loads(conn.execute("SELECT value FROM state WHERE key = 'runs'").fetchone()[0])[served]["run_id"]
     shown = run(db, sql_of("Flow runs"), first="2019-02-10", last="2019-02-13").query("status == 'ok'").set_index("day")["configuration_link"]
-    assert f"/runs/{trained}/" in shown["2019-02-10"] and "/experiments/6/runs/nightrun/artifacts/config.yaml" in shown["2019-02-12"]
+    assert "/experiments/6/runs/sameconfig/artifacts/config.yaml" in shown["2019-02-10"] and "/experiments/6/runs/nightrun/artifacts/config.yaml" in shown["2019-02-12"]
     assert shown["2019-02-13"] == ""  # neither run is there: plain text, never another configuration
 
 

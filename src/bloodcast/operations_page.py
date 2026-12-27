@@ -191,7 +191,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
             titles["${" + name + "}"] = ""
     done = query("SELECT value FROM state WHERE key = 'replay_completed'", env=env)
     again = "" if done and done[0]["value"] == "true" else '<meta http-equiv="refresh" content="60">'  # nothing new can come
-    parts, trial, heading = {"stat": [], "timeseries": [], "table": []}, [], ""
+    parts, trial, heading = {"now": [], "stat": [], "timeseries": [], "table": []}, [], ""
     for panel in board["panels"]:
         original, panel = panel["title"], _filled(panel, titles)
         title = panel["title"]
@@ -200,7 +200,11 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
             if panel["type"] == "stat":
                 value = rows[0]["value"] if rows else None
                 color = _color(panel["colors"].get("value", {}), str(value)) or "inherit"
-                body = f'<div class="value" style="color:{color}">{escape(_number(value))}</div>'
+                shown = escape(_number(value))
+                link = rows[0].get("value_link") if rows else None
+                if link and link.startswith(("http://", "https://")):
+                    shown = f'<a href="{escape(link, True)}" target="_blank" rel="noopener noreferrer">{shown}</a>'
+                body = f'<div class="value" style="color:{color}">{shown}</div>'
             elif panel["type"] == "table":
                 body = _table(panel, rows)
             else:
@@ -216,7 +220,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
             body = f'<p class="error">Query failed: {escape(str(exc))}</p>'
         if panel["section"]:
             heading = panel["section"]
-        (trial if panel["section"] else parts[panel["type"]]).append(f'<section{" class=wide" if panel["wide"] and panel["section"] else ""} title="{escape(panel["description"], True)}"><h2>{escape(title)}</h2>{body}</section>')
+        (trial if panel["section"] else parts["now" if panel["type"] == "stat" and "$__to" not in panel[dialect] else panel["type"]]).append(f'<section{" class=wide" if panel["wide"] and panel["section"] else ""} title="{escape(panel["description"], True)}"><h2>{escape(title)}</h2>{body}</section>')
 
     links = []
     prometheus = _http("BLOODCAST_PROMETHEUS_URL")
@@ -240,7 +244,9 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
 <header><h1>Operations · {env.capitalize()}</h1><span>{anchors}</span></header>
 <form method="get"><input type="hidden" name="env" value="{env}"><label>From <input type="date" name="start" value="{start}" required></label>
 <label>Day shown <input type="date" name="end" value="{end}" required></label><button>Show</button><a href="?{everything}">Latest year</a>
-<span class="note">Tiles marked latest are the state now.</span></form>
+</form>
+<h2>Now</h2><div class="tiles">{"".join(parts["now"])}</div>
+<h2>Days in the time range</h2>
 <div class="tiles">{"".join(parts["stat"])}</div>
 {"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}{shadow}<div class="charts">{"".join(parts["timeseries"])}</div>
 {"".join(f'<div class="block last">{t}</div>' for t in parts["table"][-1:])}</body></html>"""

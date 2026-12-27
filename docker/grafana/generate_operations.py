@@ -3,7 +3,7 @@
 Each dashboard reads one store, named by its hidden `env` data source variable; a link from the forecast page sets
 `from` and `to`. Dev is stepped by hand, so its dashboard leaves out what only the nightly schedule records. Everything shown comes from the stored rows and the stored
 `state`; no limit, window or date is typed in here. The time axis is the forecast date, and the end of the time range is
-the day viewed: the tiles and tables that can be computed for a day follow it, the others are titled "latest".
+the day viewed: the tiles and tables that can be computed for a day follow it, the others are grouped under Now.
 """
 import copy
 import json
@@ -58,27 +58,18 @@ def within(column):
 
 # --- queries -----------------------------------------------------------------------------------------------------
 
-# The screens speak of the forecast day. The real clock decides only whether the next night is overdue, by the limits of the
-# Prometheus rule NightlyRunMissing (15 minutes or three intervals for an interval schedule, 26 hours for a cron).
 LIVE = f"COALESCE(json_extract({state('run_mode')}, '$'), 'replay') = 'live'"
 LAST_DAY = f"json_extract({state('last_run_day')}, '$')"
-FIRST_DAY, END_DAY = f"json_extract({state('ops_start')}, '$')", f"json_extract({state('ops_end')}, '$')"
+FIRST_DAY = f"json_extract({state('ops_start')}, '$')"
 RAN_AT = f"json_extract({state('last_run_at')}, '$')"
-NIGHT_OF = (f"(CAST(julianday({LAST_DAY}) - julianday({FIRST_DAY}) AS INTEGER) + 1) || "
-            f"COALESCE(' of ' || (CAST(julianday({END_DAY}) - julianday({FIRST_DAY}) AS INTEGER) + 1), '')")
-OVERDUE = (f"CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', {RAN_AT}) AS INTEGER) "
-           f"> COALESCE(MAX(900, 3 * json_extract({state('schedule')}, '$.every_seconds')), 93600)")
 PIPELINE = f"""
-SELECT CASE
-  WHEN (SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1) = 'failed' THEN 'failed'
-  WHEN json_extract({state('replay_completed')}, '$') IN (1, 'true') THEN 'period finished'
-  WHEN {LAST_DAY} IS NULL THEN 'no night yet'
-  WHEN {state('schedule')} IS NULL OR {RAN_AT} IS NULL THEN 'no schedule stored'
-  WHEN {OVERDUE} THEN 'late' ELSE 'on time' END AS value
+SELECT COALESCE((SELECT CASE WHEN status = 'started' THEN 'running' ELSE status END FROM night_runs ORDER BY rowid DESC LIMIT 1),
+                CASE WHEN {LAST_DAY} IS NULL THEN 'no night yet' ELSE 'ok' END) AS value
 """
 LAST_RUN = f"""
-SELECT CASE WHEN {LAST_DAY} IS NULL THEN 'no night yet'
-  ELSE 'night of ' || {LAST_DAY} || ' · ' || CASE WHEN {LIVE} THEN 'finished ' || COALESCE(strftime('%Y-%m-%d %H:%M', {RAN_AT}) || ' UTC', 'at an unknown time') ELSE 'day ' || {NIGHT_OF} END END AS value
+SELECT COALESCE((SELECT 'night of ' || forecast_date || CASE WHEN seconds IS NULL THEN ' · ' || CASE WHEN status = 'started' THEN 'running' ELSE status END
+       ELSE ' · ' || printf('%.1f', seconds) || ' s' END FROM night_runs ORDER BY rowid DESC LIMIT 1),
+       'night of ' || {LAST_DAY}, 'no night yet') AS value
 """
 REAL_CLOCK = f"SELECT COALESCE(strftime('%Y-%m-%d %H:%M', {RAN_AT}) || ' UTC', 'not recorded') AS value"
 ENVIRONMENT = f"""
@@ -86,9 +77,11 @@ SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'D
   COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}), '—') AS value
 """
 CHAMPION = f"""
-SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
+SELECT 'v' || f.model_version || COALESCE(' since ' || (
   SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}), '')
-  FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) f) AS value
+  AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$')
+  || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link
+FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) AS model_version) f
 """
 # Written after every night by ops/decisions.py from the stored rows (ops/lineage.py, ops/shadow.py).
 CHALLENGER = f"SELECT COALESCE(json_extract({state('shadow_flag')}, '$.text'), 'not recorded') AS value"
@@ -236,12 +229,6 @@ FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast
 # configuration or commit. `dataset`: the version this night used and the last day in it; days typed in or corrected give
 # another version. `run`: what started the attempt and the end of its id there, because the beginning is a time and equal for
 # neighbours. Each *_link is empty where the deployment has no such address. (No SQL comments in a query: it is one line.)
-TRAINING_RUN = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".run_id')"
-TRAINING_EXP = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".experiment_id')"
-
-# The configuration cell opens a run with exactly the configuration it names: the training of the model in service if that night
-# still ran on the same one (a version forecasts first in the night it was trained), else the run of the night itself.
-TRAINED_WITH = "(SELECT t.config_sha256 FROM forecasts t WHERE t.model_version = f.model_version ORDER BY t.target_date LIMIT 1)"
 NIGHTS_EXPERIMENT = f"json_extract({state('nights_experiment')}, '$')"
 
 
@@ -252,19 +239,18 @@ def later_column(name):
 
 LOG_URL, RUNNER = later_column("log_url"), later_column("runner")
 FLOW_RUNS = f"""
-SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
-  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
+SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, 'none') AS model,
+  CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
     THEN MIN(v.last_data_date, date(n.forecast_date, '-1 day')) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset,
-  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT json_extract(c.value, '$.name') || ' · ' FROM json_each({state('configurations')}) c
+  CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(COALESCE((SELECT json_extract(c.value, '$.name') || ' · ' FROM json_each({state('configurations')}) c
     WHERE json_extract(c.value, '$.sha256') = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
-  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
+  CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
   CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || substr(v.mlflow_run_id, -8) ELSE 'attempt …' || substr(n.attempt_id, -8) END
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
-    WHEN {TRAINED_WITH} = f.config_sha256 AND {TRAINING_RUN} IS NOT NULL AND {TRAINING_EXP} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml'
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
-  CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning&startTimeLabel=ALL' END AS run_link,
   n.log AS status_link
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
     CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''
@@ -475,7 +461,6 @@ def annotation(name, sql, color, ids, columns=("time", "timeEnd"), switch=False)
             "filter": {"exclude": False, "ids": ids}}
 
 
-LATEST = " · latest"
 RED, ORANGE, BLUE, GRAY, GREEN, PURPLE, TEAL = "red", "orange", "blue", "gray", "green", "purple", "dark-green"
 W, PW = "${window}", "${psi_window}"
 ABOVE, BELOW, OPEN, BAD = "rgba(255,152,48,0.20)", "rgba(242,204,12,0.20)", "rgba(255,152,48,0.18)", "rgba(224,47,68,0.18)"  # faint: the time an alert was open
@@ -485,25 +470,25 @@ _id = iter(range(1, 100))
 
 panels = [
     row("Now", 0),
+    stat("Pipeline", "Status of the most recent nightly attempt.", PIPELINE, 0, 3, y=1, mappings=colors(ok=GREEN, running=BLUE, failed=RED, interrupted=ORANGE)),
+    stat("Last run", "Forecast day and duration of the most recent attempt. The last successful run ended at ${real_clock}.", LAST_RUN, 3, 6, y=1),
+    stat("Shadow active", "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 5, y=1,
+         mappings=begins(yes=PURPLE), size=13),
+    stat("Next step", "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. trial: the day on which the running trial is decided.", NEXT_REVIEW, 14, 5, y=1, size=14),
+    stat("Model changes", "Automatic: checks, trials and changes of the model in service run by themselves. Paused: a person stopped them; forecasts go on.", AUTOMATION, 19, 5, y=1,
+         mappings=[*colors(automatic=GREEN), *begins(paused=ORANGE)], size=14),
     row("Days in the time range", 4),
     stat("Environment", "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.", ENVIRONMENT, 0, 12, y=5, size=22),
-    stat("Champion", "Version serving the forecast on the day shown, and the date it started serving.", CHAMPION, 12, 12, y=5),
-    stat("Pipeline" + LATEST, "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.", PIPELINE, 0, 4, y=1,
-         mappings=[*colors(**{"on time": GREEN, "late": ORANGE, "failed": RED, "period finished": BLUE})]),
-    stat("Last run" + LATEST, "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.", LAST_RUN, 4, 5, y=1),
-    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 5, y=1,
-         mappings=begins(yes=PURPLE), size=13),
-    stat("Next step" + LATEST, "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. trial: the day on which the running trial is decided.", NEXT_REVIEW, 14, 5, y=1, size=14),
-    stat("Model changes" + LATEST, "Automatic: checks, trials and changes of the model in service run by themselves. Paused: a person stopped them; forecasts go on.", AUTOMATION, 19, 5, y=1,
-         mappings=[*colors(automatic=GREEN), *begins(paused=ORANGE)], size=14),
+    stat("Champion (version in service)", "Version serving the forecast on the day shown, and the date it started serving.", CHAMPION, 12, 12, y=5, size=22),
 ]
+panels[-1]["fieldConfig"]["overrides"] = [opens("value", "MLflow")]
 panels += [
     table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even when models change automatically. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.", ALERTS, 8, 24, 6, overrides=[
         *wraps("what it measures"), *widths(alert=205, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}, one_sentence()]),
-    table("Flow runs", "One row per attempt of a night, newest first; above them the nights that still have no forecast because the last attempt failed or was interrupted. repaired later: a later attempt of the same night succeeded. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. status: opens the log of the night where its address was kept; without an address it is plain text. An attempt without a forecast has no model, dataset, configuration or commit.",
+    table("Flow runs", "One row per attempt, newest first. Unresolved failures and interruptions come first. Repaired later means a retry succeeded. Day is the forecast date. Dataset gives the data version and its last day. Seconds covers the whole night. MLflow Duration covers only writing the record. Open the model version, that night’s config.yaml or the nightly run in MLflow. Status opens the log when available.",
           FLOW_RUNS, 14, 24, 14, overrides=[
               *(hide(f"{n}_link") for n in ("status", "model", "configuration", "run")),
               *widths(day=100, status=250, model=80, dataset=210, commit=90, seconds=90),
@@ -551,7 +536,7 @@ panels += [
     timeseries(f"Shift of demand (PSI), last {PW} at each date", f"Population stability index: how differently the {PW} that end on each date are spread over the demand bands of the training data. Larger means a bigger shift. ${{note_psi}} {SHADE}",
                PSI, 12, C + 8, 12, 7, span=None, overrides=[
                    line("psi", BLUE, points=True, shown="PSI"), line("warning", ORANGE, dash=True, width=1, shown="warning above"), line("critical", RED, dash=True, width=1, shown="critical above")]),
-    timeseries("Night duration (s)", "Real seconds each nightly run took, by the day it forecasts. Red: failed attempts, at the time they ran. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
+    timeseries("Night duration (s)", "Real seconds each nightly run took, by the day it forecasts. Red points show failed attempts on the forecast day. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
     table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
@@ -589,7 +574,7 @@ dashboard = {
     "panels": panels,
 }
 # Recorded only by the nightly schedule, which Dev does not have.
-SCHEDULE_ONLY = ("Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)", "Flow runs")
+SCHEDULE_ONLY = ("Pipeline", "Last run", "Night duration (s)", "Flow runs")
 
 
 def dev_board():
@@ -600,12 +585,12 @@ def dev_board():
     env.update(regex="/^Development store$/", current={"text": "Development store", "value": "bloodcast-dev"})
     gaps = [p["gridPos"] for p in board["panels"] if p["title"] in ("Night duration (s)", "Flow runs")]
     board["panels"] = [p for p in board["panels"] if p["title"] not in SCHEDULE_ONLY]
-    for tile, (x, w) in zip([p for p in board["panels"] if p["title"].endswith(LATEST)], ((0, 12), (12, 8), (20, 4))):
+    for tile, (x, w) in zip([p for p in board["panels"] if p["type"] == "stat" and p["gridPos"]["y"] == 1], ((0, 12), (12, 8), (20, 4))):
         tile["gridPos"].update(x=x, w=w)
     for panel in [p for q in board["panels"] for p in (q, *q.get("panels", []))]:
         grid = panel["gridPos"]
         grid["y"] -= sum(g["h"] for g in gaps if g["y"] < grid["y"])
-        if panel["title"] == "Decisions":  # Dev models are not in the Production MLflow
+        if panel["title"] == "Decisions" or panel["title"].startswith("Champion"):  # Dev models are not in the Production MLflow
             panel["fieldConfig"]["overrides"] = [o for o in panel["fieldConfig"]["overrides"] if not str(o["properties"][0]).startswith("@@LINK")]
     kept = {p["id"] for p in board["panels"]}
     for note in board["annotations"]["list"]:
