@@ -2,7 +2,9 @@
 
 ## Tự tính bảng 4a và 4b cho năm 2018 và 2019
 
-Từ thư mục trống, dùng Bash trên Linux (x86_64 hoặc aarch64, glibc), Git, curl, Python 3.12 có venv và libgomp. Dành khoảng 4 GB RAM và một giờ mỗi năm (Core i3-10100F mất 56 phút cho 2018, 32 phút cho 2019). Không cần Docker, máy chủ MLflow hay quyền truy cập DVC. Giữ hướng dẫn này ở cửa sổ khác vì bước sau chuyển về mã đã khóa.
+Từ thư mục trống, dùng Bash trên Linux (x86_64 hoặc aarch64, glibc), Git, curl, Python 3.12 có venv và libgomp. Không cần Docker, máy chủ MLflow hay quyền truy cập DVC. Giữ hướng dẫn này ở cửa sổ khác vì bước sau chuyển về mã đã khóa.
+
+Dự trù 4 GB RAM và khoảng một giờ mỗi năm. Trên Core i3-10100F, cả năm cách mất 56 phút cho 2018 và 32 phút cho 2019. Trên ARM, riêng cách A năm 2019 mất 8 phút và dùng khoảng 0,5 GB RAM lúc cao nhất.
 
 ```bash
 set -e
@@ -35,19 +37,24 @@ git fetch origin tag prod2019-protocol-v2
 .venv/bin/python tools/run_policy_study.py --year 2019 --output ../study-2019
 ```
 
-Trong mỗi thư mục `../study-2018`, `../study-2019`, mở `metrics.csv` và `comparisons.csv` để đối chiếu [bảng 4a và 4b](meetings/2026-12-26-bao-cao-tien-do.md). Vòng lặp và bản phát lại phải khớp cả 365 ngày ở cả năm cách (`differences.csv` chỉ có tiêu đề). Không chấm ngày thiếu 01/03/2019.
+Trong `../study-2018` và `../study-2019`, `differences.csv` chỉ có tiêu đề khi vòng lặp và bản phát lại khớp cả 365 ngày ở từng cách. Năm 2019 chỉ chấm 364 ngày vì thiếu 01/03. Đối chiếu [bảng 4a và 4b](meetings/2026-12-26-bao-cao-tien-do.md) như sau.
 
-| Năm | Ngày chấm | Pinball A và S1 | S2 | B | C | Mức giảm từ A sang C và khoảng tin cậy 95% |
-|---|---:|---:|---:|---:|---:|---:|
-| 2018 | 365 | 3,906 | 3,932 | 3,918 | 3,918 | −0,013 [−0,040, 0,014] |
-| 2019 | 364 | 4,777 | 4,742 | 4,760 | 4,772 | 0,005 [−0,062, 0,132] |
+**`metrics.csv`** (bảng 4a). Mỗi ô ghi pinball / MAE / độ phủ (`coverage_80` nhân 100).
 
-**Không cần gói của nhóm** để tính các bảng trên. Bạn cũng có thể [tự phát lại bằng demo](van-hanh.md) trên bản `main` hiện hành rồi chạy `./demo verify` để [kiểm tra độc lập](nghien-cuu.md#kiểm-tra-một-lịch-sử-production) lịch sử mình vừa tạo. Gói gốc chưa có đường tải công khai nên bạn chưa thể xác nhận từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
+| Cách | 2018 | 2019 |
+|---|---:|---:|
+| A và S1 | 3,906 / 12,14 / 76,7% | 4,777 / 14,35 / 72,3% |
+| S2 | 3,932 / 12,14 / 79,7% | 4,742 / 14,35 / 79,7% |
+| B | 3,918 / 12,15 / 80,3% | 4,760 / 14,39 / 80,8% |
+| C | 3,918 / 12,15 / 80,3% | 4,772 / 14,37 / 79,7% |
+
+**`comparisons.csv`** (bảng 4b) có sáu cặp. Mức giảm pinball từ A sang C (`gain`) và khoảng tin cậy 95% là −0,013 (từ −0,040 đến 0,014) năm 2018 và 0,005 (từ −0,062 đến 0,132) năm 2019.
+
+**Không cần gói của nhóm** để tính các bảng trên. Để kiểm tra độc lập lịch sử của chính mình, dùng [demo](van-hanh.md) trong một bản sao riêng của `main`. Chạy `./demo up`, đợi hết năm 2019 rồi chạy [`./demo verify`](nghien-cuu.md#kiểm-tra-một-lịch-sử-production). Gói gốc chưa có đường tải công khai nên bạn chưa thể kiểm chứng từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
 
 ## Kiểm tra lịch sử Production khi đã có gói bằng chứng
 
 Phần sau dùng gói của lần chạy cũ. Bảng `fixed`, `scheduled` và phép thử Ridge bên dưới thuộc thiết kế trước.
-
 
 Chỉ cần gói `bundle-…` (thư mục do `./demo seal` tạo), Linux, Python 3.12 và Git. Không cần máy chủ nào của nhóm. Bước cài thư viện cần mạng; các bước sau không cần.
 
