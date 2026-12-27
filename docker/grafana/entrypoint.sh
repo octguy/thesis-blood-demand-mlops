@@ -18,10 +18,18 @@ case "${BLOODCAST_MLFLOW_DEV_URL:-}" in http://*|https://*) bench=$(escape "${BL
 refresh=${BLOODCAST_DASHBOARD_REFRESH:-10s}
 case "$refresh" in off) refresh= ;; *[!0-9smh]*) refresh=10s ;; esac
 date_ok() { printf '%s' "$1" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; }
-if date_ok "${BLOODCAST_PERIOD_START:-}" && date_ok "${BLOODCAST_PERIOD_END:-}"; then
+# Grafana accepts absolute UTC quick ranges. Compute them here for both the stock and SQLite images.
+if date_ok "${BLOODCAST_PERIOD_START:-}" && date_ok "${BLOODCAST_PERIOD_END:-}" &&
+   start=$(date -u -d "$BLOODCAST_PERIOD_START" +%s) && end=$(date -u -d "$BLOODCAST_PERIOD_END" +%s) && [ "$start" -le "$end" ]; then
+  range_start() {
+    t=$((end - ($1 - 1) * 86400))
+    [ "$t" -ge "$start" ] || t=$start
+    date -u -d "@$t" +%Y-%m-%dT00:00:00.000Z
+  }
+  days90=$(range_start 90); days28=$(range_start 28); days7=$(range_start 7); day=$(range_start 1)
   from="${BLOODCAST_PERIOD_START}T00:00:00.000Z"; to="${BLOODCAST_PERIOD_END}T23:59:59.000Z"
 else
-  from="now-1y"; to="now"
+  from="now-1y"; to="now"; days90=now-90d; days28=now-28d; days7=now-7d; day=now-1d
 fi
 # Without an address the links (each one line, marked "title": "MLflow", "Log", "Maintenance" and "Workbench") are dropped;
 # "Workbench" is the last link, so dropping it also removes the comma after "Maintenance".
@@ -39,7 +47,7 @@ for file in "$src"/*.json; do
   else
     case "$name" in *-postgres.json) continue ;; *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # Dev: only where its store is mounted
   fi
-  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__REFRESH__|$refresh|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$name"
+  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__REFRESH__|$refresh|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g; s|__LAST_90__|$days90|g; s|__LAST_28__|$days28|g; s|__LAST_7__|$days7|g; s|__LAST_1__|$day|g" "$file" > "$out/$name"
 done
 [ -n "${BLOODCAST_RENDER_ONLY:-}" ] && exit 0
 # Grafana would otherwise start with the well-known password admin.

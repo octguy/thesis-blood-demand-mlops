@@ -9,6 +9,7 @@ import copy
 import json
 import re
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -553,6 +554,8 @@ VARIABLES = {"real_clock": REAL_CLOCK, "window": WINDOW, "psi_window": PSI_WINDO
 dashboard = {
     "uid": "bloodcast-operations", "title": "Operations · Prod", "tags": ["bloodcast"], "timezone": "utc", "schemaVersion": 39, "version": 1,
     "refresh": "__REFRESH__", "time": {"from": "__TIME_FROM__", "to": "__TIME_TO__"},
+    "timepicker": {"quick_ranges": [{"display": "Whole period", "from": "__TIME_FROM__", "to": "__TIME_TO__"},
+                                  *({"display": f"Last {n} days" if n > 1 else "Last day", "from": f"__LAST_{n}__", "to": "__TIME_TO__"} for n in (90, 28, 7, 1))]},
     "graphTooltip": 1, "editable": False, "links": ["@@MAINTENANCE@@", "@@WORKBENCH@@"],
     "templating": {"list": [ENV_VAR, *(QUERY_VAR(name, sql) for name, sql in VARIABLES.items())]},
     "annotations": {"list": [
@@ -574,6 +577,9 @@ def dev_board():
     board = copy.deepcopy(dashboard)
     board.update(uid="bloodcast-operations-dev", title="Operations · Dev", links=[])  # Prefect runs Production only
     board["time"] = {"from": "2018-01-01T00:00:00.000Z", "to": "2018-12-31T23:59:59.000Z"}  # ops_zenodo_dev2018.yaml, not the Production period
+    end = date.fromisoformat(board["time"]["to"][:10])
+    for item, days in zip(board["timepicker"]["quick_ranges"], (365, 90, 28, 7, 1), strict=True):
+        item.update({"from": f"{end - timedelta(days=days - 1)}T00:00:00.000Z", "to": board["time"]["to"]})
     env = board["templating"]["list"][0]
     env.update(regex="/^Development store$/", current={"text": "Development store", "value": "bloodcast-dev"})
     gaps = [p["gridPos"] for p in board["panels"] if p["title"] in ("Night duration (s)", "Flow runs")]

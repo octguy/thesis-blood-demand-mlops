@@ -12,6 +12,35 @@
   "from": "__TIME_FROM__",
   "to": "__TIME_TO__"
  },
+ "timepicker": {
+  "quick_ranges": [
+   {
+    "display": "Whole period",
+    "from": "__TIME_FROM__",
+    "to": "__TIME_TO__"
+   },
+   {
+    "display": "Last 90 days",
+    "from": "__LAST_90__",
+    "to": "__TIME_TO__"
+   },
+   {
+    "display": "Last 28 days",
+    "from": "__LAST_28__",
+    "to": "__TIME_TO__"
+   },
+   {
+    "display": "Last 7 days",
+    "from": "__LAST_7__",
+    "to": "__TIME_TO__"
+   },
+   {
+    "display": "Last day",
+    "from": "__LAST_1__",
+    "to": "__TIME_TO__"
+   }
+  ]
+ },
  "graphTooltip": 1,
  "editable": false,
  "links": [

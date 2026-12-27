@@ -703,6 +703,11 @@ def render(tmp_path, **env):
 def test_start_up_takes_the_period_and_the_mlflow_address_from_the_environment(tmp_path):
     dash, text = render(tmp_path, BLOODCAST_PERIOD_START="2018-01-01", BLOODCAST_PERIOD_END="2018-12-31", BLOODCAST_MLFLOW_URL="https://mlflow.example/")
     assert dash["time"] == {"from": "2018-01-01T00:00:00.000Z", "to": "2018-12-31T23:59:59.000Z"}
+    for board in (dash, _load("operations-dev.json")):
+        ranges = board["timepicker"]["quick_ranges"]
+        assert [r["display"] for r in ranges] == ["Whole period", "Last 90 days", "Last 28 days", "Last 7 days", "Last day"]
+        assert {r["to"] for r in ranges} == {board["time"]["to"]}
+        assert [(pd.Timestamp(r["to"]) - pd.Timestamp(r["from"])).days + 1 for r in ranges] == [365, 90, 28, 7, 1]
     assert "https://mlflow.example/#/models/" in text and '"title": "MLflow"' in text and not re.search(r"__(MLFLOW_URL|TIME_FROM|TIME_TO)__", text)
 
 
