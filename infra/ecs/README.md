@@ -124,7 +124,8 @@ Mọi lệnh chạy ở `infra/ecs`, sau khi [mở phiên đăng nhập](TRIEN-K
 | Quay lại model trước | `./job.sh run rollback --reason "..." --by "..."` |
 | Tạm dừng, chạy lại việc tự train | `./job.sh run pause --reason "..." --by "..."`, `./job.sh run resume --by "..."` |
 | Sao lưu ngay | `./job.sh save` |
-| Đưa lịch sử của bản cũ lên bản đang chạy, không chờ đêm sau ([CD.md](CD.md#lịch-sử-do-bản-cũ-ghi)) | `./job.sh upgrade` |
+| Thêm cột và bảng quyết định cho kho do bản cũ ghi, không chờ đêm sau ([CD.md](CD.md#kho-do-bản-cũ-hơn-ghi-cùng-thiết-kế)) | `./job.sh upgrade` |
+| Thay lịch sử khi bản mới dùng thiết kế khác ([CD.md](CD.md#khi-đổi-thiết-kế)) | `./job.sh load s3://... --replace` |
 | Dừng hẳn lịch mỗi đêm | `nightly_enabled = false`, rồi `apply` |
 
 ### Trang công khai
@@ -169,6 +170,8 @@ Bảng **Flow runs** của **Operations · Prod** có mỗi đêm một dòng: p
 | Thư | Nghĩa | Làm gì |
 |---|---|---|
 | "một lượt chạy trên Fargate đã lỗi" | Đêm đó lỗi. Kho vận hành không bị ghi dở | Đọc nhật ký ở CloudWatch, nhóm `/ecs/bloodcast`, tiền tố `nightly`. Dòng `NIGHT FAILED, exit code ...`: sửa rồi `./job.sh night`. Dòng `NIGHT FAILED after the forecast of ... was saved`: dự báo đã lưu, chỉ bước sau đó lỗi, nên **không** chạy lại trong ngày |
+| "một lượt chạy đã lỗi", nhật ký ghi `was made by another design` | Kho thuộc thiết kế khác với bản đang chạy. Không có gì bị ghi | [Nạp lịch sử của thiết kế mới](CD.md#khi-đổi-thiết-kế) |
+| "một lượt chạy đã lỗi", nhật ký ghi `Chưa có số liệu và chưa ai xác nhận` hoặc `là bất thường` | Đêm dừng để hỏi về số liệu. Với dữ liệu công khai của tháng 12/2019 thì không xảy ra | Không có số: `./job.sh answer add --day NGÀY --unknown --by TÊN`. Số đúng: `./job.sh answer confirm --day NGÀY --by TÊN` in ra số và một mã, chạy lại với `--confirm MÃ`. Rồi `./job.sh night` |
 | `night-missing` | Hơn 26 giờ không có đêm nào xong | Xem lịch có đang bật không, rồi `./job.sh night` |
 | `service-silent` | Các trang 24/7 đã ngừng | Xem ECS → cluster `bloodcast` → service → Events |
 | `host-failed` | Máy EC2 hỏng | `terraform apply -replace=aws_instance.host` |

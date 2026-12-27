@@ -58,7 +58,7 @@ from prefect.states import Completed
 
 from . import development, privacy
 from .artifacts import json_bytes
-from .ops import controls, database, received
+from .ops import controls, database, design, received
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
@@ -76,6 +76,8 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
     `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
     replay, whose file already holds the whole year."""
     ops, source, store = received.upstream(config)
+    if not reset:
+        design.check(store, ops)  # before anything is written, also in the log of the nights
     if recover and database.exists(store):
         close_stale_attempts(store)  # also after the last night, when no new attempt would settle them
     if not ops.get("daily_feed"):
@@ -325,6 +327,11 @@ def _bootstrap(config: str, start: str | None, if_empty: bool, mine: bool) -> di
     start = start or ops["simulation"]["start"]
 
     if if_empty:
+        try:
+            design.check(received.upstream(config)[2], ops)
+        except design.OtherDesign as other:  # the pages start and show it; every night refuses, with the same sentence
+            log.error("%s", other)
+            return {}
         ctx = _load(config, recover=mine)  # while a night runs the services start on the data it has read
         st = ctx.store.get_state()
         ctx.store.close()

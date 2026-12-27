@@ -3,7 +3,8 @@
     python -m bloodcast.cloud load s3://bucket/history/2019.tar   # once: fill the empty database and artifact store
     python -m bloodcast.cloud night                               # every evening: one night, then a backup
     python -m bloodcast.cloud run rollback --reason "..." --by "..."  # a command of bloodcast.flows, then a backup
-    python -m bloodcast.cloud upgrade                             # an older history gets this version's names and records now
+    python -m bloodcast.cloud answer add --day ... --unknown --by NAME  # what a night that stopped asked about, then a backup
+    python -m bloodcast.cloud upgrade                             # a store of an older version gets the columns the pages read
     python -m bloodcast.cloud save                                # a backup now
 
 A backup and a history to load are the same thing: the archive of `python -m bloodcast.ops.store backup` with the parts
@@ -32,7 +33,7 @@ from urllib.parse import quote, urlsplit
 
 import yaml
 
-from .ops import database
+from .ops import database, design
 from .ops.store import ENTRY_TABLES, KEYS_AND_LOGS, BackupError, Store, copy_from_postgres, copy_to_postgres, create_backup, has_table, verify_backup
 
 ARTIFACTS, SOURCE, VERSIONS, BACKUPS = "mlflow/artifacts", "source", "versions", "backups"
@@ -256,6 +257,7 @@ def load(address: str, replace: bool = False) -> None:
         for path in (store, mlflow_db, source / Path(ops["source_path"]).name):
             if not path.is_file():
                 raise CloudError(f"The archive has no {path.relative_to(work / 'history')}")
+        design.check(store, ops, "The history in the archive")
         _check_source(ops, store, source / Path(ops["source_path"]).name)
         if database.exists(place) and _has_rows(place):
             if not replace:
@@ -368,12 +370,24 @@ def _prepare(ops: dict) -> None:
     _wait_for_mlflow()
 
 
-def _bring_up_to_date(ops: dict, place: str) -> None:
-    """A history of an older version gets the columns, names and records of this one, so that a deployment needs no hand work."""
-    from .ops.upgrade import bring_up_to_date
+def upgrade() -> None:
+    """Give a store of an older version the columns this one reads, and work out its decision records, so that the pages show it
+    whole. Also a store of another design, which no night continues. Nothing in MLflow is touched."""
+    from .ops import decisions, received
 
-    for renamed in bring_up_to_date(place, ops, os.environ["MLFLOW_TRACKING_URI"]):
-        _say(f"renamed in MLflow: {renamed}")
+    place = database.configured(_ops())
+    if not (database.exists(place) and _state(place)):
+        raise CloudError("The operational store is empty; load a history first")
+    with received.owned(place) as mine:
+        if not mine:
+            raise CloudError("A night is running on this store. Wait until it ends")
+        store = Store(place)  # opening it for writing adds the columns
+        try:
+            with store.write():
+                decisions.store_records(store)
+        finally:
+            store.close()
+    _say("The store has the columns and the decision records of this version")
 
 
 def _release_claim(place: str) -> None:
@@ -430,16 +444,12 @@ def night(cron: str) -> int:
     place = database.configured(ops)
     if not (database.exists(place) and _state(place)):
         raise CloudError("The operational store is empty; load a history first")
+    design.check(place, ops)
     _prepare(ops)
     before = _state(place).get("last_run_day")
     if not _claim(place, datetime.now(UTC)):
         _say("A scheduled night already ran in the last 12 hours; this tick does nothing")
         return 0
-    try:
-        _bring_up_to_date(ops, place)
-    except Exception:
-        _release_claim(place)  # no forecast was made: the night can be started again today
-        raise
     if code := _flows("night", "--mode", "replay", "--cron", cron, "--store-schedule"):
         saved = _state(place).get("last_run_day")
         if saved == before:
@@ -458,10 +468,24 @@ def night(cron: str) -> int:
 
 def run(arguments: list[str]) -> int:
     ops = _ops()
+    design.check(database.configured(ops), ops)
     _prepare(ops)
-    _bring_up_to_date(ops, database.configured(ops))
     code = _flows(*arguments)
     if code == 0:
+        save()
+    return code
+
+
+def answer(arguments: list[str]) -> int:
+    """What a person says to a night that stopped to ask about its data: the command of ops/entry.py on this deployment."""
+    ops = _ops()
+    design.check(database.configured(ops), ops)
+    _prepare(ops)
+    from .ops import entry
+
+    verb, *rest = arguments or ["--help"]
+    code = entry.main([verb, "--config", os.environ["OPS_CONFIG"], *rest] if verb in ("add", "confirm", "history") else ["--help"])
+    if code == 0 and verb != "history":
         save()
     return code
 
@@ -473,22 +497,23 @@ def main(argv: list[str] | None = None) -> int:
     loading.add_argument("address")
     loading.add_argument("--replace", action="store_true", help="save the present history, then replace it")
     commands.add_parser("save")
-    commands.add_parser("upgrade", help="bring an older history up to this version now instead of with the next night, then a backup")
+    commands.add_parser("upgrade", help="add what the pages of this version read to a store of an older one, then a backup")
     commands.add_parser("night").add_argument("--cron", default="0 20 * * *", help="stored for the pages; it schedules nothing")
     commands.add_parser("run").add_argument("arguments", nargs=argparse.REMAINDER)
+    commands.add_parser("answer").add_argument("arguments", nargs=argparse.REMAINDER, help="add, confirm or history, as in bloodcast.ops.entry")
     args = parser.parse_args(argv)
     try:
         if args.command == "load":
             load(args.address, args.replace)
         elif args.command == "upgrade":
-            ops = _ops()
-            _wait_for_mlflow()
-            _bring_up_to_date(ops, database.configured(ops))
+            upgrade()
             save()
         elif args.command == "save":
             save()
         elif args.command == "night":
             return night(args.cron)
+        elif args.command == "answer":
+            return answer(args.arguments)
         else:
             return run(args.arguments)
     except (CloudError, BackupError, OSError, RuntimeError) as exc:

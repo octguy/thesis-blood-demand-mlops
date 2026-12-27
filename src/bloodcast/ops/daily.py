@@ -58,7 +58,7 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import DataValidationError, validate
-from . import baseline, calibration, database, evidence, received, records
+from . import baseline, calibration, database, design, evidence, received, records
 from .candidates import validate_candidate
 from .lineage import Decisions
 from .monitor import PSI, evaluate_rules, psi
@@ -621,6 +621,8 @@ def load_context(
         check_output_dir(
             db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
         )
+    if not reset:
+        design.check(db, ops)  # before anything is made in MLflow
     # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"])
     configs = (config_path, ops["pipeline_config"])

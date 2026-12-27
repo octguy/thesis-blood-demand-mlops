@@ -49,19 +49,55 @@ Các trang phải đang chạy.
 |---|---|
 | Bản mới | Merge vào `main` |
 | Quay về bản cũ, hoặc chạy lại | Actions → deploy-aws → Run workflow, nhập SHA đầy đủ của commit. Commit chỉ sửa tài liệu không có bản phát hành: chọn commit có code gần nhất trước nó. Digest được giữ 90 ngày |
-| Bản mới cố ý đổi cấu hình hoặc dữ liệu | Ghi hai mã băm và lý do vào `configs/public/accepted_changes.yaml` trong cùng pull request, hoặc chạy tay như trên và điền `note`. Không có cả hai thì đêm đầu tiên dừng lại và báo lỗi |
+| Bản mới cố ý đổi một con số trong cấu hình, hoặc đổi dữ liệu | Ghi hai mã băm và lý do vào `configs/public/accepted_changes.yaml` trong cùng pull request, hoặc chạy tay như trên và điền `note`. Không có cả hai thì đêm đầu tiên dừng lại và báo lỗi. Đổi chính sách hay danh sách mô hình thì phải [nạp lịch sử mới](#khi-đổi-thiết-kế) |
 | Tạm tắt, ví dụ gần ngày bảo vệ | `gh variable set AWS_DEPLOY_ENABLED --body false` |
 | Thu hồi hẳn | `github_subject = ""` rồi `apply` |
 
-## Lịch sử do bản cũ ghi
+## Khi đổi thiết kế
 
-Bản mới đọc được kho của bản cũ ngay: bảng **Flow runs** ghi `not recorded` ở những gì bản cũ không lưu, bảng **Decisions** còn trống. Trước đêm kế tiếp, `nightly` tự làm ba việc, lặp lại cũng không sao (`src/bloodcast/ops/upgrade.py`):
+**Thiết kế** là chính sách (`policy.kind`), danh sách loại mô hình, và tên mô hình đã đăng ký. Hai thiết kế không bao giờ nối tiếp nhau trong một lịch sử: không ai còn nói được một quyết định theo quy tắc nào. Bản mới gặp kho của thiết kế khác thì (`src/bloodcast/ops/design.py`):
 
-1. Thêm cột mới vào kho.
-2. Đổi tên thí nghiệm và mô hình trên MLflow theo cấu hình mới. Mã, lượt chạy và phiên bản giữ nguyên.
-3. Dựng bảng quyết định từ các sự kiện đã lưu.
+| Phần | Chuyện gì xảy ra |
+|---|---|
+| Các trang 24/7 | Vẫn chạy, hiện lịch sử cũ |
+| `./job.sh night`, `./job.sh run ...`, lịch mỗi đêm | Dừng **trước khi ghi gì** vào kho hay MLflow, in một câu cho biết khác ở đâu và phải làm gì. Ghi lý do (`note`) hay sửa `accepted_changes.yaml` cũng không cho qua |
+| `./job.sh load TỆP` với lịch sử của thiết kế cũ | Từ chối |
 
-Muốn có ngay, hoặc khi lịch mỗi đêm đang tắt: `./job.sh upgrade`. Sau bước này bản **cũ** không chạy tiếp được trên kho đó, vì nó tìm mô hình theo tên cũ; muốn quay về bản cũ thì nạp lại bản sao lưu trước đó ([README](README.md#sao-lưu-và-khôi-phục)).
+Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**.
+
+### Các bước
+
+Làm ở `infra/ecs`, trong [phiên đăng nhập](TRIEN-KHAI.md#mở-phiên-đăng-nhập). Các trang hiện lịch sử cũ cho đến hết bước 4.
+
+1. Ghi lại bản đang chạy, để quay về được:
+
+   ```bash
+   aws ssm get-parameter --name /bloodcast/app-digest --query Parameter.Value --output text   # digest cũ
+   ./job.sh save                                                                             # dòng BACKUP OK s3://... là bản sao lưu cũ
+   ```
+
+2. Đưa bản mới lên (merge vào `main`, hoặc chạy tay). Kiểm tra các trang vẫn mở được.
+3. Có tệp lịch sử của thiết kế mới, làm từ **đúng cấu hình** của bản mới: `./make-history.sh "<BLOODCAST_IMAGE>" 2019-11-30 ~/bloodcast-history.tar` ([TRIEN-KHAI.md, bước 2](TRIEN-KHAI.md#2-lịch-sử-2019-máy-cá-nhân-chạy-một-lần)). Muốn hiện sẵn cả năm thì dùng ngày cuối 2019-12-31.
+4. Nạp. Lệnh tự sao lưu hiện trạng, rồi thay cả kho lẫn MLflow:
+
+   ```bash
+   aws s3 cp ~/bloodcast-history.tar "s3://$(terraform output -raw bucket)/history/2019-pool.tar"
+   ./job.sh load "s3://$(terraform output -raw bucket)/history/2019-pool.tar" --replace
+   ```
+
+   Phải thấy `BACKUP OK s3://...` rồi `LOADED, last night 2019-11-30`.
+5. Mở lại các trang. Bảng **Decisions** phải có các dòng "best of 7 models". Chạy thử một đêm: `./job.sh night` phải in `NIGHT OK, last forecast 2019-12-01`.
+
+### Quay về thiết kế cũ
+
+Phải quay về **cả hai**, bản ứng dụng trước, lịch sử sau:
+
+1. Actions → deploy-aws → Run workflow, nhập SHA đầy đủ của commit đang chạy trước đó. Các trang của bản cũ có thể thiếu vài ô cho đến khi xong bước 2.
+2. `./job.sh load "s3://.../backups/<NGÀY>/<TỆP>.tar" --replace` với bản sao lưu ở bước 1 hoặc bước 4 ở trên.
+
+## Kho do bản cũ hơn ghi, cùng thiết kế
+
+Bản mới đọc được kho đó ngay: bảng **Flow runs** ghi `not recorded` ở những gì bản cũ không lưu, bảng **Decisions** có thể còn trống. Đêm kế tiếp tự thêm cột và dựng bảng quyết định. Muốn có ngay, hoặc khi lịch đang tắt, hoặc để xem đủ một lịch sử của **thiết kế cũ** trước khi thay: `./job.sh upgrade`. Lệnh chỉ thêm cột và dựng bảng quyết định trong kho, không đụng tới MLflow, rồi sao lưu. Nó từ chối khi kho trống hoặc khi một đêm đang chạy.
 
 ## Khi lỗi
 

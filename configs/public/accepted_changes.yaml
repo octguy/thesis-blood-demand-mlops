@@ -1,5 +1,5 @@
 # Thay đổi cấu hình đã được chấp nhận khi duyệt code, để bản tự triển khai không dừng đêm đầu tiên (flows._release_gate).
-# Mỗi mục nối đúng hai mã băm (cấu hình vận hành + pipeline, `config_bundle_sha256` trong kho). Mã khác vẫn phải có người ghi lý do.
-- from: 44b2fbb68c19f365ddaa84fb96d3115e19731d8a21a7a111738123d551e06ff0
-  to: 1bbf139b953ecfcde36b05cf91384791dcc94374ccf894426d030b5fbf115fde
-  reason: "only the names of the MLflow experiments and of the registered model changed; the replay of 2019 gave the same 447 forecasts, alerts and decisions"
+# Mỗi mục nối đúng hai mã băm (cấu hình vận hành + pipeline, `config_bundle_sha256` trong kho): {from: ..., to: ..., reason: "..."}.
+# Mã khác vẫn phải có người ghi lý do. Đổi thiết kế (chính sách, danh sách mô hình) hay tên mô hình thì không chấp nhận ở đây được:
+# phải nạp một lịch sử mới (ops/design.py, infra/ecs/CD.md).
+[]
