@@ -371,12 +371,17 @@ def of_trial(part, names):
 
 
 def trial_line(names):
-    """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `day` names each night."""
+    """By night of the trial: `night` is noon of the day as a number, as in SQLite."""
     rows = each(f"{TRIAL} -> 'axis'")
-    return "SELECT r.key::int AS night, r.value ->> 'day' AS day, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names) + f" FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY 1"
+    return "SELECT (EXTRACT(EPOCH FROM (r.value ->> 'day')::timestamp) + 43200)::float8 * 1000 AS night, r.value ->> 'day' AS day, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names) + f" FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY 1"
 
 
 SHADOW_TITLE = f"SELECT COALESCE({TRIAL} ->> 'title', {NO_TRIAL}) AS value"
+SHADOW_NOTE = f"""
+SELECT CASE WHEN {TRIAL} IS NULL THEN '' ELSE 'Always one whole trial, also when the time range covers only a part of it.' END ||
+  COALESCE((SELECT CASE WHEN {TRIAL} IS NULL THEN 'Trials' ELSE ' Other trials' END || ', shown when you choose their dates as the time range: ' || string_agg('v' || (t.value ->> 'version') || ' beside v' || (t.value ->> 'against') || ' (' || (t.value ->> 'from') || ' to ' || (t.value ->> 'to') || ')', '; ' ORDER BY t.value ->> 'from') || '.'
+    FROM {each(state('shadow_trials'))} AS t(value) WHERE t.value ->> 'from' != COALESCE({TRIAL} ->> 'from', '')), '') AS value
+"""
 WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
 PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))

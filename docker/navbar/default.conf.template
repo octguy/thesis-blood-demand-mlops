@@ -141,6 +141,14 @@ server {
     }
     location ~ ^/mlflow(-dev)?/ajax-api/3\.0/mlflow/assistant/providers$ { if ($request_method != GET) { return 403; } default_type application/json; return 200 '{"providers":[]}'; }
 
+    # Với tệp nằm trong thư mục (file:///), trình xem tệp hỏi địa chỉ tải thẳng trước. Chỉ câu trả lời 501 "không hỗ trợ" làm nó tải
+    # theo cách thường (/get-artifact); 403 làm nó báo lỗi. Trả lời ngay tại đây nên không có địa chỉ tải thẳng nào được cấp.
+    location ~ ^/mlflow(-dev)?/ajax-api/2\.0/mlflow/artifacts/presigned-download-url$ {
+        if ($request_method != POST) { return 403; }
+        default_type application/json;
+        return 501 '{"error_code":"NOT_IMPLEMENTED","message":"Files are read through this server"}';
+    }
+
     location ~ ^/mlflow(?<bench>-dev)?/ {
         if ($under_the_bar) { return 302 $under_the_bar; }
         set $store $mlflow_upstream;

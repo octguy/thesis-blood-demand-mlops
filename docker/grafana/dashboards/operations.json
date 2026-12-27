@@ -187,6 +187,21 @@
     "definition": "SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END ELSE '' END AS value"
    },
    {
+    "name": "shadow_note",
+    "type": "query",
+    "hide": 2,
+    "skipUrlSync": true,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN '' ELSE 'Always one whole trial, also when the time range covers only a part of it.' END || COALESCE((SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN 'Trials' ELSE ' Other trials' END || ', shown when you choose their dates as the time range: ' || group_concat(said, '; ') || '.' FROM ( SELECT 'v' || json_extract(t.value, '$.version') || ' beside v' || json_extract(t.value, '$.against') || ' (' || json_extract(t.value, '$.from') || ' to ' || json_extract(t.value, '$.to') || ')' AS said FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') != COALESCE(json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.from'), '') ORDER BY json_extract(t.value, '$.from')) others), '') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN '' ELSE 'Always one whole trial, also when the time range covers only a part of it.' END || COALESCE((SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN 'Trials' ELSE ' Other trials' END || ', shown when you choose their dates as the time range: ' || group_concat(said, '; ') || '.' FROM ( SELECT 'v' || json_extract(t.value, '$.version') || ' beside v' || json_extract(t.value, '$.against') || ' (' || json_extract(t.value, '$.from') || ' to ' || json_extract(t.value, '$.to') || ')' AS said FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') != COALESCE(json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.from'), '') ORDER BY json_extract(t.value, '$.from')) others), '') AS value"
+   },
+   {
     "name": "note_unit",
     "type": "query",
     "hide": 2,
@@ -1606,7 +1621,23 @@
    },
    "panels": [
     {
-     "id": 22,
+     "type": "text",
+     "title": "",
+     "transparent": true,
+     "gridPos": {
+      "x": 0,
+      "y": 29,
+      "w": 24,
+      "h": 2
+     },
+     "options": {
+      "mode": "markdown",
+      "content": "${shadow_note}"
+     },
+     "id": 22
+    },
+    {
+     "id": 23,
      "type": "table",
      "title": "Shadow · who",
      "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = recent average (level_90, only in a model that starts from it) + intercept + sum of number times input, then 'added at' gives the ends of the range; a tree model has none. Scroll for more.",
@@ -1616,7 +1647,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 29,
+      "y": 31,
       "w": 24,
       "h": 13
      },
@@ -1750,7 +1781,7 @@
      }
     },
     {
-     "id": 23,
+     "id": 24,
      "type": "table",
      "title": "Shadow · progress and rule",
      "description": "The full trial that started most recently among those in this range. Nights without a real number are left out of both sides.",
@@ -1760,7 +1791,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 42,
+      "y": 44,
       "w": 12,
       "h": 14
      },
@@ -1863,7 +1894,7 @@
      }
     },
     {
-     "id": 24,
+     "id": 25,
      "type": "table",
      "title": "Shadow · performance on the same nights (${note_unit})",
      "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares mean pinball loss in ${note_unit}.",
@@ -1873,7 +1904,7 @@
      },
      "gridPos": {
       "x": 12,
-      "y": 42,
+      "y": 44,
       "w": 12,
       "h": 14
      },
@@ -2024,7 +2055,7 @@
      }
     },
     {
-     "id": 25,
+     "id": 26,
      "type": "trend",
      "title": "Shadow · running difference in pinball loss${shadow_none}",
      "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
@@ -2034,7 +2065,7 @@
      },
      "gridPos": {
       "x": 12,
-      "y": 56,
+      "y": 58,
       "w": 12,
       "h": 12
      },
@@ -2046,8 +2077,8 @@
         "uid": "${env}"
        },
        "queryType": "table",
-       "rawQueryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.running') AS running FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
-       "queryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.running') AS running FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
+       "rawQueryText": "SELECT (CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) + 43200) * 1000 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.running') AS running FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
+       "queryText": "SELECT (CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) + 43200) * 1000 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.running') AS running FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
        "timeColumns": []
       }
      ],
@@ -2072,10 +2103,9 @@
         "showPoints": "auto",
         "spanNulls": null,
         "fillOpacity": 0,
-        "axisSoftMin": 0,
+        "axisSoftMin": null,
         "axisPlacement": "left",
-        "axisLabel": "candidate minus in service · above 0 = candidate worse",
-        "axisSoftMax": 0
+        "axisLabel": "candidate minus in service · above 0 = candidate worse"
        }
       },
       "overrides": [
@@ -2158,27 +2188,32 @@
        {
         "matcher": {
          "id": "byName",
+         "options": "running"
+        },
+        "properties": [
+         {
+          "id": "custom.axisSoftMin",
+          "value": 0
+         },
+         {
+          "id": "custom.axisSoftMax",
+          "value": 0
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
          "options": "night"
         },
         "properties": [
          {
-          "id": "custom.axisLabel",
-          "value": "night of the trial"
+          "id": "unit",
+          "value": "time:D MMM"
          },
          {
-          "id": "mappings",
-          "value": [
-           {
-            "type": "regex",
-            "options": {
-             "pattern": "^\\d+[.,]\\d+$",
-             "result": {
-              "text": " ",
-              "index": 0
-             }
-            }
-           }
-          ]
+          "id": "custom.axisLabel",
+          "value": ""
          }
         ]
        }
@@ -2186,17 +2221,17 @@
      }
     },
     {
-     "id": 26,
+     "id": 27,
      "type": "trend",
      "title": "Shadow · demand and both forecasts${shadow_none}",
-     "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night.",
+     "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night of the trial, whatever the time range.",
      "datasource": {
       "type": "frser-sqlite-datasource",
       "uid": "${env}"
      },
      "gridPos": {
       "x": 0,
-      "y": 56,
+      "y": 58,
       "w": 12,
       "h": 12
      },
@@ -2208,8 +2243,8 @@
         "uid": "${env}"
        },
        "queryType": "table",
-       "rawQueryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
-       "queryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
+       "rawQueryText": "SELECT (CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) + 43200) * 1000 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
+       "queryText": "SELECT (CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) + 43200) * 1000 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') AND CASE WHEN json_extract(t.value, '$.running') THEN json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.axis') r ORDER BY 1",
        "timeColumns": []
       }
      ],
@@ -2517,23 +2552,12 @@
         },
         "properties": [
          {
-          "id": "custom.axisLabel",
-          "value": "night of the trial"
+          "id": "unit",
+          "value": "time:D MMM"
          },
          {
-          "id": "mappings",
-          "value": [
-           {
-            "type": "regex",
-            "options": {
-             "pattern": "^\\d+[.,]\\d+$",
-             "result": {
-              "text": " ",
-              "index": 0
-             }
-            }
-           }
-          ]
+          "id": "custom.axisLabel",
+          "value": ""
          }
         ]
        }
@@ -2541,7 +2565,7 @@
      }
     },
     {
-     "id": 27,
+     "id": 28,
      "type": "table",
      "title": "Shadow · nights (${note_unit})",
      "description": "Every night both are compared on. error: distance of the middle forecast from the real demand.",
@@ -2551,7 +2575,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 68,
+      "y": 70,
       "w": 24,
       "h": 16
      },
