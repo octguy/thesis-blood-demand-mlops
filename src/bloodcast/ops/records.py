@@ -104,7 +104,8 @@ def system(ops: dict, when: bool = True) -> str:
     changes, unless the text around it says so already."""
     role = "Production" if ops.get("tracking_role") == "production" else "Development"
     period = ops.get("simulation") or {}
-    mode = f" Chạy mô phỏng từng đêm từ {period['start']} đến {period['end']}; mọi ngày trong tên và thẻ là ngày mô phỏng." if (
+    mode = (f" Lịch sử gồm từng đêm từ {period['start']} đến {period['end']}. Ngày trong tên và thẻ là ngày được dự báo; "
+            "giờ MLflow ghi (cột Created) là lúc bản ghi được viết.") if (
         period.get("end") and os.environ.get("OPS_MODE") != "live") else ""
     return f"Hệ thống: {role}, chuỗi {ops['target_series']}.{f' Khi nào đổi mô hình: {changes_when(ops)}.' if when else ''}{mode}"
 

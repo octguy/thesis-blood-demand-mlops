@@ -414,3 +414,14 @@ def test_the_card_of_the_model_says_each_thing_once_and_the_same_as_the_workbenc
     assert not [w for w in ("tốt nhất", "đã chứng minh", "chưa đưa vào vận hành", "Adaptive", "policy-C", "pool-2019") if w in card]
     other = records.model_card({**ops, "policy": {**ops["policy"], "kind": "scheduled"}}, {})
     assert "Ridge" not in other and "Quantile regression là mô hình khởi đầu" in other
+
+
+def test_the_descriptions_say_which_days_a_history_covers_and_what_created_means(monkeypatch):
+    ops = yaml.safe_load(open("configs/public/ops_zenodo_prod2019.yaml"))
+    monkeypatch.delenv("OPS_MODE", raising=False)
+    said = records.system(ops)
+    assert "từng đêm từ 2019-01-01 đến 2019-12-31" in said and "(cột Created) là lúc bản ghi được viết" in said
+    card = records.model_card(ops, {"start_date": "2016-01-01"})
+    assert not [w for w in ("mô phỏng", "phát lại", "replay", "simulat") if w in (said + card).lower()]
+    monkeypatch.setenv("OPS_MODE", "live")
+    assert "Created" not in records.system(ops)

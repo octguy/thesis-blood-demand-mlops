@@ -120,7 +120,7 @@ Mọi lượt chạy, thí nghiệm và trace của hệ thống vận hành có
 | `model_version` | Phiên bản mô hình mà bản ghi nói tới |
 | `trigger` | Vì sao có bản ghi: initial, schedule, alert, manual |
 | `outcome` | Kết quả: đang dùng, bị loại, đạt, không đạt... |
-| `decision_date` | Ngày mô phỏng (YYYY-MM-DD): đêm dự báo cho ngày này |
+| `decision_date` | Ngày được dự báo (YYYY-MM-DD) của đêm đó |
 | `decision_id` | Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên |
 | `data_through` | Ngày cuối cùng đã có số liệu vào tối hôm đó |
 | `data_id` | Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC) |
@@ -138,7 +138,7 @@ Trace của một dự báo có thêm:
 | `role` | champion (đang dùng) hoặc challenger (chạy thử) |
 | `flow_run_id` | Mã lượt chạy của đêm đó |
 
-**Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+**Tên lượt chạy** luôn theo một thứ tự: ngày được dự báo · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
 
 **Mở nhầm trang "Send your first trace".** MLflow 3.18 không xem thẻ `mlflow.experimentKind` khi chọn trang mở đầu mà xem lựa chọn lưu trong trình duyệt (`mlflow.workflowType`), mặc định là GenAI. Thanh điều hướng đã đặt sẵn lựa chọn này. Mở thẳng cổng của MLflow thì bấm **Model training** ở góc trên bên trái một lần, trình duyệt sẽ nhớ.
 

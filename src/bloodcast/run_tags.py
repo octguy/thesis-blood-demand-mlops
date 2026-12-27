@@ -18,7 +18,7 @@ COMMON = {
     "model_version": "Phiên bản mô hình mà bản ghi nói tới",
     "trigger": "Vì sao có bản ghi: initial, schedule, alert, manual",
     "outcome": "Kết quả: đang dùng, bị loại, đạt, không đạt...",
-    "decision_date": "Ngày mô phỏng (YYYY-MM-DD): đêm dự báo cho ngày này",
+    "decision_date": "Ngày được dự báo (YYYY-MM-DD) của đêm đó",
     "decision_id": "Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên",
     "data_through": "Ngày cuối cùng đã có số liệu vào tối hôm đó",
     "data_id": "Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC)",
