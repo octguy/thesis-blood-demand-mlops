@@ -203,7 +203,7 @@ Dùng khi một ngày chưa có số liệu, hoặc số liệu của một ngà
 ./demo entry on TÊN
 ```
 
-Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa chỉ. Mỗi lần bật chỉ có một người dùng. Tắt bằng `./demo entry off` vẫn giữ số liệu đã nhập. Khi bật hoặc tắt, demo cập nhật liên kết trên trang dự báo đang chạy. Địa chỉ mặc định chỉ dùng trên máy đó. Khi cấu hình Compose riêng, đặt `BLOODCAST_ENTRY_URL` theo địa chỉ trang nhập mà trình duyệt truy cập được. Để trống nếu chưa bật.
+Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa chỉ. Mỗi lần bật chỉ có một người dùng. Tắt bằng `./demo entry off` vẫn giữ số liệu đã nhập. Khi bật hoặc tắt, demo cập nhật liên kết trên trang dự báo đang chạy. Địa chỉ mặc định chỉ dùng trên máy đó. Khi cấu hình Compose riêng, đặt `BLOODCAST_ENTRY_URL` theo địa chỉ trang nhập mà trình duyệt truy cập được. Để trống nếu chưa bật. `BLOODCAST_FORECAST_URL` là chiều ngược lại: trang nhập có liên kết về trang dự báo khi biến này có địa chỉ.
 
 | Nhập gì | Hệ thống làm gì |
 |---|---|

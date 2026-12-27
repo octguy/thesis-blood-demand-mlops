@@ -125,6 +125,23 @@ def _number(text, name: str) -> int:
     return int(text)
 
 
+# The same refusals for somebody who writes a table: there is nothing to choose there, only columns to fill in.
+IN_A_TABLE = {
+    "Nếu muốn sửa, hãy chọn lý do sửa.": f"Nếu muốn sửa, ghi lý do vào cột ly_do, ví dụ: {REASONS['typing']}.",
+    "Bỏ chọn lý do rồi lưu lại.": "Để trống cột ly_do.",
+    'chọn "Chưa biết" nếu chưa có số liệu.': "ghi x vào cột chua_biet nếu chưa có số liệu.",
+    'Đã chọn "Chưa biết" thì để trống các ô số.': "Đã ghi x ở cột chua_biet thì để trống hai ô số.",
+    "Lý do không có trong danh sách.": "Cột ly_do chỉ nhận: " + "; ".join(REASONS.values()) + ".",
+    "chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.": "chỉ dùng khi cột chua_biet ghi x. Đã có số đúng thì ghi lý do khác.",
+}
+
+
+def _in_a_table(why: str) -> str:
+    for form, table in IN_A_TABLE.items():
+        why = why.replace(form, table)
+    return why
+
+
 class Desk:
     """What is known now: the store's clock and the data file with every entry in place."""
 
@@ -146,7 +163,7 @@ class Desk:
         self.start = pd.Timestamp(state["ops_start"])
         self.issued = pd.Timestamp(state["last_run_day"]) if state.get("last_run_day") else None  # last forecast day
         self.next = self.start if self.issued is None else self.issued + pd.Timedelta(days=1)
-        live = (state.get("run_mode") or os.environ.get("OPS_MODE")) == "live"
+        self.live = live = (state.get("run_mode") or os.environ.get("OPS_MODE")) == "live"
         # In a replay the clock is the evening before the next forecast, not the real date.
         self.today = pd.Timestamp(date.today()) if live else self.next - pd.Timedelta(days=1)
         self.home = received.folder(self.store)
@@ -347,7 +364,7 @@ def save_csv(config: str | Path, table: str | bytes, *, by: str, confirmed: str 
                 raise Refused(f"{_vn(row[0])} đã có ở dòng {first}.")
             good.append((line, *row))
         except Refused as exc:
-            bad.append((line, str(exc)))
+            bad.append((line, _in_a_table(str(exc))))
     return _save(config, good, bad, _name(by), confirmed)
 
 
@@ -363,7 +380,7 @@ def _save(config: str | Path, wanted: list[tuple], bad: list[tuple], by: str, co
             except Refused as exc:
                 if line is None:
                     raise
-                bad.append((line, str(exc)))
+                bad.append((line, _in_a_table(str(exc))))
         if bad:
             raise BadRows(sorted(bad))
         rows.sort(key=lambda r: r[0])
@@ -385,7 +402,7 @@ def _table(table: str | bytes) -> list[tuple[int, dict | str]]:
     try:
         text = table.decode("utf-8-sig").replace("\r\n", "\n")
     except UnicodeDecodeError:
-        raise Refused("Tệp không phải CSV dạng UTF-8.") from None
+        raise Refused("Không đọc được chữ trong tệp. Trong Excel, lưu lại bằng Lưu dưới dạng, loại “CSV UTF-8”.") from None
     head = text.lstrip("\n").split("\n", 1)[0]
     separator = next((c for c in ";\t" if c in head), ",")  # a spreadsheet with Vietnamese settings writes ; and pastes tabs
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
@@ -475,6 +492,11 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
         receipt += f" Dùng từ dự báo {_vn(first)}."
     elif not waits and not warning:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
+        receipt += f" Kịp cho dự báo ngày {_vn(first)}."
+    elif warning and not waits:
+        receipt += f" Dùng từ dự báo ngày {_vn(first)}, khi đã bổ sung các ngày còn thiếu."
+    if not warning and not waits and any(value[0] is None for _, value, *_ in rows):
+        receipt += " Dự báo vẫn chạy, tạm lấy số của tuần trước thay cho ngày chưa biết. Khi có số, nhập lại ngày đó."
     if desk.issued is not None and first_day < desk.issued:
         since = max(first_day + pd.Timedelta(days=1), desk.start)
         said.append(f"Các dự báo đã phát hành cho {_vn(since)}" + (f" đến {_vn(desk.issued)}" if since < desk.issued else "") + " giữ nguyên.")

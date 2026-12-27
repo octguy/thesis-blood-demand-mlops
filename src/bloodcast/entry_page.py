@@ -87,13 +87,29 @@ const updateReason = () => {
 document.querySelectorAll('[name=known]').forEach(input => input.addEventListener("change", updateReason));
 updateReason();
 const date = document.getElementById("day"), saved = document.getElementById("saved");
-const days = JSON.parse(saved.dataset.days);
-date.addEventListener("input", () => {
+const days = JSON.parse(saved.dataset.days), numbers = JSON.parse(saved.dataset.numbers);
+const known = document.querySelector('[name=known][value=yes]'), cells = ["emergency", "regular"].map(id => document.getElementById(id));
+let typed = "typed" in saved.dataset;
+const key = () => {
     const match = date.value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (!match) { saved.textContent = ""; return; }
-    const key = [match[3], match[2].padStart(2, "0"), match[1].padStart(2, "0")].join("-");
-    saved.textContent = days[key] || "";
-});
+    return match ? [match[3], match[2].padStart(2, "0"), match[1].padStart(2, "0")].join("-") : "";
+};
+// What is saved for this day stands in the form, until somebody types: a form that looks empty was read as "not saved".
+const fill = () => {
+    const pair = numbers[key()];
+    cells.forEach((cell, i) => { cell.disabled = unknown.checked; if (unknown.checked) cell.value = ""; else if (!typed) cell.value = pair && pair.length ? pair[i] : ""; });
+    document.getElementById("correct").hidden = !(pair && pair.length);
+    if (!(pair && pair.length)) reason.value = "";
+};
+const show_day = () => {
+    saved.textContent = days[key()] || "";
+    if (!typed) { const none = numbers[key()]; (none && !none.length ? unknown : known).checked = true; }
+    fill(); updateReason();
+};
+date.addEventListener("input", show_day);
+cells.forEach(cell => cell.addEventListener("input", () => { typed = true; }));
+document.querySelectorAll('[name=known]').forEach(input => input.addEventListener("change", fill));
+show_day();
 """
 
 
@@ -162,6 +178,7 @@ form.card,.card{background:#fff;border:1px solid #d9dee6;border-radius:8px;paddi
 label,legend{font-weight:600}fieldset{border:0;padding:0;margin:0 0 16px}.field{margin-bottom:16px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 input[type=text],input[type=password],select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid #8a95a5;border-radius:6px;background:#fff;margin-top:4px}
+input:disabled{background:#e9ecf1;border-color:#c3cad4;cursor:not-allowed}ul.hint{margin:4px 0 16px;padding-left:22px}
 .choice{display:block;font-weight:400;margin-top:4px}.hint{color:#566274;font-size:14px;margin:4px 0 0}
 button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1px solid #1f5fae;background:#1f5fae;color:#fff;cursor:pointer}
 button.quiet{background:#fff;color:#1f5fae}:focus-visible{outline:3px solid #f0a92b;outline-offset:2px}
@@ -223,16 +240,21 @@ def _units(emergency, regular) -> str:
     return entry._said((emergency, regular)) if None in (emergency, regular) else f"{emergency + regular} ({emergency} + {regular})"
 
 
-def _saved_values(desk: entry.Desk, cells: dict, entries: dict, day: str) -> str:
+def _saved_values(desk: entry.Desk, cells: dict, entries: dict, day: str, typed: bool = False) -> str:
+    """What is known of each day, for the line below the date and, with scripts, for the fields: [] is a day marked as unknown.
+    `typed`: the fields hold what somebody sent, so they stay."""
     days = {str(d.date()): "Chưa nhập." for d in pd.date_range(desk.first, desk.today)}
     days.update({str(d.date()): "Đã có: " + entry._said(pair) + "." for d, pair in cells.items()})
     days.update({d: "Đã ghi “Chưa biết”." for d, pair in entries.items() if d in days and pair == (None, None)})
+    numbers = {str(d.date()): pair for d, pair in cells.items() if None not in pair}
+    numbers.update({d: [] for d, pair in entries.items() if d in days and d not in numbers and pair == (None, None)})
     text = days.get(entry.iso(day), "")
-    return f'<div id="saved" aria-live="polite" data-days="{escape(json.dumps(days, ensure_ascii=False))}">{escape(text)}</div>'
+    return (f'<div id="saved" aria-live="polite" data-days="{escape(json.dumps(days, ensure_ascii=False))}" data-numbers="{escape(json.dumps(numbers))}"'
+            f'{" data-typed" if typed else ""}>{escape(text)}</div>')
 
 
 def _log(recent: list[dict]) -> str:
-    labels = ("Lúc nhập (giờ máy, UTC+7)", "Người nhập", "Ngày dùng túi", "Số cũ", "Số mới", "Lý do", "Xác nhận", "Dùng từ dự báo")
+    labels = ("Lúc nhập (giờ Việt Nam)", "Người nhập", "Ngày dùng túi", "Số cũ", "Số mới", "Lý do", "Xác nhận số bất thường", "Dùng từ dự báo")
     header = "".join(f'<th scope="col">{label}</th>' for label in labels)
     rows = []
     for r in recent:
@@ -240,8 +262,10 @@ def _log(recent: list[dict]) -> str:
         previous = _units(*old) if r["had_entry"] or old != (None, None) else "chưa có"
         action = "Chỉ xác nhận" if r["action"] == received.CONFIRMED else "Bổ sung số" if r["had_entry"] else "Nhập lần đầu"
         values = (_local(r["entered_at"]), r["entered_by"], _day(r["day"]), previous, _units(r["emergency"], r["regular"]),
-                  entry.REASONS.get(r["reason"], action), "Xác nhận số đúng" if r["confirmed"] else "—", _day(r["first_night"]))
-        rows.append("<tr>" + "".join(f'<td data-label="{label}">{escape(value)}</td>' for label, value in zip(labels, values)) + "</tr>")
+                  entry.REASONS.get(r["reason"], action), "Xác nhận số đúng" if r["confirmed"] else "Không cần", _day(r["first_night"]))
+        shown = [escape(value) for value in values]
+        shown[2] = f'<a href="./?day={values[2]}">{values[2]}</a>'
+        rows.append("<tr>" + "".join(f'<td{" class=n" if label in ("Số cũ", "Số mới") else ""} data-label="{label}">{value}</td>' for label, value in zip(labels, shown)) + "</tr>")
     body = "".join(rows) or f'<tr><td colspan="{len(labels)}">Chưa có lần nhập nào.</td></tr>'
     return f'<table class="log"><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table>'
 
@@ -294,6 +318,14 @@ def logout(request: Request, form: dict = Depends(_form)) -> Response:
 # --- Enter a day ----------------------------------------------------------------------------------------------------
 
 
+REPLAY = '<p class="hint">Hệ thống đang chạy lại dữ liệu cũ, nên ngày này khác ngày trên lịch.</p>'
+
+
+def _forecast_link() -> str:
+    url = os.environ.get("BLOODCAST_FORECAST_URL", "").strip()
+    return f'<a href="{escape(url, quote=True)}">Xem trang dự báo</a>' if url.startswith(("https://", "http://")) else ""
+
+
 def _deadline(desk: entry.Desk, reading) -> str:
     if reading is not None:
         return f"Lượt dự báo {_day(reading)} đang chạy và đã đọc số liệu. Số lưu bây giờ dùng từ dự báo {_day(desk.usable(reading))}."
@@ -312,7 +344,7 @@ def _gaps(desk: entry.Desk, entries: dict, cells: dict) -> str:
         if links:
             lines.append(f'{name}: {", ".join(links)}.')
     if warning:
-        return _note("late", "Dự báo sẽ dừng nếu chưa bổ sung", warning) + "<br>".join(lines)
+        return _note("late", "Dự báo sẽ dừng nếu chưa bổ sung", warning + " Vẫn sửa được các ngày khác.") + "<br>".join(lines)
     return "<br>".join(lines) or "60 ngày gần đây đều đã có số liệu."
 
 
@@ -345,20 +377,20 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <input type="hidden" name="confirm" value="{k}"><p style="margin-top:0"><strong>Cần xác nhận.</strong> Dự báo sẽ dừng nếu chưa xác nhận hoặc sửa số. {escape(why)}</p>
 <button>Số này đúng</button></form>""" for d, why, k in waiting)
     return _page(TITLE, f"""
-<header><h1>{escape(TITLE)}</h1>
+<header><h1>{escape(TITLE)}</h1>{_forecast_link()}
 <form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
 {note if rows is None else ""}
-<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{gaps}</div>
+<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{"" if desk.live else REPLAY}{gaps}</div>
 {asked}
 <form class="card" method="post" action="save">{token}
 <div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" aria-describedby="saved" required>
-{_saved_values(desk, cells, entries, day)}</div>
+{_saved_values(desk, cells, entries, day, typed="known" in form)}</div>
 <fieldset><legend>Số liệu của ngày này</legend>
 <label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng túi nào)</label>
 <label class="choice"><input type="radio" name="known" value="no"{" checked" if unknown else ""}> Chưa biết (để trống hai ô dưới)</label></fieldset>
 <div class="pair"><div class="field"><label for="emergency">Cấp cứu (túi)</label><input id="emergency" name="emergency" type="text" inputmode="numeric" autocomplete="off" value="{value["emergency"]}"></div>
 <div class="field"><label for="regular">Thường (túi)</label><input id="regular" name="regular" type="text" inputmode="numeric" autocomplete="off" value="{value["regular"]}"></div></div>
-<div class="field"><label for="reason">Lý do sửa</label><select id="reason" name="reason"><option value="">Không phải sửa số cũ</option>{reasons}</select>
+<div class="field" id="correct"><label for="reason">Lý do sửa</label><select id="reason" name="reason"><option value="">Không phải sửa số cũ</option>{reasons}</select>
 <p class="hint">Chỉ chọn khi ngày này đã có số và số đó sai. Số cũ vẫn được giữ trong nhật ký.</p></div>
 {tick if rows is None else ""}
 <button>Lưu</button>
@@ -367,19 +399,20 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <form method="post" action="save-days" enctype="multipart/form-data">{token}
 <a href="template.csv" download>Tải bảng mẫu CSV</a>
 <p class="hint">Ghi ngày theo dạng dd/mm/yyyy. Khi chưa biết số, ghi <code>x</code> vào cột <code>chua_biet</code> và để trống hai ô số. Có số thì để trống cột này.</p>
-<p class="hint">Chỉ ghi <code>ly_do</code> khi sửa số. Nếu lý do có dấu phẩy, đặt cả lý do trong dấu ngoặc kép như bảng mẫu.</p>
+<p class="hint">Chỉ ghi <code>ly_do</code> khi sửa số đã có, đúng một trong các lý do sau. Lý do có dấu phẩy thì đặt trong dấu ngoặc kép.</p>
+<ul class="hint">{"".join(f"<li>{escape(v)}</li>" for v in entry.REASONS.values())}</ul>
 {feedback if not key else ""}
 <div class="field"><label for="rows">Dán bảng CSV</label><textarea id="rows" name="rows" rows="8" spellcheck="false" placeholder="{",".join(entry.COLUMNS)}">
 {escape(rows or "")}</textarea>
 </div>
-<div class="field"><label for="file">Hoặc chọn tệp CSV (UTF-8, tối đa {entry.MAX_CSV // 1024} KB)</label><br><input id="file" name="file" type="file" accept=".csv,text/csv"><label class="pick" for="file" hidden>Chọn tệp</label> <span id="chosen" aria-live="polite" hidden>Chưa chọn tệp nào</span>
-<p class="hint">Có tệp thì chỉ dùng tệp.</p></div>
+<div class="field"><label for="file">Hoặc chọn tệp CSV (tối đa {entry.MAX_CSV // 1024} KB)</label><br><input id="file" name="file" type="file" accept=".csv,text/csv"><label class="pick" for="file" hidden>Chọn tệp</label> <span id="chosen" aria-live="polite" hidden>Chưa chọn tệp nào</span>
+<p class="hint">Có tệp thì chỉ dùng tệp. Trong Excel, lưu tệp với loại “CSV UTF-8”.</p></div>
 {feedback if key else ""}
 {tick if rows is not None else ""}
 <button>Lưu tất cả</button></form></details>
 <h2>Nhật ký nhập{f" ({len(recent)} lần gần nhất)" if recent else ""}</h2>
 {_log(recent)}
-<p class="hint">Trong ngoặc: cấp cứu + thường.</p><script>{PICK}</script>""", status)
+<p class="hint">Trong ngoặc: cấp cứu + thường. Bấm vào ngày dùng túi để sửa số của ngày đó.</p><script>{PICK}</script>""", status)
 
 
 @app.get("/")

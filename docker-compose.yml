@@ -254,6 +254,7 @@ services:
       OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_dev2018.yaml}
       OPS_MODE: ${OPS_MODE:-replay}
       BLOODCAST_ENTRY_USERS: ${BLOODCAST_ENTRY_USERS:-}   # trống: dịch vụ không khởi động
+      BLOODCAST_FORECAST_URL: ${BLOODCAST_FORECAST_URL:-}   # địa chỉ trang dự báo trong trình duyệt; trống: không có liên kết
     ports: ["127.0.0.1:${ENTRY_PORT:-8600}:8600"]
     volumes:
       - ops-data:/ops

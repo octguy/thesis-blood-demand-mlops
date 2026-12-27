@@ -380,7 +380,7 @@ def test_every_bad_row_is_named_by_line_and_the_good_rows_are_not_saved(behind):
     found = problems(behind, HEAD + good + "03/01/2019,1,2,,\n30/12/2018,-1,2,,\n2018-12-29,1,2,,\n28/12/2018,1,2,,\n"
                      "27/12/2018,1\n26/12/2018,1,2,co,\n25/12/2018,1,2,,abc\n24/12/2018,1,2,x,\n01/01/2019,1,2,,\n")
     says = {4: "tương lai", 5: "không được âm", 6: "Ngày không hợp lệ", 7: "đã có số liệu", 8: "2 ô", 9: "chua_biet",
-            10: "Lý do không có", 11: "để trống", 12: "dòng 2"}
+            10: "ly_do chỉ nhận", 11: "để trống", 12: "dòng 2"}
     assert found.keys() == says.keys()
     assert all(says[n] in found[n] for n in says)
 
@@ -572,9 +572,9 @@ def test_the_page_speaks_to_the_staff(desk, monkeypatch):
 def test_an_unreliable_number_can_only_be_replaced_by_unknown(behind, monkeypatch):
     client = signed_in(page(behind, monkeypatch))
     reason = entry.REASONS["unreliable"]
-    for response in (post(client, day="31/12/2018", emergency=12, regular=56, reason="unreliable"),
-                     send(client, HEAD + f'31/12/2018,12,56,,"{reason}"\n01/01/2019,0,60,,\n')):
-        assert response.status_code == 422 and "chỉ dùng khi chọn “Chưa biết”" in response.text
+    for response, says in ((post(client, day="31/12/2018", emergency=12, regular=56, reason="unreliable"), "chỉ dùng khi chọn “Chưa biết”"),
+                           (send(client, HEAD + f'31/12/2018,12,56,,"{reason}"\n01/01/2019,0,60,,\n'), "chỉ dùng khi cột chua_biet ghi x")):
+        assert response.status_code == 422 and says in response.text
     assert log(behind) == []
     assert post(client, day="31/12/2018", known="no", reason="unreliable").status_code == 303
 
@@ -629,11 +629,40 @@ def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind,
     key = question.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular="0", reason="typing", confirm=key).status_code == 303
     body = client.get("/").text
-    assert "Lúc nhập (giờ máy, UTC+7)" in body and "Ngày dùng túi" in body
+    assert "Lúc nhập (giờ Việt Nam)" in body and "—</td>" not in body and "Ngày dùng túi" in body
     zero, filled, first = body.split('<table class="log">')[1].split("<tbody>")[1].split("</tr>")[:3]
     assert "Nhập nhầm số" in zero and "Xác nhận số đúng" in zero and "0 (0 + 0)" in zero
     assert 'data-label="Số cũ">chưa biết' in filled and "Bổ sung số" in filled
     assert 'data-label="Số cũ">chưa có' in first and "Nhập lần đầu" in first
+
+
+def test_the_page_says_which_forecast_uses_what_was_saved(desk, monkeypatch):
+    client = signed_in(page(desk, monkeypatch))
+    a, b = usual(desk, "2019-01-01")
+    assert post(client, day="01/01/2019", known="no").status_code == 303
+    said = client.get("/").text
+    assert "Đã lưu 01/01/2019: chưa biết. Kịp cho dự báo ngày 02/01/2019. Dự báo vẫn chạy, tạm lấy số của tuần trước" in said
+    assert post(client, day="01/01/2019", emergency=a, regular=b).status_code == 303
+    said = client.get("/").text
+    assert "Kịp cho dự báo ngày 02/01/2019." in said and "tuần trước" not in said.split("<form class")[0]
+    assert '<a href="./?day=01/01/2019">01/01/2019</a></td>' in said  # the log leads to the day
+
+
+def test_a_link_leads_back_to_the_forecast_only_when_its_address_is_known(desk, monkeypatch):
+    client = signed_in(page(desk, monkeypatch))
+    for url, shown in (("", False), ("javascript:alert(1)", False), ('https://staff.example/"x', True)):
+        monkeypatch.setenv("BLOODCAST_FORECAST_URL", url)
+        assert ("Xem trang dự báo" in client.get("/").text) is shown
+    assert 'href="https://staff.example/&quot;x"' in client.get("/").text
+
+
+def test_a_table_is_told_about_its_columns_not_about_choices(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    assert send(client, HEAD + two_days(behind)).status_code == 303
+    text = client.get("/").text
+    assert all(f"<li>{reason}</li>" in text for reason in entry.REASONS.values())
+    said = send(client, HEAD + "01/01/2019,5,60,,\n02/01/2019,5,60,,không rõ").text
+    assert f"ghi lý do vào cột ly_do, ví dụ: {entry.REASONS['typing']}." in said and "Cột ly_do chỉ nhận:" in said and "hãy chọn" not in said
 
 
 def test_csv_example_and_feedback_belong_to_the_table(behind, monkeypatch):
