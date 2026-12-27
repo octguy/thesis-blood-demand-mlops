@@ -7,6 +7,20 @@ store does not have is not mentioned.
 from __future__ import annotations
 
 
+def _check(policy: dict, unit: str) -> str:
+    """How a candidate comes to a trial, and what happens to a refit."""
+    kind, gate = policy.get("kind"), policy.get("refit_gate")
+    if kind is None:
+        return "A slightly worse candidate may pass the quality check within the tolerance and go on trial."
+    if kind not in ("scheduled", "pool"):
+        return "This setup keeps its first model."
+    refit = "A refit by the calendar has no trial. It is used the same night" + (
+        f", unless its forecasts of the {gate['window_days']} days before it differ from those of the version before by more than {gate['tolerance']:.2f} {unit} on average." if gate else ".")
+    return refit if kind == "scheduled" else (
+        f"While the alert for nights above the range is open, the quality check compares all {len(policy.get('models') or {})} kinds of model on the same last {policy['comparison_days']} days; "
+        f"only one that is better than the version in service goes on trial, for {policy['shadow_days']} nights. {refit}")
+
+
 def build(state: dict) -> dict:
     policy, limits = state.get("policy") or {}, state.get("rule_thresholds") or {}
     unit = (state.get("display") or {}).get("unit") or "units"
@@ -55,6 +69,7 @@ def build(state: dict) -> dict:
             ("lower_misses", "below", ", for information only")) if policy.get(k) is not None) or "This setup has no alert for it.",
         "rule": f"The candidate must be better by at least {margin:g} %." if margin else "The candidate must be better." if margin == 0
                 else "The rule is \"not worse\", so a difference of 0.0 % is promoted: the candidate has learned from newer data.",
+        "check": _check(policy, unit),
         "rules": {
             "error_too_high": f"mean pinball loss {nights}, in {unit} · chart Pinball loss",
             "coverage_too_low": f"share of nights inside the raw range {nights} · chart Inside the range",

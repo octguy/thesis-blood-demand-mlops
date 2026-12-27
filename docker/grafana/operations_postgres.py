@@ -349,5 +349,5 @@ FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'status' IN
 WINDOW = f"SELECT COALESCE({WINDOW_DAYS} || ' nights', 'nights of a full window') AS value"
 PSI_WINDOW = f"SELECT COALESCE({policy('psi_window_days')} || ' days of demand', 'days of demand') AS value"
 LIMIT_ABOVE = f"SELECT COALESCE('alert from ' || {policy('upper_misses')} || CASE WHEN {policy('upper_misses')} = {policy('lower_misses')} THEN ' nights, above or below' ELSE ' nights above' END, 'no alert limit above') AS value"
-NOTES = {k: f"SELECT COALESCE({text(state('notes'), k)}, '') AS value" for k in ("unit", "pinball", "coverage", "psi", "misses", "rule")}
+NOTES = {k: f"SELECT COALESCE({text(state('notes'), k)}, '') AS value" for k in ("unit", "pinball", "coverage", "psi", "misses", "rule", "check")}
 LIMIT_BELOW = f"SELECT COALESCE('alert from ' || {policy('lower_misses')} || ' nights below', 'no alert limit below') AS value"

@@ -203,6 +203,20 @@
     "current": {},
     "options": [],
     "definition": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.rule'), '') AS value"
+   },
+   {
+    "name": "note_check",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.check'), '') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.check'), '') AS value"
    }
   ]
  },
@@ -1003,7 +1017,7 @@
    "id": 10,
    "type": "table",
    "title": "Forecast quality alerts",
-   "description": "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even when models change automatically. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.",
+   "description": "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means that this rule starts nothing: it only tells people about the past weeks. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -3474,7 +3488,7 @@
    "id": 19,
    "type": "table",
    "title": "Decisions",
-   "description": "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
+   "description": "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. ${note_check} The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"

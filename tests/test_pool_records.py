@@ -80,8 +80,12 @@ def test_the_summary_of_the_configuration_says_which_alert_acts():
 
 
 def test_the_board_has_one_limit_for_the_error_and_for_the_coverage():
-    state = {"policy": {"kind": "pool", "window_days": 28, "upper_misses": 7, "lower_misses": 6, "psi_window_days": 56}, "reference_score": 4.0, "reference_coverage": 0.75, "nominal_coverage": 0.8, "cal_scores": [1],
+    state = {"policy": {"window_days": 28, "upper_misses": 7, "lower_misses": 6, "psi_window_days": 56}, "reference_score": 4.0, "reference_coverage": 0.75, "nominal_coverage": 0.8, "cal_scores": [1],
              "rule_thresholds": {"score_ratio_critical": 1.2, "coverage_drop_critical": 0.11}, "quantiles": [0.1, 0.5, 0.9]}
     said = notes.build(state)
     assert "Alert above 4.80 = 1.20 times the reference: the highest mean of 28 nights in that check." in said["pinball"] and "arning" not in said["pinball"]
+    gate = {**state["policy"], "kind": "pool", "models": {"a": 1, "b": 2}, "comparison_days": 28, "shadow_days": 21, "refit_gate": {"tolerance": 2.5958, "window_days": 14}}
+    check = notes.build({**state, "policy": gate, "display": {"unit": "túi"}})["check"]
+    assert "compares all 2 kinds of model on the same last 28 days" in check and "for 21 nights" in check and "of the 14 days before it" in check and "more than 2.60 bags" in check
+    assert "within the tolerance" in notes.build({**state, "policy": {"schedule_days": 90}})["check"]
     assert "alert below 64 %, the lowest share of 28 nights in that check." in said["coverage"] and "arning" not in said["coverage"]
