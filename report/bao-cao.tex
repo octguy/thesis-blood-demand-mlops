@@ -23,6 +23,7 @@
 \captionsetup{font=small,labelfont=bf,labelsep=period}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcolumntype{R}{>{\raggedleft\arraybackslash}r}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 % [TODO]: in đỏ trong bài và tự gom vào Phụ lục A
 \makeatletter
 \DeclareRobustCommand{\todo}[1]{\leavevmode{\color{red!75!black}\bfseries[TODO]\mdseries\ #1}\addcontentsline{tdo}{todo}{#1}}
@@ -152,7 +153,7 @@ Khóa luận có bốn mục tiêu:
 \begin{enumerate}
 \item Dự báo nhu cầu tiểu cầu cho ngày kế tiếp, và vận hành việc đó hằng ngày bằng một quy trình MLOps.
 \item Giúp nhân viên bệnh viện tự đánh giá dự báo đáng tin đến đâu.
-\item Đo xem MLOps tốt hơn ở khía cạnh nào và phải trả giá gì, so với một mô hình huấn luyện một lần và được người kiểm tra hằng tuần.
+\item Đo xem MLOps tốt hơn ở khía cạnh nào và phải trả giá gì, so với một mô hình huấn luyện một lần và được người kiểm tra hằng tuần. Lịch kiểm tra hằng tuần là giả định của nhóm.
 \item Lưu đủ bằng chứng để người khác kiểm tra và làm lại được kết quả.
 \end{enumerate}
 Câu hỏi nghiên cứu: so với cách làm đơn giản đó, MLOps tốt hơn ở khía cạnh nào, và người dùng dựa vào đâu để biết khi nào nên tin dự báo? \todo{giảng viên xác nhận mục tiêu và câu hỏi nghiên cứu.}
@@ -169,16 +170,27 @@ Câu hỏi nghiên cứu: so với cách làm đơn giản đó, MLOps tốt hơ
 Đề tài có phân công trong nhóm. Phần học máy, vòng đời mô hình và giám sát là nội dung chính của báo cáo này. Phần hạ tầng và DevOps do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Báo cáo chỉ mô tả hạ tầng ở mức cần để hiểu hệ thống chạy ở đâu (Mục~\ref{sec:hatang}). \todo{bảng phân công chi tiết, do các thành viên xác nhận.}
 
 \section{Nguồn số liệu}
-Lý do của các quyết định lấy từ báo cáo tiến độ ngày 20/12/2026, bảng quyết định ngày 22/12/2026 (phần liên quan đến năm 2019 ghi trong \code{docs/giao-thuc-2019.md}), và chú thích trong mã nguồn và cấu hình. Mô tả hệ thống lấy từ mã nguồn. Số liệu lấy từ các bản ghi MLflow, các tệp kết quả của nghiên cứu 2018 và hai gói bằng chứng đã niêm phong của năm 2018 và năm 2019.
+Mô tả hệ thống lấy từ mã nguồn. Lý do của các quyết định lấy từ hai báo cáo tiến độ ngày 20/12/2026 và 26/12/2026, sổ quyết định \code{configs/public/decisions.yaml}, các giao thức trong thư mục \code{docs/}, và chú thích trong mã nguồn. Bảng quyết định ngày 22/12/2026, có phần về năm 2019 ghi trong \code{docs/giao-thuc-2019.md}, chỉ áp dụng cho phiên bản trước của hệ thống.
 
-Dấu \textbf{\color{red!75!black}[TODO]} là thông tin sinh viên phải bổ sung, gom ở Phụ lục~\ref{app:todo}. Số liệu dùng dấu chấm thập phân để khớp với giao diện và tệp kết quả.
+Số liệu lấy từ bốn nguồn:
+\begin{itemize}
+\item các phép so trên năm 2017 và 2018, trong \code{reports/thesis\_study};
+\item các lượt chạy năm 2018 và 2019 của năm cách vận hành (Mục~\ref{sec:chon-c}), theo giao thức khóa ngày 26/12/2026;
+\item hai gói bằng chứng đã niêm phong của năm 2018 và 2019, thuộc phiên bản trước;
+\item các bản ghi MLflow.
+\end{itemize}
+Khi một trạng thái vận hành chỉ được ghi trong tài liệu, báo cáo nêu tên tài liệu đó.
+
+Dấu \textbf{\color{red!75!black}[TODO]} là thông tin sinh viên phải bổ sung, gom ở Phụ lục~\ref{app:todo}. Báo cáo dùng dấu chấm thập phân, giống các tệp kết quả. Trang dự báo hiện dấu phẩy.
 
 \section{Đóng góp}
 \todo{đóng góp và điểm mới, do sinh viên viết và giảng viên duyệt.} Những phần đã có trong mã nguồn và có thể kiểm tra:
 \begin{itemize}
-\item Một vòng lặp vận hành hằng đêm, trong đó giám sát, huấn luyện lại, so sánh và phát hành dự báo thuộc cùng một giao dịch dữ liệu.
-\item Quy trình thay mô hình hai bước, có ghi lại cả những lần ứng viên bị từ chối.
-\item Một chương trình kiểm chứng viết riêng, không dùng mã của hệ thống, tính lại lịch sử từ dữ liệu gốc.
+\item Một vòng lặp vận hành hằng đêm. Điểm số, cảnh báo, quyết định và dự báo của một đêm được ghi vào kho vận hành trong cùng một giao dịch.
+\item Quy trình thay loại mô hình hai bước: so bảy mô hình, rồi chạy song song. Những lần ứng viên bị từ chối cũng được ghi lại.
+\item Phép so năm cách vận hành, mỗi cách thêm một phần, với quy tắc quyết định viết trước khi chạy năm 2019.
+\item Trang dự báo cho biết dự báo gần đây đã sai bao nhiêu, và nêu lý do khi cần kiểm tra thêm.
+\item Một chương trình kiểm chứng viết riêng, không dùng mã của hệ thống. Nó tính lại lịch sử từ dữ liệu gốc, và huấn luyện lại từng mô hình khi được yêu cầu.
 \item So sánh có ghi nhận kết quả trái với lựa chọn ban đầu của nhóm.
 \end{itemize}
 
@@ -319,53 +331,104 @@ Khóa luận so ba cách vận hành cùng một mô hình khởi đầu. Ba ch�
 
 % ---------- 3 ----------
 \chapter{Phân tích và thiết kế hệ thống}\label{ch:thietke}
-Chương này mô tả thiết kế hiện tại. Phiên bản trước của hệ thống dùng một mô hình khác và một quy trình thay mô hình khác. Nó được tóm tắt ở Phụ lục~\ref{app:cu}, vì Chương~\ref{ch:2019} vẫn báo cáo lần chạy của phiên bản đó.
+Chương này mô tả thiết kế hiện tại. Phiên bản trước của hệ thống dùng một mô hình khác và một quy trình thay mô hình khác. Nó được tóm tắt ở Phụ lục~\ref{app:cu}.
 
 \section{Cấu hình của bản trình diễn}\label{sec:demo-cu}
-Ngày 27/12/2026, nhóm chọn cách C cho bản trình diễn tiểu cầu. Các thông số được chọn trên năm 2017 và 2018, nhưng khi chọn C cho bản trình diễn, nhóm đã biết kết quả năm 2019. Trên năm 2019, chưa phân biệt được pinball của C với các cách đơn giản hơn. Báo cáo tiến độ ngày 26/12/2026 khuyên dùng S1, tức giữ nguyên mô hình và tự kiểm tra số liệu mỗi đêm.
+Ngày 27/12/2026, nhóm chọn cách C cho bản trình diễn tiểu cầu. Bảng~\ref{tab:demo-cu} so cấu hình này với cấu hình của lượt phát lại trước đó.
+
+Thông số của mô hình và của quy tắc vận hành được chọn trên năm 2017 và 2018. Hai việc được quyết định sau khi đã xem kết quả năm 2019: quy tắc của câu nhận xét trên trang dự báo (Mục~\ref{sec:trangdubao}), và việc chọn C cho Production (Mục~\ref{sec:chon-c}).
 \begin{table}[H]\caption{Lượt phát lại cũ và cấu hình Production mặc định trong mã nguồn}\label{tab:demo-cu}\small
-\begin{tabularx}{\linewidth}{@{}p{3.3cm} Y Y@{}}\toprule
+\begin{tabularx}{\linewidth}{@{}P{3.3cm} Y Y@{}}\toprule
 Phần & Lượt phát lại ngày 23/12/2026 & Cấu hình ngày 27/12/2026\\\midrule
 Mô hình khởi đầu & Ridge, hai biến & Hồi quy phân vị tuyến tính, \so{nc/bien/quantile_regression/cot} biến\\[3pt]
-Khi có cảnh báo & Từ 6 ngày vượt cận trên trong 28 ngày thì huấn luyện lại Ridge & Từ \so{nc/canh-bao} ngày vượt cận trên trong 28 ngày thì so bảy mô hình\\[3pt]
-Trước khi dùng bản mới & Qua cổng chất lượng, được kém tối đa 5\%, rồi chạy song song 14 ngày & Theo lịch, kiểm tra độ lệch với bản trước. Khi đổi loại, phải tốt hơn cả lúc so và sau khi chạy song song \so{nc/song-song} ngày\\[3pt]
-Ngày mới nhất bị thiếu & Điền tạm và vẫn dự báo, trong một giới hạn & Dừng cho đến khi có số hoặc có người ghi ``chưa biết''\\[3pt]
-Số 0 và số cao khác thường & Chỉ hỏi lại khi nhập qua trang nhập số liệu; đêm không dừng & Đêm dừng cho đến khi có người xem lại\\[3pt]
-Cảnh báo & Tám quy tắc, trong đó có PSI, sai số và độ phủ & Chỉ cảnh báo vượt cận trên làm hệ thống so mô hình. Các cảnh báo khác, kể cả PSI, chỉ báo người giám sát\\\bottomrule
-\end{tabularx}\nguon{\code{configs/public/ops\_zenodo\_prod2019.yaml}, \code{docs/van-hanh.md} và gói 2019 ở Chương~\ref{ch:2019}}\end{table}
-Bảng~\ref{tab:demo-cu} mô tả hai phiên bản. Việc đổi cấu hình trong mã nguồn không làm thay đổi lịch sử đã ghi hay bản đã cài trên AWS (Mục~\ref{sec:trangthai}).
+Khi có cảnh báo & Từ 6 ngày vượt cận trên trong 28 ngày thì huấn luyện lại Ridge & Từ \so{nc/canh-bao} ngày vượt cận trên trong 28 ngày thì xét việc so bảy mô hình (Mục~\ref{sec:vongdoi})\\[3pt]
+Trước khi dùng bản mới & Qua cổng chất lượng, được kém tối đa 5\%, rồi chạy song song 14 ngày & Bản huấn luyện lại theo lịch: kiểm tra độ lệch với bản trước. Loại mô hình khác: phải tốt hơn cả lúc so và sau khi chạy song song \so{nc/song-song} ngày\\[3pt]
+Có ngày bị thiếu & Điền tạm và vẫn dự báo, trong một giới hạn & Dừng cho đến khi mỗi ngày thiếu có số hoặc được ghi ``chưa biết''\\[3pt]
+Số 0 và số cao khác thường & Không có bước dừng; vẫn dự báo từ số đó & Dừng cho đến khi số của ngày mới nhất được sửa hoặc xác nhận\\[3pt]
+Cảnh báo & Tám mức thuộc năm loại: ngày vượt cận trên, ngày dưới cận dưới, sai số, độ phủ, PSI & Sáu mức thuộc cùng năm loại. Chỉ cảnh báo vượt cận trên mở việc so mô hình. Các loại khác chỉ báo người; riêng cảnh báo sai số còn làm đổi câu nhận xét trên trang dự báo\\\bottomrule
+\end{tabularx}\nguon{\code{configs/public/ops\_zenodo\_prod2019.yaml} ở bản hiện tại và ở commit \code{46280f9}, \code{docs/van-hanh.md}}\end{table}
+Hai thiết kế không dùng chung một lịch sử. Khi kho được ghi bởi một thiết kế khác, lượt chạy đêm dừng trước khi ghi. Sửa cấu hình trên một máy không làm thay đổi lịch sử đã ghi hay bản trên AWS. Một thay đổi của ứng dụng đã vào nhánh chính có thể tự lên AWS, còn thay lịch sử là một thao tác riêng (Mục~\ref{sec:hatang}).
+
+\section{Lựa chọn cách C cho Production}\label{sec:chon-c}
+Production chạy cách C, trong khi nghiên cứu khuyên dùng một cách đơn giản hơn là S1. Mục này nêu C thêm gì so với S1, nghiên cứu kết luận được gì, và lựa chọn này dựa trên điều gì.
+
+\subsection{Năm cách vận hành}
+Ba cách A, B, C ở Mục~\ref{sec:abc} khác nhau ở nhiều phần cùng lúc. Để biết phần nào tạo ra khác biệt, nghiên cứu thêm hai cách ở giữa là S1 và S2. Mỗi cách ở Bảng~\ref{tab:namcach} thêm đúng một phần so với cách đứng trước.
+\begin{table}[H]\caption{Năm cách vận hành và các phần của mỗi cách}\label{tab:namcach}\small
+\begin{tabularx}{\linewidth}{@{}Y c c c c c@{}}\toprule
+Phần & A & S1 & S2 & B & C\\\midrule
+Dự báo hằng đêm bằng cùng một mô hình khởi đầu & có & có & có & có & có\\
+Tự kiểm tra số liệu mỗi đêm, dừng để hỏi người & -- & có & có & có & có\\
+Chỉnh khoảng dự báo mỗi đêm & -- & -- & có & có & có\\
+Huấn luyện lại \so{nc/nhip} ngày một lần, qua cổng kiểm tra độ lệch & -- & -- & -- & có & có\\
+Cảnh báo vượt cận trên, so bảy mô hình, chạy song song, tự thay & -- & -- & -- & -- & có\\\bottomrule
+\end{tabularx}\nguon{\code{configs/public/policy\_study.yaml} và \code{ops/policies.py}}\end{table}
+C chứa toàn bộ phần kiểm tra số liệu của S1. Chọn C thay cho S1 vì vậy không làm mất phần này.
+
+\subsection{Kết quả của nghiên cứu}
+\begin{itemize}
+\item \textbf{Cấu hình khuyên dùng là S1.} Theo quy tắc viết trước, áp dụng cho năm 2017 và 2018, chỉ phần kiểm tra số liệu mỗi đêm đạt. So với cách A có người kiểm tra hằng tuần, phần này làm giảm thiệt hại ở cả năm loại lỗi đã thử, khi có người sửa số ngay trong buổi tối đó. Khi người của cách A cũng kiểm tra mỗi tối, lợi ích này không còn. Khuyến nghị được khóa trước khi chạy năm 2019, và không được chọn lại theo kết quả 2019.
+\item \textbf{Độ chính xác của C và A chưa phân biệt được}, ở cả năm 2018 và năm 2019 (Chương~\ref{ch:2018} và~\ref{ch:2019}). Khi số liệu đúng, S1 và A cho cùng một dự báo, nên điều này cũng đúng khi so C với S1.
+\item \textbf{Các phần thêm của C chưa đủ căn cứ để khuyên dùng.} Khi gộp năm 2017 và 2018, chỉnh khoảng làm pinball kém rõ. Với huấn luyện lại, cảnh báo và đổi mô hình thì chưa đủ bằng chứng. Điều này không chứng minh rằng các phần đó vô ích.
+\item \textbf{Điểm yếu của S1 là khoảng dự báo.} S1 không chỉnh khoảng, và độ phủ của nó trong năm 2019 thấp hơn mục tiêu 80\% (Chương~\ref{ch:2019}). Đây là lý do để thử lại bước chỉnh khoảng khi có thêm dữ liệu, chưa phải căn cứ để đổi khuyến nghị.
+\end{itemize}
+
+\subsection{Phần C thêm và cái giá}
+\begin{table}[H]\caption{Các phần C thêm so với S1}\label{tab:c-them}\small
+\begin{tabularx}{\linewidth}{@{}P{3.3cm} Y Y@{}}\toprule
+Phần thêm & Việc nó làm & Cái giá\\\midrule
+Chỉnh khoảng mỗi đêm & Dời hai cận theo sai số của \so{nc/chinh} ngày gần nhất có số thật & Pinball kém rõ khi gộp năm 2017 và 2018\\[3pt]
+Huấn luyện lại theo lịch, qua cổng & Đưa dữ liệu mới vào mô hình; giữ bản trước nếu bản mới lệch quá ngưỡng & Thêm giờ máy. Cổng chỉ đo độ lệch, không chọn được bản chính xác hơn\\[3pt]
+Cảnh báo vượt cận trên & Mở việc so mô hình khi có nhiều ngày vượt cận trên & Mức cảnh báo chỉ dựa trên một đợt trong năm 2018 (Mục~\ref{sec:nguong})\\[3pt]
+So bảy mô hình & Chấm cả bảy loại trên cùng những ngày gần nhất & Huấn luyện thêm nhiều bản; phải duy trì bảy bộ biến và thông số\\[3pt]
+Chạy song song rồi tự thay & Thử mô hình mới trên ngày thật trước khi dùng & Hai dự báo mỗi đêm; thay chậm ít nhất \so{nc/song-song} ngày; không có người duyệt\\\bottomrule
+\end{tabularx}\nguon{tổng hợp từ mã nguồn, Bảng~\ref{tab:nc-quyet-dinh} và \code{docs/giao-thuc-2019-v2.md}}\end{table}
+C dùng nhiều giờ máy hơn A và S1, và có nhiều phần phải kiểm thử và bảo trì hơn. Số liệu về giờ máy nằm ở Chương~\ref{ch:2018} và~\ref{ch:2019}.
+
+\subsection{Thời điểm và căn cứ của lựa chọn}
+Cách C được chọn cho Production ngày 27/12/2026. Lúc đó kết quả năm 2019 và khuyến nghị S1 đều đã được biết. Vì vậy lựa chọn này không phải kết quả của nghiên cứu, và không chứng minh điều gì về C.
+
+Chạy C cho phép quan sát trọn vòng đời của một mô hình trong cùng một lịch sử: kiểm tra số liệu, chỉnh khoảng, huấn luyện lại qua cổng, cảnh báo, so bảy mô hình, chạy song song, rồi thay hoặc giữ. S1 giữ nguyên mô hình nên không có các bước từ huấn luyện lại trở đi. Đây là điều mà bản trình diễn làm được khi chạy C, không phải bằng chứng về chất lượng của C.
+
+\todo{sinh viên xác nhận, hoặc thay bằng lý do thật của việc chọn cách C thay vì S1 cho Production ngày 27/12/2026. Kho mã chỉ ghi quyết định và ngày, không ghi lý do.}
+
+Với một bệnh viện, khuyến nghị vẫn là S1. Khuyến nghị này dựa trên dữ liệu của một bệnh viện, nên nơi khác cần thử lại trên số liệu của mình. S1 dùng cùng mã nguồn với C: đổi cách vận hành trong cấu hình, rồi bắt đầu một lịch sử mới.
 
 \section{Người dùng và yêu cầu}
-Bản trình diễn bằng Docker Compose có năm vai trò. Mỗi vai trò làm việc trên một màn hình riêng. Người dùng bệnh viện không phải đọc chi tiết kỹ thuật, và người giám sát không vô tình thay đổi hệ thống.
+Bản trình diễn bằng Docker Compose chia công việc thành năm vai trò, mỗi vai trò có màn hình chính riêng. Nhờ vậy người dùng bệnh viện không phải đọc chi tiết kỹ thuật, và người giám sát không vô tình thay đổi hệ thống. Đây là cách chia công việc, không phải năm tài khoản có phân quyền. Chỉ trang nhập số liệu có đăng nhập.
 \begin{table}[H]\caption{Vai trò và màn hình}\label{tab:vaitro}\small
-\begin{tabularx}{\linewidth}{@{}p{3.4cm} p{3.6cm} Y@{}}\toprule
+\begin{tabularx}{\linewidth}{@{}P{3.4cm} P{3.6cm} Y@{}}\toprule
 Vai trò & Màn hình & Việc cần làm\\\midrule
 Người dùng bệnh viện & Trang dự báo, chỉ đọc & Xem dự báo ngày kế tiếp, xem sai số gần đây và đối chiếu theo tháng\\
 Người nhập số liệu & Trang nhập số liệu, phải đăng nhập & Nhập số của ngày còn thiếu, sửa số sai, xác nhận số khác thường, ghi ``chưa biết''\\
 Người giám sát & Grafana, chỉ đọc & Xem trạng thái đêm chạy, chất lượng dự báo, cảnh báo và quyết định về mô hình\\
-Kỹ sư học máy & MLflow (hai bản) & So sánh thí nghiệm, xem bản ghi huấn luyện và phiên bản mô hình\\
+Kỹ sư học máy & MLflow (hai bản, Mục~\ref{sec:mlflow}) & So sánh thí nghiệm, xem bản ghi huấn luyện và phiên bản mô hình\\
 Người bảo trì & Prefect và lệnh \code{./demo} & Xem nhật ký, tạm dừng, sao lưu, quay về mô hình trước\\\bottomrule
 \end{tabularx}\end{table}
 \todo{vai trò người dùng và yêu cầu chính thức của bệnh viện, nếu đã khảo sát.}
 
 Hệ thống phải làm được các việc sau:
 \begin{itemize}
-\item phát hành đúng một dự báo cho mỗi ngày, và chấm dự báo khi có số thật;
-\item không dự báo từ số liệu có dấu hiệu sai khi chưa có người xem lại;
-\item chỉ thay loại mô hình khi mô hình mới đã tốt hơn trên những ngày có số thật;
+\item mỗi đêm hoàn thành thì phát hành một dự báo cho người dùng, và chấm dự báo khi có số thật;
+\item không dự báo từ số liệu có dấu hiệu sai khi chưa có câu trả lời của người phụ trách;
+\item chỉ thay loại mô hình khi mô hình mới đã có pinball thấp hơn trên những ngày có số thật;
 \item cho phép tạm dừng việc tự thay mô hình, và quay về mô hình trước (Mục~\ref{sec:canthiep}).
 \end{itemize}
-Ngoài ra có bốn ràng buộc: không dùng thông tin tương lai; một đêm lỗi giữa chừng không để lại trạng thái dở dang; mỗi dự báo truy được về dữ liệu, cấu hình và mã nguồn; dữ liệu bệnh viện không rời máy được phép.
+Ngoài ra có bốn ràng buộc: không dùng thông tin tương lai; một đêm lỗi giữa chừng không để lại dữ liệu ghi dở trong kho vận hành; mỗi dự báo truy được về dữ liệu, cấu hình và mã nguồn; dữ liệu bệnh viện không rời máy được phép.
 
 \section{Các quyết định thiết kế}\label{sec:quyetdinh}
 \subsection{Giá trị đã được so sánh}
-Bảng~\ref{tab:nc-quyet-dinh} liệt kê các giá trị ảnh hưởng đến dự báo hoặc đến quyết định của hệ thống. Mỗi dòng ghi giá trị đã chọn, những gì đã đem so, kết quả và cái giá phải trả. Cách so và số liệu đầy đủ nằm ở Chương~\ref{ch:2018}.
+Bảng~\ref{tab:nc-quyet-dinh} liệt kê các giá trị chính ảnh hưởng đến dự báo hoặc đến quyết định của hệ thống. Mỗi dòng ghi giá trị đã chọn, những gì đã đem so, kết quả và cái giá phải trả. Cách so và số liệu đầy đủ nằm ở Chương~\ref{ch:2018}.
 
 \bang{nc-quyet-dinh}{bảng quyết định: giá trị, đã so với gì, kết quả, cái giá}
 
+Số lần huấn luyện ở dòng ``Huấn luyện lại'' chỉ đếm theo lịch; khi so bảy mô hình, cách C huấn luyện thêm nhiều bản. Khi số của hôm trước đến muộn, dự báo vẫn ra được nếu có người ghi ngày đó là ``chưa biết''.
+
+Bảng trên chưa có ngưỡng của cổng huấn luyện lại. Cổng này giữ bản cũ khi dự báo của bản mới lệch quá khoảng 2.6 túi, tính trung bình trên 28 ngày. Ngưỡng là phân vị 95 của độ lệch giữa các lần huấn luyện bình thường trong năm 2017, nên nhóm chấp nhận chặn nhầm khoảng 5\%. Cổng được so với việc không chặn và hai cách chặn khác, rồi thử trên năm 2018 với những bản bị cố ý làm hỏng. Nó chặn phần lớn các bản này. Cổng chỉ được thử với lỗi nhân tạo, và có thể giữ nhầm bản cũ khi nhu cầu thật sự đổi nhanh.
+
 Các dòng trong bảng không có cùng mức căn cứ:
 \begin{itemize}
-\item \textbf{Có số liệu ủng hộ rõ:} dùng nhu cầu của ngày hôm trước; chạy song song trước khi thay mô hình; hỏi lại số cao hơn \so{nc/khac-thuong} lần mức nền.
+\item \textbf{Có số liệu ủng hộ rõ:} dùng nhu cầu của ngày hôm trước; chạy song song trước khi thay mô hình; cổng chặn bản huấn luyện lại lệch quá ngưỡng; hỏi lại số cao hơn \so{nc/khac-thuong} lần mức nền.
 \item \textbf{Lựa chọn thực tế:} huấn luyện lại \so{nc/nhip} ngày một lần, mức nền 90 ngày, chỉnh khoảng bằng \so{nc/chinh} ngày. Chúng không tốt hơn rõ so với cách đơn giản nhất: không huấn luyện lại, không dùng mức nền, không chỉnh khoảng.
 \item \textbf{Chỉ dựa trên một đợt cảnh báo:} mức \so{nc/canh-bao} ngày trong 28 ngày, và cửa sổ 28 ngày để so bảy mô hình.
 \item \textbf{Quy ước:} khoảng dự báo 80\%, khoảng cách 28 ngày giữa hai lần so, khối \so{nc/khoi} ngày, \so{nc/mau} lần lấy mẫu, mức tin cậy danh nghĩa 95\%.
@@ -375,16 +438,33 @@ Với phần lớn giá trị, giá trị đang dùng được giữ vì không 
 \subsection{Lựa chọn về cấu trúc}
 Các lựa chọn ở Bảng~\ref{tab:cautruc} không được chọn bằng phép so số liệu. Chúng dựa trên lập luận.
 \begin{table}[H]\caption{Lựa chọn về cấu trúc hệ thống}\label{tab:cautruc}\small
-\begin{tabularx}{\linewidth}{@{}p{4.1cm} Y p{4.6cm}@{}}\toprule
+\begin{tabularx}{\linewidth}{@{}P{4.1cm} Y P{4.6cm}@{}}\toprule
 Lựa chọn & Lý do & Cái giá\\\midrule
-SQLite là lịch sử chính thức, MLflow đi theo & Tránh hai nơi lệch nhau khi một đêm lỗi giữa chừng & MLflow có thể chậm hơn kho; cần bước đồng bộ lại\\[3pt]
+Kho vận hành là lịch sử chính thức, MLflow đi theo & Tránh hai nơi nói khác nhau về mô hình đang dùng khi một đêm lỗi giữa chừng & MLflow có thể chậm hơn kho; cần bước đồng bộ lại\\[3pt]
+Mỗi thiết kế có một lịch sử riêng & Mỗi quyết định trong kho đọc được theo đúng một bộ quy tắc & Đổi cách vận hành hay danh sách mô hình thì phải chạy lại lịch sử\\[3pt]
 Chuyển mã nguồn và cấu hình, không chuyển mô hình & Dữ liệu bệnh viện không có trên máy phát triển và không được đưa vào Git hay image & Production phải tự huấn luyện\\[3pt]
 Hai bản MLflow tách rời & Thí nghiệm của kỹ sư không lẫn với hồ sơ Production & Phải mở hai nơi để so sánh\\[3pt]
 Dừng khi số liệu có dấu hiệu sai & Dự báo từ số sai có thể kéo dài nhiều ngày sau đó & Không có dự báo cho đến khi có người xem lại\\[3pt]
 Trang nhập số liệu tách khỏi trang dự báo & Người chỉ xem không thể sửa số liệu & Thêm một dịch vụ phải bật và quản lý mật khẩu\\\bottomrule
 \end{tabularx}\end{table}
 
-\section{Kiến trúc}
+\subsection{Phương án đã bỏ}
+Bảng~\ref{tab:da-bo} ghi các phương án đã dùng hoặc đã xét rồi bỏ, vì lý do bỏ cho biết thêm về bài toán.
+\begin{table}[H]\caption{Phương án đã bỏ và lý do}\label{tab:da-bo}\small
+\begin{tabularx}{\linewidth}{@{}P{3.7cm} Y P{4.2cm}@{}}\toprule
+Phương án & Lý do bỏ & Cách hiện nay\\\midrule
+Cho phép sẵn một ngày thiếu trong cả lịch sử & Không phân biệt được ngày nào thiếu, nên ngày thiếu đầu tiên luôn lọt qua & Mỗi ngày thiếu phải có số hoặc được ghi ``chưa biết''\\[3pt]
+Cổng chất lượng cho mô hình mới kém tối đa 5\% & Mô hình mới nay phải tốt hơn, nên dung sai không còn tác dụng & So trực tiếp, rồi chạy song song\\[3pt]
+Dùng sai số, độ phủ hoặc PSI để tự xét mô hình & Sau khi các cảnh báo này mở, dự báo không kém đi rõ; mức PSI 0.25 mở quá ít lần để kết luận (Mục~\ref{sec:canhbaobo}) & Chỉ báo người\\[3pt]
+Khuyên dùng trung bình 7 ngày khi dự báo vừa thua nó & Khi gộp năm 2017 và 2018, làm theo lời khuyên sau 7, 28 hoặc 90 ngày thua đều làm sai số tăng rõ & Trang nêu lý do cần kiểm tra, không đưa con số khác\\[3pt]
+Nhãn ``Có thể tham khảo'' trên trang dự báo & Hai ngày của năm 2019 có sai số rất khác nhau mà mang cùng một nhãn & ``Chưa có cảnh báo sai số'', kèm sai số gần đây\\[3pt]
+Prefect trong lượt chạy đêm trên AWS & Mỗi ngày chỉ có một việc; máy chủ tạm của Prefect phải khởi động trước và có thể quá giờ & EventBridge Scheduler gọi thẳng lượt chạy\\[3pt]
+SQLite trên AWS & Hai nơi cùng đọc và ghi kho & PostgreSQL\\[3pt]
+Kubernetes (EKS) trên AWS & Riêng phần điều khiển đã có phí cố định hằng tháng & ECS\\\bottomrule
+\end{tabularx}\nguon{\raggedright \code{docs/so-can-cu.md}, \code{docs/giao-thuc-2019-v2.md}, \code{docs/giao-thuc-do-tin-cay.md}, \code{infra/ecs/README.md} và commit \code{a731175}\par}\end{table}
+
+\section{Kiến trúc}\label{sec:kientruc}
+Hình~\ref{fig:kientruc} mô tả bản Docker Compose trên một máy. Bản AWS thay Prefect và SQLite bằng dịch vụ của AWS (Bảng~\ref{tab:aws}).
 \begin{figure}[H]\centering
 \begin{tikzpicture}[every node/.style={font=\small},
  b/.style={draw,rounded corners=2pt,align=center,minimum height=1.05cm,text width=2.75cm,fill=blue!4},
@@ -401,18 +481,24 @@ Trang nhập số liệu tách khỏi trang dự báo & Người chỉ xem khôn
 \node[b,dashed](dev) at (0,-2.1){MLflow Dev\\bàn làm việc};
 \node[b,dashed](git) at (0,-4.2){Git, image\\mã và cấu hình};
 \draw[->](nhap)--(data);
-\draw[->](data)--(pre);\draw[->](pre)--(sql);\draw[->](pre)--(mlf);
+\draw[->](data)--(pre);\draw[->](pre)--(sql);\draw[<->](pre)--(mlf);
 \draw[->](sql)--(gra);\draw[->](sql)--(api);\draw[->](api)--(web);\draw[->](api)--(prom);\draw[->](prom)--(gra);
 \draw[->,dashed](dev)--(git);\draw[->,dashed](git)-|(2,-.35)--(2.45,-.35);
 \end{tikzpicture}
-\caption{Các thành phần và luồng dữ liệu}\label{fig:kientruc}\nguon{tổng hợp từ mã nguồn và tệp Docker Compose. Nét đứt: phía phát triển}
+\caption{Các thành phần và luồng dữ liệu của bản Docker Compose}\label{fig:kientruc}\nguon{tổng hợp từ mã nguồn và tệp Docker Compose. Nét đứt: phía phát triển}
 \end{figure}
-Luồng ghi chỉ đi một chiều: vòng lặp hằng đêm ghi vào SQLite, rồi đồng bộ sang MLflow. Trang dự báo đọc qua API. Grafana đọc trực tiếp kho SQLite và các chỉ số Prometheus. Trang nhập số liệu ghi vào một nhật ký số liệu riêng. Không màn hình nào ghi vào lịch sử dự báo.
+Vòng lặp hằng đêm tải mô hình từ MLflow và đăng ký bản mới huấn luyện ở đó. Quyết định dùng bản nào được ghi vào kho SQLite trước, rồi mới đồng bộ sang MLflow. Trang dự báo đọc qua API. Grafana đọc trực tiếp kho SQLite và các chỉ số Prometheus. Trang nhập số liệu ghi vào một nhật ký số liệu riêng. Không màn hình nào của Production ghi vào lịch sử dự báo. Riêng phần trình diễn trên Dev có nút điều khiển, và cần khóa của người trình bày.
 
 \subsection{Hai môi trường}
-\textbf{Dev} là môi trường phát triển. Nó chỉ được đọc dữ liệu đến hết 31/12/2018. \textbf{Production} là môi trường vận hành, và là nơi duy nhất được đọc trọn tệp dữ liệu. Hai môi trường có kho SQLite, MLflow, mạng và vùng lưu trữ riêng.
+\textbf{Dev} là môi trường phát triển. Cấu hình của nó chỉ nạp các dòng đến hết 31/12/2018. \textbf{Production} là môi trường vận hành, có cấu hình nạp đến hết năm 2019. Giới hạn này nằm ở bước đọc tệp, không phải ở quyền truy cập tệp. Mỗi môi trường có lịch sử riêng và một máy chủ MLflow riêng. Trong bản trình diễn, API đọc được kho của cả hai môi trường.
 
-Một thay đổi đi từ Dev sang Production dưới dạng một commit và một image. Lệnh khởi động từ chối mã chưa commit. Khi mã, cấu hình hoặc dữ liệu quá khứ đã đổi so với kho đang có, người bảo trì phải ghi lý do phát hành.
+Một thay đổi đi từ Dev sang Production dưới dạng một commit và một image. Mặc định, lệnh khởi động từ chối mã chưa commit; chế độ diễn tập cho qua và đánh dấu lượt chạy. Khi có thay đổi so với kho đang có, hệ thống xử lý như sau:
+\begin{itemize}
+\item \textbf{Chỉ đổi mã:} tự ghi lại là một bản phát hành mới.
+\item \textbf{Thêm ngày mới hoặc ngày đến trễ:} nhận bình thường.
+\item \textbf{Đổi cấu hình, hoặc sửa hay xóa số của ngày đã qua:} đêm dừng cho đến khi có lý do phát hành.
+\item \textbf{Đổi cách vận hành, danh sách mô hình hay tên mô hình:} không ghi tiếp vào kho cũ, kể cả khi có lý do. Phải bắt đầu một lịch sử mới.
+\end{itemize}
 
 \section{Vòng lặp hằng đêm}\label{sec:dem}
 \begin{figure}[H]\centering
@@ -424,48 +510,54 @@ Một thay đổi đi từ Dev sang Production dưới dạng một commit và m
 \node[b,right=of c](d){4. Đếm ngày vượt, xét cảnh báo};
 \node[b,right=of d](e){5. Xét chạy song song, so, huấn luyện lại};
 \node[b,below=.75cm of e](f){6. Dự báo ngày $T$, chỉnh khoảng};
-\node[b,left=of f,fill=orange!10](g){7. Ghi tất cả một lần};
+\node[b,left=of f,fill=orange!10](g){7. Ghi vào kho trong một giao dịch};
 \node[b,left=of g,fill=orange!10](h){8. Đồng bộ MLflow};
 \draw[->](a)--(k);\draw[->](k)--(c);\draw[->](c)--(d);\draw[->](d)--(e);\draw[->](e)--(f);\draw[->](f)--(g);\draw[->](g)--(h);
 \end{tikzpicture}
 \caption{Các bước của một đêm}\label{fig:dem}\nguon{tổng hợp từ mã nguồn \code{ops/daily.py} và \code{ops/policies.py}}
 \end{figure}
-Mỗi đêm phát hành dự báo cho đúng một ngày $T$, từ số liệu đến hết ngày $T-1$.
+Mỗi đêm hoàn thành phát hành dự báo cho đúng một ngày $T$, từ số liệu đến hết ngày $T-1$. Các bước dưới đây là của cách C.
 \begin{enumerate}
-\item Hệ thống nhận số liệu của ngày $T-1$, cùng các ngày đến trễ hoặc vừa được sửa, rồi lưu tệp thành một phiên bản DVC.
-\item Số liệu được kiểm tra theo Mục~\ref{sec:kiemtra}. Nếu có dấu hiệu sai, đêm dừng ở đây. Không có gì được chấm hay huấn luyện từ số đó.
-\item Dự báo của ngày $T-1$ được chấm với số thật.
-\item Hệ thống đếm số ngày vượt cận trên trong 28 ngày gần nhất và mở hoặc đóng cảnh báo.
+\item Hệ thống nhận số liệu của ngày $T-1$, cùng các ngày đến trễ hoặc vừa được sửa, rồi lưu tệp thành một phiên bản DVC. Tệp không đọc được, có dòng thừa hoặc có thay đổi chưa được chấp nhận thì đêm dừng ngay tại đây, trước khi lưu phiên bản.
+\item Số liệu được kiểm tra tiếp theo Mục~\ref{sec:kiemtra}. Nếu có dấu hiệu sai, đêm dừng. Không có gì được chấm hay huấn luyện từ số đó.
+\item Dự báo của ngày $T-1$ được chấm với số thật, nếu đã có dự báo cho ngày đó và số không phải là số điền tạm.
+\item Hệ thống đếm số ngày vượt cận trên trong 28 ngày gần nhất đã chấm, rồi mở hoặc đóng cảnh báo.
 \item Nếu một mô hình đang chạy song song đã đủ ngày, hệ thống quyết định thay hoặc giữ. Nếu cảnh báo vượt cận trên đang mở và đủ điều kiện ở Mục~\ref{sec:vongdoi}, hệ thống so bảy mô hình. Nếu đến lịch, mô hình được huấn luyện lại.
-\item Mô hình đang dùng dự báo ngày $T$, và khoảng dự báo được chỉnh. Mô hình chạy song song cũng dự báo, nhưng người dùng không thấy. Nếu ba phân vị không hợp lệ thì không có dự báo nào được phát hành.
-\item Dự báo, điểm, cảnh báo, quyết định và nguồn gốc của chúng được ghi trong một lần.
-\item Kết quả được đồng bộ sang MLflow.
+\item Mô hình đang dùng dự báo ngày $T$, và khoảng dự báo được chỉnh. Mô hình chạy song song cũng dự báo, nhưng trang dự báo không hiện kết quả này. Nếu ba phân vị không hợp lệ thì không có dự báo nào được phát hành.
+\item Dự báo, điểm, cảnh báo, quyết định và nguồn gốc của chúng được ghi vào kho vận hành trong một lần.
+\item Tên trỏ đến mô hình đang dùng và kết quả của đêm được đồng bộ sang MLflow.
 \end{enumerate}
-Bước 7 là một giao dịch SQLite. Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng \cite{sqlite}. Nếu bước 8 lỗi, việc đồng bộ được ghi là còn nợ và thử lại ở đêm sau.
+Trên Docker Compose, bước 7 là một giao dịch SQLite. Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng \cite{sqlite}. Trên AWS, kho là PostgreSQL và bước này cũng là một giao dịch. Giao dịch chỉ bao gồm kho vận hành. Phiên bản DVC, nhật ký các lần chạy và bản mô hình đã đăng ký trên MLflow được ghi ngoài giao dịch, nên có thể còn lại sau một đêm lỗi. Nếu bước 8 lỗi, việc đồng bộ được ghi là còn nợ và thử lại ở đêm sau.
 
-Nếu hệ thống bỏ lỡ một số đêm, các đêm đó được chạy bù theo đúng thứ tự, không bỏ qua đêm nào. Mỗi lúc chỉ một lượt được chạy trên một kho. Ở cách vận hành A, chỉ có việc dự báo hằng đêm, không có các bước 2, 4 và 5.
+Khi Prefect chạy theo giờ thật, các đêm bị lỡ được chạy bù theo đúng thứ tự, không bỏ qua đêm nào. Bản trên AWS không chạy bù: mỗi lần được gọi, nó đi tiếp đúng một ngày dữ liệu. Mỗi lúc chỉ một lượt được chạy trên một kho.
+
+Cách A dùng cùng vòng lặp: vẫn nhận số liệu, kiểm tra định dạng, chấm điểm và lưu. Nó không có phần dừng để hỏi người ở bước 2, không mở cảnh báo, và không có bước 5. Trong phép thử đưa lỗi vào, A là một chương trình riêng, đơn giản hơn (Mục~\ref{sec:dualoi}).
 
 \section{Kiểm tra số liệu và sửa số sai}\label{sec:kiemtra}
 \subsection{Khi nào đêm dừng}
 \begin{table}[H]\caption{Các kiểm tra số liệu trước khi dự báo}\label{tab:kiemtra}\small
-\begin{tabularx}{\linewidth}{@{}p{3.3cm} Y p{5.2cm}@{}}\toprule
+\begin{tabularx}{\linewidth}{@{}P{3.3cm} Y P{5.2cm}@{}}\toprule
 Lỗi & Cách nhận ra & Người cần làm\\\midrule
 Thiếu ngày & Một ngày đến hết $T-1$ chưa có số và chưa ai ghi ``chưa biết'' & Nhập số, hoặc ghi ``chưa biết''\\
-Trùng ngày & Có dòng của một ngày sau ngày cần nhận & Xóa dòng thừa\\
+Trùng ngày & Có dòng của một ngày chưa thể đến (tệp gốc không ghi ngày, nên một dòng bị ghi hai lần được đọc thành ngày sau) & Xóa dòng thừa\\
 Số âm & Một trong hai số nhỏ hơn 0 & Sửa số\\
 Số 0 & Tổng của ngày mới nhất bằng 0 & Sửa, hoặc xác nhận số đúng\\
 Số cao khác thường & Tổng của ngày mới nhất cao hơn \so{nc/khac-thuong} lần mức nền & Sửa, hoặc xác nhận số đúng\\\bottomrule
-\end{tabularx}\end{table}
-Khi đêm dừng, dự báo mới chưa được phát hành. Sau khi số được sửa hoặc xác nhận, đêm đó được chạy lại. Mỗi lần xác nhận chỉ đúng cho số đang có. Nếu số đổi, hệ thống hỏi lại.
+\end{tabularx}\nguon{tổng hợp từ \code{ops/received.py}, \code{ops/policies.py} và \code{validate.py}}\end{table}
+Hệ thống còn dừng khi tệp sai định dạng, khi hai dòng có cùng ngày, hoặc khi thời tiết chưa từng có số nào trước đó. Kiểm tra dòng thừa chỉ dùng khi tệp lớn dần theo ngày thật. Khi phát lại một năm đã qua, tệp vốn đã có các ngày sau.
+
+Khi đêm dừng, dự báo mới chưa được phát hành. Sau khi số được sửa hoặc xác nhận, đêm đó được chạy lại. Mỗi lần xác nhận chỉ đúng cho số đang có. Nếu số đổi, lời xác nhận cũ hết hiệu lực, và số mới được kiểm tra lại từ đầu.
+
+Tệp gốc thật sự thiếu ngày 01/03/2019. Bản phát lại không có người trực, nên câu trả lời ``chưa biết'' được ghi sẵn trong cấu hình. Nó chỉ được dùng sau khi đêm đã dừng, và đi qua cùng nhật ký nhập số liệu, dưới tên \code{scripted-operator}.
 
 Danh sách này không bắt được mọi lỗi. Một số bị gõ nhầm mà vẫn lớn hơn 0 và chưa đến \so{nc/khac-thuong} lần mức nền sẽ đi qua. Ví dụ, khi nhu cầu thật rất nhỏ, gõ thừa một số 0 vẫn cho ra một số trông bình thường.
 
-Ngày được ghi ``chưa biết'' được điền tạm bằng số của bảy ngày trước để tính các biến đầu vào. Số điền tạm không dùng để huấn luyện và không được chấm điểm. Thời tiết bị thiếu lấy theo ngày gần nhất có số.
+Ngày được ghi ``chưa biết'' được điền tạm bằng số của bảy ngày trước để tính các biến đầu vào. Nếu ngày đó cũng thiếu thì lấy số của ngày liền trước. Ngày điền tạm không được dùng làm nhãn khi huấn luyện, không được chấm điểm và không dùng để chỉnh khoảng. Giá trị điền tạm vẫn có mặt trong biến đầu vào của những ngày sau. Thời tiết bị thiếu lấy theo ngày gần nhất có số trước đó.
 
 \subsection{Sửa số của một ngày đã qua}
-Số cũ không bị xóa. Mỗi lần nhập hoặc sửa ghi lại người nhập, thời điểm, số cũ, số mới, lý do và phiên bản dữ liệu. Dự báo đã phát hành không đổi. Sai số được tính lại theo số mới nhất, còn những gì từng đêm đã thấy lúc đó vẫn được giữ, nên quyết định cũ vẫn đọc lại được.
+Số cũ không bị xóa. Mỗi lần nhập hoặc sửa ghi lại người nhập, thời điểm, số cũ, số mới, lý do và phiên bản dữ liệu. Dự báo đã phát hành không đổi. Sai số báo cáo được tính lại theo số mới nhất. Điểm số, cảnh báo và quyết định của từng đêm giữ nguyên như lúc đó, nên quyết định cũ vẫn đọc lại được.
 
-Khi số được sửa muộn, các dự báo đã làm từ số sai vẫn nằm trong \so{nc/chinh} ngày dùng để chỉnh khoảng. Vì vậy dự báo sau khi sửa có thể còn khác với trường hợp không có lỗi trong một thời gian.
+Phép chỉnh khoảng dùng sai số của \so{nc/chinh} ngày gần nhất có số thật. Các sai số này không được tính lại khi số được sửa muộn. Vì vậy dự báo sau khi sửa có thể còn khác với trường hợp không có lỗi trong một thời gian.
 
 \section{Thay mô hình}\label{sec:vongdoi}
 \begin{figure}[H]\centering
@@ -485,23 +577,40 @@ Khi số được sửa muộn, các dự báo đã làm từ số sai vẫn n�
 \subsection{Huấn luyện lại theo lịch (B và C)}
 Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, hệ thống huấn luyện lại mô hình đang dùng và mô hình đang chạy song song nếu có. Loại mô hình, biến và thông số giữ nguyên.
 
-Cấu hình Production cho bản cũ và bản mới cùng dự báo lại 28 ngày gần nhất. Hệ thống lấy trung bình độ lệch tuyệt đối giữa hai bản trên cả ba phân vị trước khi chỉnh khoảng. Nếu độ lệch vượt ngưỡng khoảng 2.6 túi thì giữ bản cũ. Nếu dự báo hợp lệ và không vượt ngưỡng thì dùng bản mới ngay, không đợi chạy song song. Phép kiểm tra này đo mức thay đổi, không cho biết bản nào chính xác hơn. Mục~\ref{sec:cu-moi} so độ chính xác sau đó.
+Cấu hình Production cho bản cũ và bản mới cùng dự báo lại 28 ngày lịch gần nhất. Hệ thống lấy trung bình độ lệch tuyệt đối giữa hai bản trên cả ba phân vị trước khi chỉnh khoảng. Nếu độ lệch vượt ngưỡng khoảng 2.6 túi thì giữ bản cũ. Nếu dự báo hợp lệ và không vượt ngưỡng thì dùng bản mới ngay, không đợi chạy song song. Phép kiểm tra này đo mức thay đổi, không so với nhu cầu thật, nên không cho biết bản nào chính xác hơn. Mục~\ref{sec:cu-moi} so độ chính xác sau đó.
 
 \subsection{Cảnh báo và so bảy mô hình (chỉ C)}
 Cảnh báo mở khi có ít nhất \so{nc/canh-bao} ngày vượt cận trên trong 28 ngày gần nhất có số thật. Với khoảng 80\%, trung bình 28 ngày có 2.8 ngày vượt nếu đúng 10\% số ngày vượt cận trên. Cách chỉnh khoảng chỉ nhắm tới tổng 80\% số ngày nằm trong khoảng, không bảo đảm 10\% mỗi phía. Nếu không thiếu số, 28 ngày gồm bốn tuần trọn.
 
-Khi cảnh báo mở và không có mô hình chạy song song, hệ thống chấm cả bảy mô hình trên 28 ngày gần nhất có số thật, mỗi mô hình chỉ dùng dữ liệu có trước từng ngày. Một mô hình khác chỉ được đề xuất khi nó có pinball thấp nhất và thấp hơn mô hình đang dùng. Hai lần so cách nhau ít nhất 28 ngày có số thật.
+Cảnh báo mở chưa đủ để so mô hình. Hệ thống chỉ so khi có đủ các điều kiện sau:
+\begin{itemize}
+\item việc tự thay mô hình không bị tạm dừng;
+\item không có mô hình nào đang chạy song song;
+\item đã có ít nhất 28 ngày vận hành có số thật;
+\item đã có ít nhất 28 ngày có số thật kể từ lần so trước, kể cả khi lần đó không đề xuất mô hình nào.
+\end{itemize}
+Khi đó hệ thống chấm cả bảy mô hình trên 28 ngày gần nhất có số thật, bằng pinball trước khi chỉnh khoảng. Mỗi mô hình chỉ dùng dữ liệu có trước từng ngày. Một mô hình khác chỉ được đề xuất khi nó có pinball thấp nhất và thấp hơn mô hình đang dùng, sau khi bỏ qua chênh lệch do làm tròn. Sáu mô hình còn lại không dự báo hằng đêm; dự báo của chúng cho những ngày cũ được tính khi cần so.
 
 \subsection{Chạy song song và thay (chỉ C)}
-Mô hình được đề xuất dự báo cùng các ngày với mô hình đang dùng trong \so{nc/song-song} ngày có số thật. Người dùng không thấy dự báo của nó. Hết thời gian này, mô hình mới được thay vào khi pinball trước khi chỉnh khoảng thấp hơn. Việc thay diễn ra tự động, không cần người duyệt. Bằng nhau thì giữ mô hình cũ. Mọi lần so, đề xuất, thay và từ chối đều được ghi lại.
+Mô hình được đề xuất dự báo cùng các ngày với mô hình đang dùng trong \so{nc/song-song} ngày có số thật. Trang dự báo không hiện dự báo của nó, nhưng người giám sát xem được. Ngày thiếu số không được tính, nên thời gian chạy song song có thể kéo dài hơn trên lịch. Khi đủ ngày, mô hình mới được thay vào nếu pinball trước khi chỉnh khoảng của nó thấp hơn trên cùng những ngày đó. Việc thay diễn ra tự động, không cần người duyệt. Nếu hai số bằng nhau thì giữ mô hình cũ. Chênh lệch nhỏ cũng đủ để thay, nên việc thay không chứng minh mô hình mới tốt hơn. Mọi lần so, đề xuất, thay và từ chối đều được ghi lại.
 
 \subsection{Can thiệp của người bảo trì}\label{sec:canthiep}
-Khi tạm dừng việc tự huấn luyện lại và thay mô hình, hệ thống vẫn dự báo và giám sát. Với cách C, lệnh \code{./demo rollback} khôi phục bản trước từ dự báo kế tiếp, dừng chạy song song, tính lại phần chỉnh khoảng và tạm dừng tự động. Cả hai thao tác đều ghi người thực hiện và lý do. Nhóm không dùng chúng trong các lần chạy ở Chương~\ref{ch:2018}.
+Khi tạm dừng việc tự huấn luyện lại và thay mô hình, hệ thống vẫn dự báo, chấm điểm và giám sát. Mô hình đang chạy song song vẫn được chấm, nhưng chưa được thay vào.
+
+Lệnh \code{./demo rollback} khôi phục bản đứng ngay trước bản đang dùng. Lệnh có hiệu lực từ dự báo kế tiếp, dừng chạy song song, tính lại phần chỉnh khoảng và tạm dừng việc tự động. Dự báo đã phát hành không đổi. Lệnh dùng được với cách B và cách C khi bản đang dùng đã thay một bản khác, và bản đó còn bản ghi huấn luyện cùng tệp mô hình. Bản đầu tiên không có bản trước nên không quay về được. Bộ kiểm thử có phép thử cho cách C sau một lần huấn luyện lại theo lịch; với cách B, kết luận này suy ra từ việc hai cách dùng chung mã. Báo cáo tiến độ ngày 26/12/2026 ghi lệnh này chưa chạy được với B và C; ghi nhận đó không còn đúng với mã nguồn hiện tại.
+
+Cả hai thao tác đều ghi người thực hiện và lý do. Nhóm không dùng chúng trong các lần chạy ở Chương~\ref{ch:2018}.
 
 \section{Giám sát}\label{sec:giamsat}
-Chỉ cảnh báo vượt cận trên mới khiến hệ thống so bảy mô hình. Sai số cao, độ phủ thấp, nhiều ngày dưới cận dưới và thay đổi phân phối nhu cầu (PSI) chỉ được báo cho người giám sát. Sai số và độ phủ mỗi loại có một ngưỡng lấy từ giai đoạn khởi động. PSI có hai ngưỡng 0.10 và 0.25 (Mục~\ref{sec:canhbaobo}).
+Chỉ cảnh báo vượt cận trên mới có thể khiến hệ thống so bảy mô hình. Bốn loại còn lại chỉ báo người, không làm hệ thống huấn luyện lại hay thay mô hình:
+\begin{itemize}
+\item \textbf{Sai số cao và độ phủ thấp:} tính trên phân vị trước khi chỉnh. Mỗi loại có một ngưỡng, là mức xấu nhất của các cửa sổ 28 ngày trong 112 ngày khởi động.
+\item \textbf{Nhiều ngày dưới cận dưới:} từ 6 ngày trong 28 ngày.
+\item \textbf{Thay đổi phân phối nhu cầu (PSI):} tính 7 ngày một lần, có hai ngưỡng 0.10 và 0.25 (Mục~\ref{sec:canhbaobo}).
+\end{itemize}
+Riêng cảnh báo sai số cao còn làm đổi câu nhận xét trên trang dự báo (Mục~\ref{sec:trangdubao}).
 
-Prometheus báo khi API ngừng, kho không đọc được, thiếu lượt chạy đêm hoặc điểm dự báo quá cao. Bản trình diễn chưa cài Alertmanager để gửi thông báo \cite{prometheus}, nên cảnh báo chỉ hiện trên màn hình.
+Prometheus báo khi API ngừng, kho không đọc được, thiếu lượt chạy đêm hoặc điểm dự báo quá cao. Bản trình diễn bằng Docker Compose chưa cài Alertmanager để gửi thông báo \cite{prometheus}, nên cảnh báo chỉ hiện trên màn hình. Bản trên AWS có cảnh báo riêng về dịch vụ, gửi qua email (Mục~\ref{sec:hatang}).
 
 \section{Truy vết và làm lại một dự báo}\label{sec:congthuc}
 Mỗi đêm lưu một \emph{công thức}: danh sách đủ để làm lại đúng dự báo của đêm đó. Công thức gồm:
@@ -511,31 +620,35 @@ Mỗi đêm lưu một \emph{công thức}: danh sách đủ để làm lại đ
 \item phiên bản mô hình và bản ghi huấn luyện trên MLflow;
 \item lượng chỉnh khoảng $q$, phân vị gốc và phân vị đã phát hành.
 \end{itemize}
-Từ mã của một lượt chạy, công cụ \code{tools/restore\_night.py} lấy lại đúng tệp số liệu, tính lại biến, tải lại đúng phiên bản mô hình, rồi so dự báo mới với dự báo đã phát hành. Công cụ báo giống, khác, hoặc không khôi phục được kèm lý do.
+Từ mã của một lượt chạy, công cụ \code{tools/restore\_night.py} đọc công thức, lấy lại đúng tệp số liệu, tính lại biến, tải lại đúng phiên bản mô hình, rồi so dự báo mới với dự báo đã phát hành. Để làm được việc này, máy chạy phải truy cập được bản ghi MLflow, tệp mô hình và thư mục lưu các phiên bản số liệu của kho đó. Công cụ không huấn luyện lại mô hình và không xét lại các quyết định. Công cụ báo giống, khác, hoặc không khôi phục được kèm lý do.
 
 Làm lại được một dự báo không có nghĩa là dự báo đó đủ tốt. Nó chỉ cho phép trả lời câu hỏi: con số này đến từ đâu.
 
 \section{Bảo vệ dữ liệu bệnh viện}
-Dữ liệu bệnh viện, mô hình và kết quả sinh từ dữ liệu này không được đưa vào Git hay image. Mã nguồn từ chối ghi kết quả của dữ liệu bệnh viện ra ngoài thư mục riêng, và từ chối gửi chúng tới một máy chủ MLflow ở xa. Hệ thống tích hợp liên tục quét thông tin bí mật và tệp bị cấm. Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng \cite{dvc}.
+Dữ liệu bệnh viện, mô hình và kết quả sinh từ dữ liệu này không được đưa vào Git hay image. Với dữ liệu không thuộc danh sách công khai, các bước ghi có kiểm tra sẽ từ chối ghi ra ngoài thư mục riêng, từ chối gửi tới một máy chủ MLflow ở xa, và từ chối lưu lịch sử trên một máy chủ cơ sở dữ liệu. Hệ thống tích hợp liên tục quét thông tin bí mật và tệp bị cấm. Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng \cite{dvc}. Theo \code{docs/kien-truc.md}, bản Docker hiện chưa chạy được với dữ liệu bệnh viện, vì nó ghi ra ngoài thư mục riêng và gọi MLflow qua mạng.
 
-Trang nhập số liệu yêu cầu đăng nhập và mặc định tắt. Trên Docker Compose, các dịch vụ khác không có đăng nhập. Tất cả chỉ mở ở địa chỉ nội bộ \code{127.0.0.1}. Triển khai tại bệnh viện cần xác thực và phân quyền cho mọi màn hình.
+Trang nhập số liệu yêu cầu đăng nhập và mặc định tắt. Trên Docker Compose, các dịch vụ khác không có đăng nhập, trừ nút điều khiển Dev cần khóa của người trình bày. Tất cả chỉ mở ở địa chỉ nội bộ \code{127.0.0.1}. Trang công khai trên AWS có một lớp đăng nhập chung và chỉ chứa dữ liệu công khai. Triển khai tại bệnh viện cần phân quyền cho mọi màn hình.
 
 % ---------- 4 ----------
 \chapter{Hiện thực hệ thống}\label{ch:hienthuc}
 \section{Phần nào đã chạy ở đâu}\label{sec:trangthai}
-Bảng~\ref{tab:trangthai} phân biệt cấu hình trong mã nguồn ngày 27/12/2026, bản đã cài và kết quả đã kiểm chứng.
+Bảng~\ref{tab:trangthai} phân biệt cấu hình trong mã nguồn ngày 27/12/2026, bản đã cài và kết quả đã kiểm chứng. Cột cuối nêu nguồn của từng trạng thái.
 \begin{table}[H]\caption{Trạng thái của từng phần}\label{tab:trangthai}\small
-\begin{tabularx}{\linewidth}{@{}p{4.6cm} Y@{}}\toprule
-Phần & Trạng thái\\\midrule
-Nghiên cứu & Cách A, B, C đã được phát lại trên năm 2018 (Chương~\ref{ch:2018}). Báo cáo tiến độ ngày 26/12/2026 có cả kết quả năm 2019 theo giao thức mới.\\[3pt]
-Docker Compose & Mặc định Production 2019 và bản diễn tập 2018 dùng cách C. Dev 2018 vẫn dùng Ridge theo thiết kế cũ. Trang nhập số liệu mặc định tắt.\\[3pt]
-Bản đã cài trên AWS & Chưa chuyển sang cách C.\\[3pt]
-Chương trình kiểm chứng độc lập, gói niêm phong & Công cụ kiểm chứng đã hỗ trợ C. Hai gói niêm phong năm 2018 và 2019 trong báo cáo ghi lại thiết kế cũ (Mục~\ref{sec:bangchung}).\\\bottomrule
+\begin{tabularx}{\linewidth}{@{}P{3.1cm} Y P{4.4cm}@{}}\toprule
+Phần & Trạng thái & Nguồn\\\midrule
+Nghiên cứu & Năm cách vận hành đã được phát lại trên năm 2018 và năm 2019 theo giao thức khóa ngày 26/12/2026 (Chương~\ref{ch:2018} và~\ref{ch:2019}) & \code{policy\_study.yaml}, báo cáo tiến độ ngày 26/12/2026\\[3pt]
+Bản trình diễn (\code{./demo}) & Production 2019 và bản diễn tập 2018 dùng cách C. Dev 2018 vẫn dùng Ridge theo thiết kế cũ. Trang nhập số liệu mặc định tắt. Khi chạy trực tiếp Docker Compose mà không qua \code{./demo}, cấu hình mặc định là Dev & \code{docker-compose.yml}, \code{docker-compose.demo.yml}\\[3pt]
+Bản trên AWS & Trang web hoạt động. Lịch hằng đêm được ghi là đã bật từ ngày 27/12/2026 & \code{infra/ecs/README.md}; không kiểm tra trực tiếp khi viết báo cáo\\[3pt]
+Lịch sử trên AWS & Cấu hình trong mã nguồn là cách C, và lịch sử của thiết kế cũ phải được thay một lần. Kho mã không ghi việc thay này đã xong hay chưa & \code{infra/ecs/CD.md}\\[3pt]
+Kiểm chứng cách C & Lượt phát lại năm 2019 ở commit \code{5ff61cd} được ghi là hoàn thành 365 trên 365 đêm và đạt 19 trên 19 phép kiểm tra, có huấn luyện lại & mô tả của commit \code{9833747}\\[3pt]
+Gói niêm phong & Hai gói năm 2018 và 2019 thuộc thiết kế cũ, không phải bằng chứng cho cách C (Mục~\ref{sec:bangchung}) & \code{docs/tai-lap.md}\\\bottomrule
 \end{tabularx}\end{table}
-Vì vậy các ảnh chụp cũ không còn minh họa đúng thiết kế hiện tại. Những chỗ cần ảnh mới được đánh dấu trong bài.
+\todo{thành viên phụ trách hạ tầng xác nhận, kèm ngày: lịch sử trên AWS đã được thay bằng lịch sử của cách C chưa, và lịch hằng đêm đã chạy xong được bao nhiêu đêm.}
+
+Các ảnh chụp cũ không còn minh họa đúng thiết kế hiện tại. Những chỗ cần ảnh mới được đánh dấu trong bài.
 
 \section{Dữ liệu và biến đầu vào}
-Một hàm duy nhất tạo biến cho cả huấn luyện, đánh giá và dự báo hằng đêm. Cách này tránh việc mô hình học trên một định nghĩa và dự báo trên một định nghĩa khác. Biến của ngày $T$ chỉ dùng nhu cầu và thời tiết đến ngày $T-1$, cùng lịch đã biết trước.
+Trong hệ thống, một hàm duy nhất tạo biến cho cả huấn luyện, đánh giá và dự báo hằng đêm. Riêng chương trình kiểm chứng độc lập tự tạo biến bằng mã của nó. Cách này tránh việc mô hình học trên một định nghĩa và dự báo trên một định nghĩa khác. Biến của ngày $T$ chỉ dùng nhu cầu và thời tiết đến ngày $T-1$, cùng lịch đã biết trước.
 
 Mô hình khởi đầu dùng \so{nc/bien/quantile_regression/cot} biến, thuộc sáu nhóm:
 \begin{itemize}
@@ -544,18 +657,45 @@ Mô hình khởi đầu dùng \so{nc/bien/quantile_regression/cot} biến, thu�
 \item bảy cột cho bảy ngày trong tuần;
 \item ngày dự báo có phải ngày lễ không, và có phải ngày lễ rơi vào thứ Hai đến thứ Sáu không;
 \item ngày dự báo có nằm trong tuần trước hoặc tuần sau kỳ lễ không;
-\item thời tiết của ngày hôm trước: nhiệt độ cao nhất, thấp nhất và có mưa không.
+\item thời tiết của ngày hôm trước: nhiệt độ cao nhất, thấp nhất và có mưa không. Ngày thiếu lấy theo ngày gần nhất có số.
 \end{itemize}
+Mô hình học phần lệch so với mức nền 90 ngày. Vì vậy mức nền được đưa kèm vào để cộng lại sau khi dự báo, và không tính trong số biến ở trên.
 
-\section{Trang dự báo cho người dùng bệnh viện}
-Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python \cite{streamlit}. Trang chỉ đọc, và chỉ có nội dung dự báo:
+\section{Trang dự báo cho người dùng bệnh viện}\label{sec:trangdubao}
+\subsection{Nội dung}
+Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python \cite{streamlit}. Trang chỉ đọc. Người dùng bệnh viện thấy các phần sau:
 \begin{itemize}
-\item ngày dự báo, số túi dự kiến, mức thấp và mức cao, cùng nhận xét về sai số gần đây;
-\item sai số trung bình và số ngày nhu cầu trong, trên hoặc dưới khoảng dự báo trong 28 ngày gần nhất có đủ số liệu;
-\item nhu cầu trung bình bảy ngày qua, trung bình tuần trước và số đã dùng cùng thứ tuần trước;
-\item bảng đối chiếu từng ngày của tháng được chọn. Ngày thiếu số được ghi rõ và không tính vào sai số.
+\item ngày dự báo, số túi dự kiến, mức thấp và mức cao, đều là số túi nguyên;
+\item câu nhận xét về sai số gần đây và lý do của nó;
+\item sai số trung bình 28 ngày gần nhất có đủ số liệu, kèm sai số bình thường đo trong giai đoạn khởi động. Khi có cảnh báo, trang ghi thêm sai số của riêng 7 ngày gần nhất;
+\item dải 28 ngày: mỗi ngày nằm trong, cao hơn hay thấp hơn mức đã báo. Ngày bị bỏ qua vì thiếu số được nêu tên;
+\item nhu cầu trung bình bảy ngày qua, trung bình tuần trước tính từ thứ Hai đến Chủ Nhật, và số đã dùng cùng thứ tuần trước. Vào thứ Hai, hai số trung bình trùng nhau nên chỉ hiện một;
+\item bảng tổng hợp theo tháng và bảng đối chiếu từng ngày của tháng được chọn. Ngày thiếu số được ghi rõ và không tính vào sai số;
+\item phần hướng dẫn nhanh gồm bốn bước, mở lại được khi cần.
 \end{itemize}
-Mục tiêu là khoảng dự báo chứa nhu cầu thật ở 8 trong 10 ngày. Trang nêu lý do khi cần kiểm tra thêm. Số dự kiến là nhu cầu, không phải số lượng cần đặt hàng.
+Mục tiêu là khoảng dự báo chứa nhu cầu thật ở 8 trong 10 ngày. Số dự kiến là nhu cầu, không phải số lượng cần đặt hàng. Trong bản trình diễn, trang còn có phần xem lại một ngày cũ và phần định nghĩa kỹ thuật. Người dùng bệnh viện không thấy hai phần này.
+
+\subsection{Câu nhận xét}
+Trang xét các dòng của Bảng~\ref{tab:nhanxet} từ trên xuống, và hiện câu của dòng đầu tiên đúng.
+\begin{table}[H]\caption{Câu nhận xét trên trang dự báo}\label{tab:nhanxet}\small
+\begin{tabularx}{\linewidth}{@{}P{4.6cm} Y@{}}\toprule
+Câu hiển thị & Khi nào\\\midrule
+Chưa có kết luận & Không có dự báo, hoặc dự báo không hợp lệ\\[3pt]
+Cần kiểm tra thêm & Có ít nhất một trong ba lý do bên dưới. Trang nêu mọi lý do đúng, và ghi thêm phần số liệu còn thiếu nếu có\\[3pt]
+Chưa có kết luận & Dự báo mới nhất đã quá ngày của nó\\[3pt]
+Chưa đủ ngày để nhận xét & Hệ thống chưa có đủ 28 ngày đã chấm để xét cảnh báo\\[3pt]
+Chưa có kết luận & Thiếu số của hôm qua\\[3pt]
+Chưa có cảnh báo sai số & Các trường hợp còn lại\\\bottomrule
+\end{tabularx}\nguon{\code{reliability.py} và \code{dashboard.py}}\end{table}
+Ba lý do dẫn đến câu ``Cần kiểm tra thêm'' là:
+\begin{enumerate}
+\item \textbf{Nhu cầu hay cao hơn mức đã báo.} Cảnh báo vượt cận trên của hệ thống đang mở, tức có ít nhất \so{nc/canh-bao} ngày vượt trong 28 ngày gần nhất. Nếu cách vận hành không có cảnh báo này, ví dụ S1, trang tự đếm theo cùng mức.
+\item \textbf{Dự báo sai nhiều hơn bình thường.} Cảnh báo sai số cao của hệ thống đang mở: pinball trung bình 28 ngày, tính trước khi chỉnh khoảng, vượt mức xấu nhất của giai đoạn khởi động. Điều kiện này không dựa trên sai số tính bằng túi đang hiện trên trang.
+\item \textbf{Kém hơn trung bình 7 ngày trong 365 ngày so được.} Trang cần đủ 365 ngày mà cả dự báo và trung bình 7 ngày đều có số. Sai số tuyệt đối trung bình của dự báo phải lớn hơn, và khoảng tin cậy 95\% của phần lớn hơn này phải nằm hẳn trên 0 (khối \so{nc/khoi} ngày, \so{nc/mau} lần lấy mẫu).
+\end{enumerate}
+Khi phát lại một năm từ kho trống, lý do thứ ba không thể xuất hiện, vì những ngày đầu chưa có trung bình 7 ngày để so. PSI, độ phủ thấp và số ngày dưới cận dưới không làm đổi câu nhận xét.
+
+Câu ``Chưa có cảnh báo sai số'' chỉ nói rằng chưa có lý do nào ở trên. Nó không bảo đảm dự báo của ngày mai sẽ đúng. Trong ba quy tắc đếm ngày vượt đã thử trên năm 2017 và 2018 (3 trên 7, 7 trên 28 và 15 trên 90 ngày), chưa quy tắc nào báo trước được một ngày vượt cận trên. Vì vậy trang chỉ tả điều đã xảy ra. Hai điểm của quy tắc được sửa ngày 26/12/2026, sau khi đã thấy kết quả năm 2019: thêm lý do thứ hai, và bỏ nhãn ``Có thể tham khảo''. Năm 2019 vì vậy không phải là phép thử độc lập cho quy tắc này \mbox{(\code{docs/giao-thuc-do-tin-cay.md})}.
 
 \cho{ảnh trang dự báo với nhận xét về sai số và dải 28 ngày.}
 
@@ -565,16 +705,25 @@ Mục tiêu là khoảng dự báo chứa nhu cầu thật ở 8 trong 10 ngày.
 Trang nhập số liệu là một ứng dụng FastAPI riêng, chạy ở cổng khác với trang dự báo. Trang mặc định tắt. Người bảo trì bật trang bằng một lệnh và đặt mật khẩu cho một người dùng. Trang hiện:
 \begin{itemize}
 \item ngày hiện tại của hệ thống, dự báo kế tiếp và hạn để số vừa nhập kịp dùng;
-\item các ngày còn thiếu trong 60 ngày gần nhất;
-\item các số khác thường đang làm đêm dừng, kèm nút ``Số này đúng'';
+\item mọi ngày thiếu đang làm đêm dừng, dù cũ đến đâu; khi không có ngày nào như vậy thì là tình trạng của 60 ngày gần nhất;
+\item các số khác thường đang làm hoặc sắp làm đêm dừng, kèm nút ``Số này đúng'';
 \item ô nhập một ngày, gồm số cấp cứu và số thường, hoặc chọn ``Chưa biết'';
 \item phần nhập nhiều ngày bằng cách dán hoặc tải lên một bảng CSV;
-\item nhật ký: ai nhập, lúc nào, số cũ, số mới, lý do, dự báo đầu tiên dùng số này và phiên bản dữ liệu.
+\item 30 dòng gần nhất của nhật ký: ai nhập, lúc nào, số cũ, số mới, lý do, việc xác nhận, và dự báo đầu tiên có thể dùng số này.
 \end{itemize}
+Nhật ký còn lưu mã băm của tệp số liệu, nhưng trang không hiện mã này.
 
-Trang từ chối ngày trong tương lai, ngày trước khi dữ liệu bắt đầu, số âm, số lẻ, ngày trùng, và số giống hệt số đang có. Số 0 và số cao hơn \so{nc/khac-thuong} lần mức nền được hỏi lại trước khi lưu. Khi nhập nhiều ngày, một dòng sai làm cả bảng không được lưu, và trang nêu số dòng cùng lý do. Sửa một ngày đã có phải chọn lý do từ một danh sách cố định. Trang không có ô ghi chú tự do, để tránh việc ghi thông tin người bệnh.
+Trang từ chối ngày trong tương lai, ngày trước khi dữ liệu bắt đầu, số âm, số lẻ, ngày trùng, và số giống hệt số đang có. Mỗi ô nhận tối đa sáu chữ số. Khi nhập nhiều ngày, một dòng sai làm cả bảng không được lưu, và trang nêu số dòng cùng lý do. Sửa một ngày đã có phải chọn lý do từ một danh sách cố định. Trang không có ô ghi chú tự do, để tránh việc ghi thông tin người bệnh.
 
-Dự báo đã phát hành không đổi khi số được sửa. Trong bản trình diễn, nếu số bị sửa đã được dùng cho một dự báo trước đó, đêm kế tiếp dừng cho đến khi kỹ sư chấp nhận thay đổi. Dòng lệnh dành cho kỹ sư dùng cùng một đoạn mã với trang.
+Trang hỏi lại trước khi lưu, kể cả với ngày cũ, trong ba trường hợp:
+\begin{itemize}
+\item tổng bằng 0;
+\item tổng cao hơn \so{nc/khac-thuong} lần mức nền;
+\item tổng thấp hơn số nhỏ nhất hoặc cao hơn số lớn nhất của tối đa 90 ngày trước đó, khi đã có ít nhất 28 ngày.
+\end{itemize}
+Hai trường hợp đầu dùng chung quy tắc với lượt chạy đêm. Trường hợp thứ ba chỉ có ở trang nhập số liệu và không làm đêm dừng. Nó được thêm vì một số gõ nhầm có thể khác 0 và chưa đến \so{nc/khac-thuong} lần mức nền. Quy tắc này chưa được đánh giá trong phép thử đưa lỗi vào.
+
+Dự báo đã phát hành không đổi khi số được sửa. Nếu số của một ngày đã được nhận từ trước bị sửa hoặc bị xóa, đêm kế tiếp dừng cho đến khi kỹ sư ghi lý do chấp nhận thay đổi. Số đến trễ của một ngày còn thiếu thì không làm đêm dừng. Dòng lệnh dành cho kỹ sư dùng cùng đoạn mã lưu và xác nhận với trang, nhưng không có phần nhập nhiều ngày.
 
 \cho{ảnh trang nhập số liệu: nhập một ngày và danh sách ngày còn thiếu.}
 
@@ -583,15 +732,15 @@ Dự báo đã phát hành không đổi khi số được sửa. Trong bản tr
 \cho{ảnh trang nhập số liệu: hỏi xác nhận một số khác thường.}
 
 \section{API chỉ đọc}
-API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã \cite{fastapi}. Mười đường dẫn công khai trả về danh sách môi trường, tình trạng, dự báo mới nhất, lịch sử dự báo, giám sát, cảnh báo, sự kiện mô hình, trạng thái, gói xuất toàn bộ lịch sử và ảnh chụp dữ liệu cho trang dự báo. API mở kho ở chế độ chỉ đọc. Các thao tác trình diễn trên Dev nằm ở nhóm đường dẫn riêng và cần khóa của người trình bày.
+API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã \cite{fastapi}. Mười đường dẫn đọc có trong tài liệu trả về danh sách môi trường, tình trạng, dự báo mới nhất, lịch sử dự báo, giám sát, cảnh báo, sự kiện mô hình, trạng thái, gói xuất toàn bộ lịch sử và ảnh chụp dữ liệu cho trang dự báo. Ngoài ra còn các đường dẫn không nằm trong tài liệu, gồm số đo cho Prometheus và trang \code{/operations}. API mở kho Production ở chế độ chỉ đọc. Các thao tác trình diễn trên Dev nằm ở nhóm đường dẫn riêng và cần khóa của người trình bày.
 \hinh[0.8]{api}{Tài liệu API}{ảnh chụp trang \code{/docs}, 23/12/2026, phiên bản cũ}
 
 \section{Grafana cho người giám sát}
-Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động \cite{grafana}, nên chúng có phiên bản trong Git. Người dùng không sửa được bảng trên giao diện. Có ba bảng: \emph{Operations · Prod}, \emph{Operations · Dev} và \emph{Service}.
+Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động \cite{grafana}, nên chúng có phiên bản trong Git. Người dùng không sửa được bảng trên giao diện. Bản trình diễn có ba bảng: \emph{Operations · Prod}, \emph{Operations · Dev} và \emph{Service}. Bản trên AWS không có Dev nên chỉ có hai bảng.
 
-Bảng Operations đọc trực tiếp kho SQLite. Nó gồm tình trạng đêm chạy, mô hình đang dùng, mô hình đang chạy song song, cảnh báo đang mở, pinball, độ phủ, số ngày vượt, thời gian chạy từng đêm, danh sách quyết định và danh sách lượt chạy. Mỗi quyết định liên kết sang bản ghi MLflow. Mỗi lượt chạy ghi commit, mã băm cấu hình và mã băm dữ liệu.
+Bảng Operations đọc trực tiếp kho vận hành, là SQLite trên Docker Compose và PostgreSQL trên AWS. Nó gồm tình trạng đêm chạy, mô hình đang dùng, mô hình đang chạy song song, cảnh báo đang mở, sai số trung bình, pinball, độ phủ, số ngày ngoài khoảng, thời gian chạy từng đêm, danh sách quyết định và danh sách lượt chạy. Khi có địa chỉ MLflow, mỗi quyết định có liên kết sang bản ghi tương ứng. Mỗi lượt chạy có dự báo thì có commit, mã băm cấu hình và phiên bản dữ liệu. Lượt lỗi trước khi có dự báo thì không có các mục này.
 
-Bảng Operations đọc quy tắc từ kho của từng môi trường. Với cách C, bảng cho biết khi nào đến lịch huấn luyện lại và khi nào có thể so bảy mô hình. Biểu đồ PSI giúp người giám sát theo dõi thay đổi của nhu cầu. Trang \code{/operations} của API dùng cùng truy vấn với Grafana.
+Bảng Operations đọc quy tắc từ kho của từng môi trường. Với cách C, bảng cho biết khi nào đến lịch huấn luyện lại và khi nào có thể so bảy mô hình. Biểu đồ PSI giúp người giám sát theo dõi thay đổi của nhu cầu. Phần chạy song song luôn hiện trọn một lần chạy, theo ngày thật của dữ liệu. Trang \code{/operations} của API dùng cùng truy vấn với Grafana.
 
 \cho{ảnh bảng Operations của Production: trạng thái và cảnh báo.}
 
@@ -599,53 +748,81 @@ Bảng Operations đọc quy tắc từ kho của từng môi trường. Với c
 
 \cho{ảnh bảng Service.}
 
-\section{MLflow cho kỹ sư học máy}
-Có hai bản MLflow với kho, vùng lưu trữ và mạng riêng:
+\section{MLflow cho kỹ sư học máy}\label{sec:mlflow}
+Trên Docker Compose có hai bản MLflow với kho, vùng lưu trữ và mạng riêng. Trên AWS chỉ có bản Production.
 \begin{itemize}
-\item \textbf{Bàn làm việc} chứa thí nghiệm, các phép so ở Chương~\ref{ch:2018} và các lượt chạy Dev.
+\item \textbf{Bàn làm việc} dành cho thí nghiệm, các phép so ở Chương~\ref{ch:2018} và các lượt chạy Dev.
 \item \textbf{Production} chỉ chứa những gì vòng lặp Production ghi: bản ghi huấn luyện, đánh giá hằng ngày, quyết định và kho phiên bản mô hình.
 \end{itemize}
 Bản ghi hay mô hình không được chép từ bàn làm việc sang Production.
 
-Mỗi bản ghi huấn luyện lưu khoảng dữ liệu, thông số, danh sách biến, phiên bản thư viện, commit, mã băm dữ liệu và mã băm cấu hình. Mỗi đêm có một bản ghi mang mã DVC của tệp số liệu, để có thể làm lại đêm đó. Ở cách vận hành C, mỗi lần so bảy mô hình được ghi lại cùng kết quả, kể cả khi không mô hình nào được đề xuất.
+Mỗi bản ghi huấn luyện của Production lưu khoảng dữ liệu, thông số, danh sách biến, phiên bản thư viện, commit, mã băm dữ liệu và mã băm cấu hình. Mỗi đêm hoàn thành có một bản ghi mang mã DVC của tệp số liệu, để có thể làm lại đêm đó. Nếu MLflow không trả lời, bản ghi được công bố ở một đêm sau. Ở cách vận hành C, mỗi lần so bảy mô hình được ghi lại cùng kết quả, kể cả khi không mô hình nào được đề xuất.
 
 \cho{ảnh bản ghi huấn luyện của hồi quy phân vị tuyến tính trên MLflow, có danh sách biến và mã băm dữ liệu.}
 
 \section{Prefect cho người bảo trì}
+Prefect điều phối bản Docker Compose. Bản trên AWS không dùng Prefect (Mục~\ref{sec:hatang}).
 \begin{table}[H]\caption{Các công việc được đăng ký trên Prefect}\label{tab:prefect}\small
-\begin{tabularx}{\linewidth}{@{}p{3.6cm} Y@{}}\toprule
+\begin{tabularx}{\linewidth}{@{}P{3.6cm} Y@{}}\toprule
 Tên & Chức năng\\\midrule
-\code{nightly-replay} hoặc \code{nightly-live} & Chạy một đêm. Bản phát lại đi một ngày dữ liệu sau mỗi khoảng thời gian cố định. Bản live chạy theo giờ hằng ngày, mặc định 20:00, và chạy bù các đêm bị lỡ\\
+\code{nightly-replay} hoặc \code{nightly-live} & Bản phát lại đi một ngày dữ liệu sau mỗi khoảng thời gian cố định. Bản live chạy theo giờ hằng ngày, mặc định 20:00. Một lượt live chạy bù lần lượt các đêm bị lỡ, nên có thể gồm nhiều đêm\\
 \code{challenger} & Đề xuất ứng viên theo thiết kế cũ. Production dùng cách C không nhận ứng viên từ ngoài\\
 \code{pause}, \code{resume} & Dừng và cho phép lại việc tự huấn luyện, thay mô hình\\
 \code{rollback} & Quay về mô hình trước, dừng chạy song song và tạm dừng tự động\\
-\code{verify} & Chạy chương trình kiểm chứng độc lập và công bố báo cáo\\
-\code{trace-retention} & Xóa dấu vết đã quá hạn ở những cấu hình có đặt hạn\\\bottomrule
+\code{verify} & Chạy chương trình kiểm chứng độc lập và công bố báo cáo, trong một dịch vụ riêng chỉ đọc\\
+\code{trace-retention} & Xóa dấu vết đã quá hạn, lúc 03:30, ở những cấu hình có đặt hạn. Production không đặt hạn\\\bottomrule
 \end{tabularx}\end{table}
-Một lượt \code{nightly} lỗi được thử lại tối đa hai lần, cách nhau 10 giây. Mọi lần thử, kể cả lần lỗi hoặc bị ngắt, đều được ghi vào kho với giờ thật và thời gian của từng bước. Phiên bản mô hình sinh ra trong một đêm lỗi được đánh dấu là bỏ đi.
+Khi một đêm lỗi vì sự cố như mất kết nối, nó được thử lại tối đa hai lần, cách nhau 10 giây. Khi đêm dừng vì số liệu cần người xem, hệ thống không thử lại. Mỗi lần thử được ghi vào kho với giờ thật, kể cả lần lỗi. Lần bị ngắt đột ngột được đánh dấu ở lượt chạy sau. Lỗi khi đọc tệp số liệu hoặc khi xét lý do phát hành xảy ra trước lúc mở lần thử, nên chỉ có trong nhật ký của Prefect. Thời gian của từng bước chỉ được lưu cho đêm hoàn thành. Phiên bản mô hình sinh ra trong một đêm lỗi được đánh dấu là bỏ đi ở lần đăng ký sau.
 \hinh[0.85]{prefect-deployments}{Các công việc trên Prefect}{ảnh chụp Prefect, 23/12/2026, phiên bản cũ}
 
 \section{Bằng chứng, làm lại và kiểm chứng}\label{sec:bangchung}
 \subsection{Bằng chứng của mỗi đêm}
-Mỗi đêm lưu số liệu đã đọc, giá trị đã điền tạm, biến đầu vào, phân vị gốc và phân vị phục vụ, lượng chỉnh khoảng, điểm số, cảnh báo, quyết định và nguồn gốc của từng dòng. Giờ ghi trong kho là giờ thật khi máy chạy. Ngày dự báo là ngày của dữ liệu. Hai loại thời gian này không được trộn.
+Mỗi đêm hoàn thành lưu số liệu đã đọc, giá trị đã điền tạm, biến đầu vào, phân vị gốc và phân vị phục vụ, lượng chỉnh khoảng, điểm số, cảnh báo, quyết định và nguồn gốc của từng dòng. Giờ ghi trong kho là giờ thật khi máy chạy. Ngày dự báo là ngày của dữ liệu. Hai loại thời gian này không được trộn.
 
 \subsection{Hai cách tính độc lập một phần}
-Mỗi lần chạy ba cách vận hành được tính theo hai đường. Đường thứ nhất là vòng lặp thật, chạy từng đêm và chỉ thấy số liệu đến hôm trước. Đường thứ hai là một bản phát lại, tính cùng quy tắc từ các dự báo có sẵn. Nghiên cứu chỉ được coi là xong khi hai đường khớp ở mọi ngày: cùng mô hình, cùng ngày cảnh báo, và dự báo lệch không quá $10^{-8}$. Hai đường dùng chung cách tạo biến, cách tính pinball và cách chỉnh khoảng, nên một lỗi ở các phần này có thể không bị phát hiện.
+Trong nghiên cứu, mỗi lần chạy năm cách vận hành được tính theo hai đường. Lượt chạy Production hằng ngày chỉ có đường thứ nhất. Đường thứ nhất là vòng lặp thật, chạy từng đêm và chỉ thấy số liệu đến hôm trước. Đường thứ hai là một bản phát lại, tính cùng quy tắc từ các dự báo có sẵn. Nghiên cứu chỉ được coi là xong khi hai đường khớp ở mọi ngày: cùng mô hình, cùng ngày cảnh báo, và dự báo lệch không quá $10^{-8}$. Hai đường dùng chung cách tạo biến, cách tính pinball, cách chỉnh khoảng và quy tắc coi hai điểm số là bằng nhau, nên một lỗi ở các phần này có thể không bị phát hiện.
 
 \subsection{Kiểm chứng độc lập}
-Chương trình \code{tools/verify\_production.py} tính lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Chương trình hỗ trợ cả thiết kế cũ và cách C. Với C, nó kiểm tra cả phép so bảy mô hình, điều kiện dùng bản huấn luyện lại và quyết định sau khi chạy song song. Nếu không dựng lại được lịch sử vì có số đến trễ hoặc bị sửa, chương trình báo không đạt.
+Chương trình \code{tools/verify\_production.py} tính lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Chương trình hỗ trợ cả thiết kế cũ và cách C. Với C, nó kiểm tra cả phép so bảy mô hình, điều kiện dùng bản huấn luyện lại và quyết định sau khi chạy song song. Mặc định, chương trình kiểm tra các con số đã ghi có nhất quán với quy tắc hay không. Chỉ khi có tùy chọn \code{--refit}, nó mới huấn luyện lại từng mô hình để đối chiếu dự báo. Nếu không dựng lại được lịch sử vì có số đến trễ hoặc bị sửa, chương trình báo không đạt.
 
-Kết quả 19 phép kiểm tra và việc tái lập bằng \code{tools/reproduce\_run.py} ở Chương~\ref{ch:2019} chỉ xác nhận lượt chạy với Ridge và Adaptive 6 trong gói đó. Muốn xác nhận một lượt chạy với C, phải kiểm chứng chính lịch sử của lượt đó.
+Kết quả 19 phép kiểm tra và việc tái lập bằng \code{tools/reproduce\_run.py} ở Mục~\ref{sec:goi2019} chỉ xác nhận lượt chạy với Ridge và Adaptive 6 trong gói đó. Muốn xác nhận một lượt chạy với C, phải kiểm chứng chính lịch sử của lượt đó. Lượt phát lại năm 2019 ở commit \code{5ff61cd} đã được kiểm chứng như vậy (Bảng~\ref{tab:trangthai}). Kết quả đó không xác nhận lịch sử đang nằm trên AWS, vì chương trình kiểm chứng chưa chạy ở đó.
 
 \section{Kiểm thử và tích hợp liên tục}
-Bộ kiểm thử tự động không dùng dữ liệu bệnh viện. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm và ba cách vận hành, chỉnh khoảng, nhập và sửa số liệu, làm lại một đêm, quyền riêng tư và các lệnh vận hành. Mỗi lần đẩy mã, hệ thống tích hợp liên tục chạy kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Một quy trình riêng dựng image cho hai kiến trúc amd64 và arm64 và quét lỗ hổng.
+Bộ kiểm thử tự động không dùng dữ liệu bệnh viện. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm và các cách vận hành, chỉnh khoảng, nhập và sửa số liệu, làm lại một đêm, quyền riêng tư và các lệnh vận hành. Hệ thống tích hợp liên tục chạy trên GitHub Actions, theo ba bước:
+\begin{enumerate}
+\item \textbf{Kiểm tra.} Chạy khi một yêu cầu gộp mã được mở hoặc có commit mới, và khi nhánh chính thay đổi. Bước này gồm kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Khi chỉ sửa tài liệu thì bỏ qua bộ kiểm thử.
+\item \textbf{Phát hành image.} Khi nội dung image thay đổi, image được dựng, chạy thử và quét lỗ hổng. Sau khi mọi phép kiểm tra trên nhánh chính đạt, image cho hai kiến trúc amd64 và arm64 được phát hành.
+\item \textbf{Triển khai lên AWS.} Khi được bật, một quy trình riêng đưa image mới lên AWS (Mục~\ref{sec:hatang}).
+\end{enumerate}
+Theo \code{docs/ci-cd.md}, nhánh chính chưa có quy tắc bắt buộc phải đạt kiểm tra mới được gộp.
 
-Mọi giá trị trong cấu hình được ghi trong một sổ quyết định, kèm lý do và phép so đã dùng. Một công cụ báo lỗi khi một giá trị bị đổi mà chưa được so lại. Các bảng và con số ở Chương~\ref{ch:2018} được sinh tự động từ tệp kết quả, và mỗi bảng ghi mã băm của nguồn.
+Mỗi con số trong bảy tệp cấu hình của nghiên cứu, trang dự báo và Production được ghi trong một sổ quyết định, cùng một số hằng số trong mã. Mỗi mục nêu căn cứ: một phép so, một bài báo, một hệ quả của giá trị khác, hoặc bằng chứng rằng giá trị đó không ảnh hưởng. Một công cụ báo lỗi khi một con số chưa có trong sổ, hoặc bị đổi mà sổ chưa được cập nhật. Công cụ chỉ kiểm tra sự nhất quán, không chạy lại phép so. Các bảng ở Chương~\ref{ch:2018} có dòng nguồn ghi mã băm được sinh tự động từ tệp kết quả.
 
 \section{Hạ tầng và phần việc của thành viên cùng nhóm}\label{sec:hatang}
-Phần hạ tầng do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Bản AWS dùng PostgreSQL trên RDS để lưu lịch sử và EventBridge Scheduler để đặt lịch. Theo \code{infra/ecs/README.md}, ngày 27/12/2026 trang web đã hoạt động nhưng lịch hằng đêm chưa bật.
+Phần hạ tầng do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Mục này chỉ nêu những gì cần để hiểu hai nơi chạy khác nhau ở đâu (Bảng~\ref{tab:aws}).
 
-Các mô tả về SQLite và Prefect trong chương này áp dụng cho bản Docker Compose trên một máy chủ. Lệnh \code{./demo} gom các thao tác khởi động, xem trạng thái, bật trang nhập số liệu, xuất, sao lưu và khôi phục. Khóa luận chưa kiểm chứng việc triển khai trọn vẹn trên AWS. \todo{phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận.}
+Các trang trên AWS chạy thường trực trên một máy EC2 do ECS quản lý. Lượt chạy đêm chạy riêng trên Fargate, nên một đêm huấn luyện nặng không làm chậm các trang.
+
+\textbf{Lượt chạy đêm.} Trước đây, lượt chạy trên AWS mở một máy chủ Prefect tạm. Từ ngày 27/12/2026, mã nguồn chạy thẳng cùng các hàm đó mà không nạp Prefect. Mỗi đêm là một ngày kế tiếp của dữ liệu năm 2019. Hai lần gọi trong vòng 12 giờ chỉ tính một.
+
+\textbf{Lịch.} Theo \code{infra/ecs/README.md} và \code{infra/ecs/TRIEN-KHAI.md}, lịch hằng đêm bật từ ngày 27/12/2026, và dữ liệu đủ cho 30 đêm, đến hết ngày 25/01/2027. Ngày này là lúc hết dữ liệu, không phải ngày lịch tự dừng. Khi dựng một môi trường mới, lịch mặc định tắt.
+
+\textbf{Đưa bản mới lên.} Theo \code{infra/ecs/CD.md}, việc tự triển khai đang bật. Khi một thay đổi của ứng dụng vào nhánh chính và qua kiểm tra, image mới được chép lên AWS. Hệ thống chờ đêm đang chạy xong, đổi các trang trước, rồi mới đổi lượt chạy đêm. Nếu các trang không khởi động được, ECS quay về bản trước; trường hợp này mới được thử bằng công cụ giả lập. Quy trình này không thay đổi hạ tầng và không thay lịch sử. Khi đổi thiết kế, người vận hành phải tự nạp một lịch sử mới.
+\begin{table}[H]\caption{Bản Docker Compose và bản AWS}\label{tab:aws}\small
+\begin{tabularx}{\linewidth}{@{}P{3.2cm} Y Y@{}}\toprule
+Phần & Docker Compose & AWS\\\midrule
+Kho vận hành & SQLite & PostgreSQL trên RDS\\[3pt]
+Gọi lượt chạy đêm & Prefect, theo khoảng thời gian cố định hoặc theo giờ & EventBridge Scheduler gọi một lượt chạy trên Fargate, 20:00 giờ Việt Nam mỗi ngày\\[3pt]
+Mỗi lần được gọi & Phát lại: một ngày dữ liệu. Live: mọi đêm còn thiếu & Một ngày dữ liệu; không chạy bù lần bị lỡ\\[3pt]
+Khi mất kết nối & Thử lại tối đa hai lần, cách nhau 10 giây & Như bên trái, không cần Prefect\\[3pt]
+Báo lỗi dịch vụ & Trên màn hình & CloudWatch và SNS gửi email khi lượt chạy lỗi, hoặc khi hơn 26 giờ không có đêm nào xong\\[3pt]
+Vào các trang & Địa chỉ nội bộ, không đăng nhập & Địa chỉ công khai, phải đăng nhập\\[3pt]
+Trang nhập số liệu & Có, mặc định tắt & Chưa triển khai; trả lời bằng lệnh\\[3pt]
+MLflow bàn làm việc, chương trình kiểm chứng & Có & Không có\\[3pt]
+Sao lưu & Lệnh \code{./demo backup} & Tự sao lưu lên S3 sau mỗi đêm\\\bottomrule
+\end{tabularx}\nguon{\code{docs/kien-truc.md}, \code{infra/ecs/README.md}, \code{cloud.py} và \code{infra/ecs/main.tf}}\end{table}
+
+Lệnh \code{./demo} của bản Docker Compose gom các thao tác khởi động, xem trạng thái, bật trang nhập số liệu, xuất, sao lưu và khôi phục. Khóa luận chưa kiểm chứng độc lập việc triển khai trên AWS. \todo{phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận.}
 
 % ---------- 5 ----------
 % Mọi con số kết quả trong chương này lấy từ report/generated, sinh bởi tools/report_study_tables.py.
@@ -1143,15 +1320,34 @@ Danh sách tự sinh từ các dấu \textbf{[TODO]} trong bài.
 \par\vspace{6pt}{\small\singlespacing\setlength{\parindent}{0pt}\listoftodos}
 
 \chapter{Tham số chính và căn cứ}\label{app:thamso}
-Hai bảng dưới đây được sinh từ tệp cấu hình và sổ quyết định trong kho mã. Mọi bảng, biểu đồ và con số của năm 2018 trong Chương~\ref{ch:2018} được sinh bằng một lệnh:
+Bảng~\ref{tab:nc-tham-so} và Bảng~\ref{tab:nc-mo-hinh-tham-so} được sinh từ kết quả nghiên cứu và ba tệp cấu hình của nghiên cứu. Phần chữ trong cột căn cứ được viết trong chương trình sinh bảng. Căn cứ đầy đủ của từng con số nằm trong sổ quyết định \code{configs/public/decisions.yaml}. Các bảng và biểu đồ của Chương~\ref{ch:2018} có dòng nguồn ghi mã băm được sinh bằng lệnh:
 \begin{verbatim}
 PYTHONPATH=src python tools/report_study_tables.py \
     --policy-study <thư mục diễn tập> --fault-study <thư mục đưa lỗi vào> \
     --out report/generated
 \end{verbatim}
-Lệnh này dừng nếu thiếu tệp hoặc nếu phép thử đưa lỗi vào chưa hoàn tất. Mỗi tệp sinh ra ghi thư mục nguồn và mã băm SHA-256 của các tệp đầu vào.
+Lệnh này dừng nếu thiếu tệp, hoặc nếu phép thử đưa lỗi vào chưa có kết luận cho mọi tiêu chí. Mỗi tệp \code{.tex} sinh ra ghi thư mục nguồn và mã băm SHA-256 của từng tệp đầu vào. Biểu đồ PDF ghi tên nguồn và một mã băm chung.
 
 \bang{nc-tham-so}{bảng tham số vận hành và căn cứ}
+
+Bảng~\ref{tab:tham-so-them} bổ sung các giá trị của Production mà Bảng~\ref{tab:nc-tham-so} chưa có hoặc ghi vắn tắt.
+\begin{table}[H]\caption{Giá trị vận hành bổ sung, đọc từ cấu hình Production}\label{tab:tham-so-them}\small
+\begin{tabularx}{\linewidth}{@{}P{4.6cm} P{3.4cm} Y@{}}\toprule
+Tham số & Giá trị & Căn cứ hoặc cách hiểu\\\midrule
+Ngưỡng của cổng huấn luyện lại (túi) & 2.5958 & Phân vị 95 của độ lệch giữa các lần huấn luyện bình thường trong năm 2017. Độ lệch là trung bình tuyệt đối trên ba phân vị, trước khi chỉnh khoảng\\[3pt]
+Số ngày cổng dự báo lại & 28 ngày lịch & Đặt trước khi thử\\[3pt]
+Ngày trong cửa sổ cảnh báo, so mô hình, chạy song song và chỉnh khoảng & Ngày có số thật & Ngày điền tạm không được tính, nên cửa sổ có thể dài hơn trên lịch\\[3pt]
+Điền tạm khi ngày của tuần trước cũng thiếu & Số của ngày liền trước & Bước dự phòng của quy tắc 7 ngày\\[3pt]
+Giai đoạn khởi động (ngày) & 112 & Từ 11/09/2018 đến 31/12/2018; đo mức tham chiếu của sai số và độ phủ\\[3pt]
+Ngưỡng sai số cao, độ phủ thấp & Mức xấu nhất của các cửa sổ 28 ngày khi khởi động & Chỉ báo người\\[3pt]
+Ngưỡng số ngày dưới cận dưới & 6 trong 28 ngày & Chỉ báo người\\[3pt]
+PSI: hai ngưỡng; nhịp tính & 0.10 và 0.25; 7 ngày & Quy ước (Mục~\ref{sec:psi}); chỉ báo người\\[3pt]
+Khoảng hỏi lại của trang nhập số liệu & Nhỏ nhất và lớn nhất của tối đa 90 ngày trước, cần ít nhất 28 ngày & Chỉ hỏi khi nhập; không làm đêm dừng\\[3pt]
+Số ngày để trang so với trung bình 7 ngày & 365 & Các mức 7, 28 và 90 ngày không đạt trong phép thử\\[3pt]
+Sai số khi khôi phục một đêm & Phải giống hoàn toàn & Khác với $10^{-8}$ dùng khi so hai đường tính của nghiên cứu\\\bottomrule
+\end{tabularx}\nguon{\raggedright \code{configs/public/ops\_zenodo\_prod2019.yaml}, \code{ops/entry.py}, \code{pipeline.py}, \code{configs/public/forecast\_page.yaml} và \code{tools/restore\_night.py}\par}\end{table}
+
+Bảng~\ref{tab:nc-mo-hinh-tham-so} chỉ ghi các thông số được chọn. Các tùy chọn cố định khác nằm trong cấu hình Production.
 
 \bang{nc-mo-hinh-tham-so}{bảng thông số của bảy mô hình}
 
