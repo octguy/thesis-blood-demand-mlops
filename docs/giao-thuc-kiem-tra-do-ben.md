@@ -121,6 +121,22 @@ Tính dự báo cuốn chiếu cho **mọi** tổ hợp của sáu nhóm biến 
 - **O2.** Diễn tập trên một bản sao, không phải Production: mất kết nối kho; ngắt giữa đêm; quay về mô hình trước; tạm dừng và bật lại; khôi phục từ bản sao lưu vào kho trống; quay về bản phần mềm trước. Đo thời gian đến khi có lại dự báo đúng, mỗi việc ba lần.
 - **O3.** Ba agent không biết gì về dự án tái lập kết quả chính chỉ từ hướng dẫn trong kho mã. Ba agent khác trả lời năm câu hỏi truy vết, một lần với hệ thống, một lần chỉ với tệp mà cách A để lại. Đếm câu đúng và số bước. **Agent không phải người**: kết quả nói hướng dẫn và bằng chứng có đủ hay không, không nói người mất bao lâu.
 
+## Cách tính, ghi rõ để hai người tính ra cùng một số
+
+Những điểm này được viết sau khi có chương trình và trước khi chạy trên 2018 hay 2019.
+
+- **p từ bootstrap:** hai phía, $2\min(P(d^* \le 0), P(d^* \ge 0))$, cộng 1 vào tử và mẫu, không vượt quá 1. Khác biệt bằng 0 ở mọi ngày thì ghi "không có khác biệt nào xảy ra" và p = 1; phép đó vẫn được tính trong Holm.
+- **T1:** xếp hạng trên 186 ô khác nhau; phân tích phương sai trên lưới cân 216 ô. Hai ô bằng điểm thì lấy ô ít việc hơn: nhịp thưa hơn, rồi mức cảnh báo cao hơn, rồi shadow ngắn hơn.
+- **T3 và T6.5, sự kiện:** các lần đổi sang cùng một mô hình trong vòng 14 ngày kể từ lần đổi đầu tiên là một sự kiện. "Đúng hướng" của sự kiện là trung bình của các lần đổi trong đó.
+- **T4:** một lần chạy liền ba năm, nên khối bootstrap của 2018 và 2019 được phép vắt qua ngày 01/01/2019. T1, T2, T3, T5, T11 và T12 chạy riêng từng năm, khối không vắt qua hai năm.
+- **T6.3:** phương sai dài hạn với trọng số Bartlett, độ trễ 13 ngày (độ dài khối trừ 1).
+- **T6.4:** gồm sáu cặp chính sách của mỗi năm và mọi phép so quyết định cũ còn điểm từng ngày.
+- **T6.5:** tính cho shadow 14 ngày, là lần dùng để chọn mức 7, và cho shadow 28 ngày, là thiết lập đang dùng.
+- **T7:** số lần xác nhận khi dữ liệu đúng của A không đổi theo lịch kiểm tra; số lần kiểm tra định kỳ thì đổi.
+- **T9:** ba nhóm nhu cầu chia theo trung vị dự báo; bằng nhau thì theo ngày.
+- **T11.1:** khối 28 ngày có chấm, kể cả khối cuối không đủ 28 ngày. **T11.4:** mức nền và bước chỉnh khoảng được so với ngày đầu của đợt tăng.
+- **T12:** lần huấn luyện đầu tiên không tính là một lần chọn lại. Khi cảnh báo mở, mô hình đang dùng giữ bộ biến của nó trong phép so; ứng viên cùng loại mô hình nhưng khác bộ biến là một ứng viên hợp lệ. Bộ biến cùng nhóm được viết theo một thứ tự cố định.
+
 ## Điều phải nói khi báo cáo
 
 - Vòng này được viết sau khi biết kết quả chính của 2018 và 2019, và sau khi đo trên 2018 rằng dự báo của mô hình cây đổi nhiều hơn mô hình tuyến tính khi huấn luyện lại (`~/thesis-runs/model_reaction_2018`).
