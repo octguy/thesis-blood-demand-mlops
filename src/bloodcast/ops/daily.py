@@ -1027,11 +1027,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
                 # For display only (the page draws the limits). Decisions read the configuration, not these.
                 "window_days": ctx.ops["monitoring"]["window_days"],
                 "psi_window_days": ctx.ops["monitoring"].get("psi_window_days", PSI["psi_window_days"]),
-                **({} if policy else {
-                    "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
-                    "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
-                    "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
-                }),
+                "psi_reference_days": ctx.ops["monitoring"].get("psi_reference_days", PSI["psi_reference_days"]),
+                **{k: ctx.ops["monitoring"]["rules"][k] for k in ("psi_warning", "psi_critical") if not policy or ctx.ops["monitoring"]["rules"].get(k) is not None},
             },
             "incidents": [],
             "psi_demand": None,
@@ -1291,11 +1288,11 @@ def _run_day(ctx: Context, T) -> dict:
                     (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
                 )
 
-            stats = {} if ctx.ops.get("policy") else {  # a policy has no alert that only tells people
-                "rolling_score": float(np.mean(scores)) if full else None,
-                "rolling_coverage": float(np.mean(covs)) if full else None,
-                "psi_demand": None,
-            }
+            stats = {}  # a policy may be without the alerts that only tell people (policies.INFORMATION)
+            if not ctx.ops.get("policy") or rules_cfg.get("score_ratio_warning") is not None:
+                stats |= {"rolling_score": float(np.mean(scores)) if full else None, "rolling_coverage": float(np.mean(covs)) if full else None}
+            if not ctx.ops.get("policy") or rules_cfg.get("psi_warning") is not None:
+                stats["psi_demand"] = None
             if full and "upper_misses" in rules_cfg:
                 upper = (
                     f["served_upper"] if f["served_upper"] is not None else f["upper"]
@@ -1306,7 +1303,7 @@ def _run_day(ctx: Context, T) -> dict:
             if full and rules_cfg.get("lower_misses") is not None:
                 lower = f["served_lower"] if f["served_lower"] is not None else f["lower"]
                 stats["lower_misses"] = sum(r["lower_miss"] for r in recent) + int(total[y_day] < lower)
-            # PSI is a measurement for every policy. Only the usual loop has limits for it, so only there it can open an alert.
+            # PSI is measured under every policy. It can open an alert only where the configuration has limits for it.
             by = {**PSI, **{k: mon[k] for k in PSI if k in mon}}
             if (T - start).days % by["psi_every_days"] == 0 and full:
                 ref = total[(total.index < champion_trained_until)].iloc[-by["psi_reference_days"] :]

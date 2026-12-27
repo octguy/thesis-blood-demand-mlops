@@ -10,6 +10,8 @@ The `policy` block of the operations configuration switches this on, and replace
 With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the copy before it only if both forecast the
 `window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
+The alerts that only tell people (INFORMATION: error, coverage, low demand, shift of demand) may stand beside it. They never
+start, block or change a comparison, a refit, a trial or a switch.
 `run_day` still scores, raises alerts, adjusts the interval, forecasts and writes. The numbers come from the
 configuration only: the block above, `monitoring` (window and level of the alert), `calibration` and
 `initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
@@ -46,6 +48,7 @@ from ..run_tags import HIDDEN
 from ..tracking import FINISHED
 from ..validate import DataValidationError
 from . import baseline, evidence, received, records
+from .monitor import PSI
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
@@ -58,7 +61,10 @@ NUMBERS = {
 FIXED, RAW = ("once", "checked", "adjusted"), ("once", "checked")  # kinds that never fit again, and that serve the raw interval
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
-ALERT = "upper_misses"
+ALERT = "upper_misses"  # the only alert that a policy acts on: it opens a comparison
+# Alerts that only tell people (optional). A group is given as a whole, or its alert does not exist. Nothing in this module reads them.
+INFORMATION = {"error and coverage": ("score_ratio_warning", "coverage_drop"), "shift of demand": ("psi_warning", "psi_critical"), "low demand": ("lower_misses",)}
+CRITICAL = ("score_ratio_critical", "coverage_drop_critical")  # the higher level of the first group, also optional
 RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
@@ -84,9 +90,14 @@ def check(ops: dict, start=None) -> None:
         missing.append(f"monitoring.rules.{ALERT}")
     if missing:
         raise ValueError(f"Missing in the configuration: {', '.join(missing)}")
-    # The only alert of a policy is the one that opens a comparison: none only tells people, and PSI is not computed.
-    monitoring = ops["monitoring"]
-    if extra := [*(k for k in monitoring if k not in ("window_days", "rules")), *(f"rules.{k}" for k in monitoring["rules"] if policy["kind"] != "pool" or k != ALERT)]:
+    monitoring, rules = ops["monitoring"], {k for k, v in ops["monitoring"]["rules"].items() if v is not None}
+    known = {ALERT} if policy["kind"] == "pool" else set()
+    for name, group in INFORMATION.items():
+        if rules & {*group} and (absent := {*group} - rules):
+            raise ValueError(f"monitoring.rules: the alerts about {name} also need {', '.join(sorted(absent))}")
+        known |= {*group}
+    known |= {*CRITICAL} if "score_ratio_warning" in rules else set()
+    if extra := [*(k for k in monitoring if k not in ("window_days", "rules", *PSI)), *(f"rules.{k}" for k in sorted(rules - known))]:
         raise ValueError(f"monitoring: policy {policy['kind']} has no use for {', '.join(extra)}")
     days = len(pd.date_range(warm_up["start"], warm_up["end"]))
     if pd.Timestamp(warm_up["end"]) + pd.Timedelta(days=1) != begins or (start is not None and pd.Timestamp(start) != begins):
