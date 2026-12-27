@@ -12,6 +12,9 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 # test_every_forecast_has_a_trace_that_can_be_read_back uses the queue, as Production does.
 os.environ.setdefault("MLFLOW_ENABLE_ASYNC_TRACE_LOGGING", "false")
 
+# Prefect gives the server it starts for a flow 20 seconds. On a cold CI machine with several test files at once that is not enough.
+os.environ.setdefault("PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS", "120")
+
 import pytest  # noqa: E402
 
 
