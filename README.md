@@ -90,13 +90,17 @@ Mở [bản đồ tài liệu](docs/README.md) để tìm theo việc bạn cầ
 
 - [Kiến trúc và những điều không được phá vỡ](docs/kien-truc.md)
 - [Hướng dẫn vận hành](docs/van-hanh.md)
-- [Chạy lại các nghiên cứu](docs/nghien-cuu.md)
+- [Tự tính bảng 4a và 4b cho cả 2018 và 2019 trên dữ liệu Zenodo](docs/tai-lap.md)
+- [Các nghiên cứu khác và cách kiểm tra lịch sử dự báo](docs/nghien-cuu.md)
 - [CI/CD](docs/ci-cd.md) (tiếng Anh) và [tự triển khai lên AWS](infra/ecs/CD.md)
 
 ## Phát triển
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e .
+# Linux (glibc), x86_64 hoặc aarch64
+python3.12 -m venv .venv
+.venv/bin/pip install --require-hashes --no-deps -r requirements.lock.txt
+.venv/bin/pip install --no-deps -e .
 git config core.hooksPath .githooks    # chặn commit dữ liệu và secret
 .venv/bin/python -m pytest -q
 ```

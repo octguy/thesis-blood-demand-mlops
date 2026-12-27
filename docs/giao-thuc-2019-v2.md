@@ -23,6 +23,8 @@ Trung bình 7 ngày với khoảng lấy từ sai số quá khứ, huấn luyệ
 
 ## 2. Cách chạy
 
+> **Ghi chú sau khi công bố kết quả.** Xem [lệnh tái lập bảng 4a và 4b](tai-lap.md) cho A, B, C và hai bước trung gian S1, S2 (thay đổi 56). Quy định chạy một lần ở mục này áp dụng cho lần đo gốc của nhóm.
+
 1. **Hai cách tính độc lập.** Vòng lặp hằng đêm thật (`run_day`) chạy từng ngày và chỉ thấy số liệu đến hôm trước. Bản phát lại (`bloodcast.policy`) tính cùng chính sách từ dự báo có sẵn. Hai bên phải khớp từng ngày: cùng mô hình được dùng, cùng ngày cảnh báo, cùng ngày thay, và dự báo lệch không quá 1e-8.
 2. **Diễn tập năm 2018** với cả ba chính sách, rồi đối chiếu với kết quả bước 3. Không khớp thì sửa code, chưa được chạy 2019.
 3. **Rà soát độc lập** code và giao thức trước khi gắn tag.
