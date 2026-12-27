@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -147,7 +148,7 @@ input[type=text],input[type=password],select,textarea{width:100%;font:inherit;pa
 button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1px solid #1f5fae;background:#1f5fae;color:#fff;cursor:pointer}
 button.quiet{background:#fff;color:#1f5fae}:focus-visible{outline:3px solid #f0a92b;outline-offset:2px}
 .note{border-left:5px solid;border-radius:6px;padding:12px 16px;margin:16px 0;background:#fff}
-.ok{border-color:#1d7a46}.late,.ask{border-color:#b86e00}.bad{border-color:#b3261e}.note p{margin:4px 0}
+.late,.ask{border-color:#b86e00}.bad{border-color:#b3261e}.note p{margin:4px 0}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
 th,td{text-align:left;padding:8px;border-bottom:1px solid #d9dee6;vertical-align:top}td.n{white-space:nowrap}
 code{font-size:13px}summary{cursor:pointer;font-weight:600;color:#1f5fae;text-decoration:underline}details[open] summary{margin-bottom:16px}
@@ -239,6 +240,28 @@ def logout(request: Request, form: dict = Depends(_form)) -> Response:
 # --- Enter a day ----------------------------------------------------------------------------------------------------
 
 
+def _deadline(desk: entry.Desk, reading) -> str:
+    if reading is not None:
+        return f"Lượt dự báo {_day(reading)} đã đọc số liệu. Số lưu bây giờ dùng từ dự báo {_day(desk.usable(reading))}."
+    cron = re.fullmatch(r"([0-5]?[0-9])\s+([01]?[0-9]|2[0-3])\s+\*\s+\*\s+\*", desk.schedule.get("cron", ""))
+    when = f"{int(cron[2]):02d}:{int(cron[1]):02d} theo lịch" if cron else "lượt dự báo tối nay"
+    if desk.schedule.get("every_seconds"):
+        when = "lượt dự báo tiếp theo"
+    return f"Lưu trước {when} để dùng cho dự báo ngày {_day(desk.next)}."
+
+
+def _gaps(desk: entry.Desk, entries: dict, cells: dict) -> str:
+    left, marked, warning = desk.gaps(entries, cells)
+    lines = []
+    for name, days in (("Chưa nhập", left), ("Đã ghi “Chưa biết”", marked)):
+        links = [f'<a href="./?day={_day(d)}">{_day(d)}</a>' for d in days if warning or (desk.today - d).days < 60]
+        if links:
+            lines.append(f'{name}: {", ".join(links)}.')
+    if warning:
+        return _note("late", "Dự báo sẽ dừng nếu chưa bổ sung", warning) + "<br>".join(lines)
+    return "<br>".join(lines) or "60 ngày gần đây đều đã có số liệu."
+
+
 def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: str | None = None, status: int = 200) -> HTMLResponse:
     try:
         desk = entry.Desk(CONFIG)
@@ -247,17 +270,15 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     with received.log_for(desk.store) as log:
         entries, reading = desk.entries(log)
         waiting = desk.waiting(log, session["name"])
-    missing = desk.missing(entries)
+    cells = desk.cells(entries)
+    gaps = _gaps(desk, entries, cells)
+    if pending := desk.awaiting_release(entries):
+        gaps += _note("late", "Dự báo tạm dừng để duyệt số đã sửa", "Báo người phụ trách duyệt ngày " + ", ".join(map(_day, pending)) + ". Không cần nhập lại.")
     recent = entry.history(CONFIG)
     token = f'<input type="hidden" name="token" value="{session["token"]}">'
     day = form.get("day") or _day(desk.today)
     unknown = form.get("known") == "no"
     reasons = "".join(f'<option value="{k}"{" selected" if form.get("reason") == k else ""}>{escape(v)}</option>' for k, v in entry.REASONS.items())
-    gaps = ("Các ngày chưa có số liệu: " + ", ".join(f'<a href="./?day={_day(d)}">{_day(d)}</a>' for d in missing) + "."
-            if missing else "60 ngày gần đây đều đã có số liệu.")
-    first = desk.usable(reading)
-    deadline = (f"Dự báo tiếp theo là cho ngày {_day(desk.next)}; số lưu trước khi lượt dự báo đó chạy là kịp." if reading is None else
-                f"Lượt dự báo cho {_day(reading)} đang chạy. Số lưu bây giờ được dùng từ dự báo {_day(first)}.")
     value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
     logged = "".join(
         f"<tr><td class=n>{_local(r['entered_at'])}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
@@ -268,13 +289,13 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     tick = (f'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="{escape(key, quote=True)}"> '
             f'Tôi đã kiểm tra lại, số đúng</label>') if key else ""
     asked = "".join(f"""<form class="card" method="post" action="confirm">{token}<input type="hidden" name="day" value="{_day(d)}">
-<input type="hidden" name="confirm" value="{k}"><p style="margin-top:0"><strong>Cần xác nhận.</strong> {escape(why)}</p>
+<input type="hidden" name="confirm" value="{k}"><p style="margin-top:0"><strong>Cần xác nhận.</strong> Dự báo sẽ dừng nếu chưa xác nhận hoặc sửa số. {escape(why)}</p>
 <button>Số này đúng</button></form>""" for d, why, k in waiting)
     return _page(TITLE, f"""
 <header><h1>{escape(TITLE)}</h1>
 <form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
 {note}
-<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {deadline}</p><p style="margin-bottom:0">{gaps}</p></div>
+<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{gaps}</div>
 {asked}
 <form class="card" method="post" action="save">{token}
 <div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" required></div>
@@ -330,8 +351,8 @@ def save(request: Request, form: dict = Depends(_form)) -> Response:
 
 
 def _saved(session: dict, saved: dict) -> Response:
-    title = "Đã lưu, chờ người phụ trách duyệt" if saved.get("waits") else "Đã lưu, kịp cho dự báo tiếp theo" if saved["in_time"] else "Đã lưu, không kịp cho dự báo đang chạy"
-    session["said"] = _note("ok" if saved["in_time"] and not saved.get("waits") else "late", title, saved["message"])
+    message = saved.get("receipt", saved["message"])
+    session["said"] = f'<div class="note" role="status"><strong>{escape(message)}</strong></div>'
     return RedirectResponse("./", 303)  # reloading the page does not send the entry again
 
 

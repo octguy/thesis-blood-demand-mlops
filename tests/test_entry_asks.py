@@ -213,3 +213,14 @@ def test_the_first_day_can_be_marked_unknown_and_filled_again(store):
     entry.save(store.path, FIRST.date(), 0, 61, by="lan")
     with pytest.raises(entry.Refused, match="trước ngày đầu tiên"):
         entry.save(store.path, (FIRST - pd.Timedelta(days=1)).date(), 0, 61, by="lan")
+
+
+def test_pool_requires_only_unmarked_days_and_accepts_unknown(arriving, monkeypatch):  # noqa: F811
+    run = arriving("pool", {day(1): 0})
+    run(0), run(1)
+    client = signed_in(page(SimpleNamespace(cfg=run.path), monkeypatch))
+    assert "Nhập số hoặc chọn “Chưa biết” cho từng ngày" in client.get("/").text
+    assert post(client, day=vn(1), known="no").status_code == 303
+    body = client.get("/").text
+    assert "Dự báo sẽ dừng" not in body and "Đã ghi “Chưa biết”" in body
+    run(2)

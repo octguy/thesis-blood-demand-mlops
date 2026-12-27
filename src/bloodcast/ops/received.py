@@ -167,6 +167,11 @@ def confirmation(store_path: str | Path, day, night) -> dict | None:
     return rows[0] if rows and rows[0]["confirmed"] else None
 
 
+def allowed_gaps(ops: dict, pcfg: dict) -> int | None:
+    """Policies have no number of days that may be missing: they fill every gap (A) or ask about each one (B, C)."""
+    return None if ops.get("policy") else pcfg.get("validation", {}).get("max_missing_days", 0)
+
+
 def asks(ops: dict) -> bool:
     """Do the nights of this configuration stop to ask a person about their data (ops/policies.py)?"""
     return (ops.get("policy") or {}).get("kind") in ("checked", "adjusted", "scheduled", "pool")

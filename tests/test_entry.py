@@ -142,11 +142,14 @@ def test_a_correction_needs_a_reason_keeps_the_old_value_and_stops_until_it_is_a
     assert saved["needs_release"] and "DỪNG" in saved["message"] and "giữ nguyên" in saved["message"]
     assert saved["waits"] and "Bạn không cần nhập lại" in saved["message"] and "KỊP" not in saved["message"]
     assert not re.search(r"\./|--|\w_\w|\.py|\.ya?ml|release", saved["message"])  # nothing an engineer would type
+    client = signed_in(page(desk, monkeypatch))
+    assert "Báo người phụ trách duyệt ngày 31/12/2018" in client.get("/").text
     with pytest.raises(RuntimeError, match="changed past days: 2018-12-31"):
         run(desk)
     assert desk.rows("SELECT * FROM forecasts") == issued
     monkeypatch.setenv("BLOODCAST_RELEASE_NOTE", "corrected by hand")
     assert run(desk) == ["2019-01-02"]
+    assert "Báo người phụ trách" not in client.get("/").text
     assert desk.rows("SELECT * FROM forecasts WHERE target_date = '2019-01-01'") == issued
 
 
@@ -255,7 +258,7 @@ def test_the_page_says_what_happened(desk, monkeypatch):
     assert bad.status_code == 422 and "số nguyên" in bad.text and "<b>x" not in bad.text
     assert 'href="./?day=01/01/2019"' in bad.text
     assert post(client, day="01/01/2019", emergency=a, regular=b).status_code == 303
-    assert "kịp cho dự báo tiếp theo" in client.get("/").text
+    assert "Đã lưu 01/01/2019" in client.get("/").text
     client.post("/logout", data={"token": client.get("/").text.split('name="token" value="')[1].split('"')[0]})
     assert "Nhật ký" not in client.get("/").text
 
@@ -583,3 +586,26 @@ def test_entry_heading_uses_the_configured_product(behind, monkeypatch, tmp_path
     client = page(SimpleNamespace(cfg=cfg), monkeypatch)
     for response in (client.get("/"), signed_in(client).get("/")):
         assert "<h1>Nhập số túi khối hồng cầu đã dùng</h1>" in response.text
+
+
+def test_the_gap_limit_outlasts_a_save_and_clears_when_enough_days_arrive(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    assert post(client, day="01/01/2019", known="no").status_code == 303
+    saved, reopened = client.get("/").text, client.get("/?day=01/01/2019").text
+    assert "Đã lưu 01/01/2019" in saved and "Đã lưu" not in reopened
+    for body in (saved, reopened):
+        assert "Dự báo sẽ dừng" in body and "Cần nhập số cho ít nhất 1 ngày" in body
+        assert "kịp" not in body.lower() and "Đã ghi “Chưa biết”" in body
+        assert "Lưu trước lượt dự báo tối nay" in body
+    assert post(client, day="02/01/2019", emergency=5, regular=56).status_code == 303
+    assert "Dự báo sẽ dừng" not in client.get("/").text
+
+
+def test_deadline_uses_the_stored_schedule_and_current_read(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    monkeypatch.setattr(entry.Store, "get_state", lambda self: {**behind.state(), "schedule": {"cron": "5 19 * * *"}})
+    assert "Lưu trước 19:05 theo lịch" in client.get("/").text
+    _, source, store = received.upstream(behind.cfg)
+    received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
+    body = client.get("/").text
+    assert "19:05" not in body and "đã đọc số liệu" in body and "dùng từ dự báo 04/01/2019" in body

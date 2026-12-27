@@ -56,7 +56,7 @@ test('save, reject duplicate, require correction reason and preserve history', a
   await expect(page.getByLabel('Ngày (ngày/tháng/năm)')).toHaveValue('03/01/2019');
   await enter(page, '7', '20');
   const rows = page.getByRole('table').getByRole('row');
-  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await expect(page.getByText(/^Đã lưu /)).toBeVisible();
   await expect(rows).toHaveCount(2);
   await page.reload();
   await expect(rows.nth(1)).toContainText('27 (7 + 20)');
@@ -67,7 +67,7 @@ test('save, reject duplicate, require correction reason and preserve history', a
   await expect(rows).toHaveCount(2);
   await page.getByLabel('Lý do sửa').selectOption('typing');
   await enter(page, '7', '21');
-  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await expect(page.getByText(/^Đã lưu /)).toBeVisible();
   await page.reload();
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1).getByRole('cell')).toContainText(['lan', '03/01/2019', '27 (7 + 20)', '28 (7 + 21)', 'Nhập nhầm số', '04/01/2019']);
@@ -99,7 +99,7 @@ test('a bad CSV row rolls back the batch, a corrected file overrides pasted text
   });
   await expect(page.getByText('days.csv')).toBeVisible();
   await save.click();
-  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await expect(page.getByText(/^Đã lưu /)).toBeVisible();
   await page.reload();
   const rows = page.getByRole('row');
   await expect(rows).toHaveCount(3);
@@ -130,7 +130,7 @@ test('unknown stays missing, zero needs confirmation tied to the submitted value
   await enter(page, '0', '0');
   await confirm.check();
   await enter(page, '0', '0');
-  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await expect(page.getByText(/^Đã lưu /)).toBeVisible();
   await page.reload();
   await expect(page.getByRole('link', { name: '03/01/2019' })).toHaveCount(0);
   await expect(page.getByRole('row').nth(1)).toContainText('0 (0 + 0)');
