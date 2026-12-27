@@ -34,6 +34,7 @@ x-app: &app
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PREFECT_API_URL: http://prefect-server:4200/api
     BLOODCAST_STORE_DIR: /ops
+    BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-}  # phần mô tả của mô hình dẫn tới bàn làm việc này; trống: chỉ ghi tên trang
     OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_dev2018.yaml}
     BLOODCAST_DB: ${BLOODCAST_DB:-}
     # Trace mọi lần train/đánh giá và 5% lượt dự báo. Code chỉ trace nguồn công khai, không trace dữ liệu bệnh viện.

@@ -393,3 +393,21 @@ def test_the_page_of_the_starting_model(tmp_path):
         with pytest.raises(ValueError):
             tracking.publish_starting_models(client, "other", wrong, starting="quantile_regression", year=2018, days=365)
     assert client.get_experiment_by_name("other") is None
+
+
+def test_the_card_of_the_model_says_each_thing_once_and_the_same_as_the_workbench(ops_config, monkeypatch):  # noqa: F811
+    import csv
+
+    ops = yaml.safe_load(open("configs/public/ops_zenodo_prod2019.yaml"))
+    monkeypatch.delenv("BLOODCAST_MLFLOW_DEV_URL", raising=False)
+    card = records.model_card(ops, {"start_date": "2016-01-01"})
+    assert card.count(records.changes_when(ops)) == 1 and "Hệ thống: Production" in card
+    assert "Thử nghiệm, trang models;" in card and "MLflow Development" not in card and "](" not in card
+    monkeypatch.setenv("BLOODCAST_MLFLOW_DEV_URL", "https://bench.example/mlflow-dev/")
+    assert "[Thử nghiệm, trang models](https://bench.example/mlflow-dev/#/experiments?workflowType=machine_learning)" in records.model_card(ops, {})
+    # what it says of the later comparison is what that comparison found
+    chosen = yaml.safe_load(open("reports/thesis_study/2_selected_models.yaml"))["starting_model"]
+    ridge = next(r for r in csv.DictReader(open("reports/thesis_study/2_model_trials.csv")) if r["step"] == "score" and r["model"] == "ridge")
+    assert chosen == "quantile_regression" and "chọn hồi quy phân vị" in card and "not told apart from the starting" in ridge["outcome"] and "chưa đưa vào vận hành" in card
+    other = records.model_card({**ops, "model": {"kind": "quantile_regression"}}, {})
+    assert "Ridge có sai số" not in other and "Quantile regression là mô hình khởi đầu" in other

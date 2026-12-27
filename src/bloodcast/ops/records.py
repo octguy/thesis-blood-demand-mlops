@@ -99,13 +99,14 @@ ABOUT = {
 }
 
 
-def system(ops: dict) -> str:
-    """Which system this server holds, said once here and not in the name or the tags of every run."""
+def system(ops: dict, when: bool = True) -> str:
+    """Which system this server holds, said once here and not in the name or the tags of every run. `when`: also when its model
+    changes, unless the text around it says so already."""
     role = "Production" if ops.get("tracking_role") == "production" else "Development"
     period = ops.get("simulation") or {}
     mode = f" Chạy mô phỏng từng đêm từ {period['start']} đến {period['end']}; mọi ngày trong tên và thẻ là ngày mô phỏng." if (
         period.get("end") and os.environ.get("OPS_MODE") != "live") else ""
-    return f"Hệ thống: {role}, chuỗi {ops['target_series']}. Khi nào đổi mô hình: {changes_when(ops)}.{mode}"
+    return f"Hệ thống: {role}, chuỗi {ops['target_series']}.{f' Khi nào đổi mô hình: {changes_when(ops)}.' if when else ''}{mode}"
 
 
 def label_experiments(ctx) -> None:
@@ -271,6 +272,21 @@ def changes_when(ops: dict) -> str:
     return text
 
 
+def chosen_because(ops: dict) -> str:
+    """Why the model in use is this one. The workbench tells the same story (configs/public/mlflow_pages.yaml, `production`)."""
+    bench = os.environ.get("BLOODCAST_MLFLOW_DEV_URL", "").strip().rstrip("/")
+    place = "Thử nghiệm, trang models"
+    if bench.startswith(("http://", "https://")):
+        place = f"[{place}]({bench}/#/experiments?workflowType=machine_learning)"
+    kind = algorithm(ops["model"]["kind"], ops["model"].get("name"))
+    if kind == "ridge" and not ops.get("policy"):
+        why_ = ("Ridge có sai số thấp nhất ở vòng so đầu tiên trên năm 2018 (báo cáo ngày 20/12/2026). Vòng so sau dùng các biến đầu vào mới và chọn "
+                "hồi quy phân vị, nhưng chưa phân biệt được mô hình đó với Ridge. Lựa chọn sau **chưa đưa vào vận hành**")
+    else:
+        why_ = f"{model_name(kind)} là mô hình khởi đầu trong cấu hình của hệ thống này. Bảy loại mô hình và trung bình 7 ngày đã được so trên năm 2018"
+    return f"{why_}. Bảng so sánh: {place}; lập luận: `docs/so-can-cu.md`"
+
+
 def model_card(ops: dict, source: dict) -> str:
     low, _, high = ops["quantiles"]
     challenger = " `@challenger` là bản đang chạy thử song song." if policy_of(ops) in ("C", "retraining") else ""
@@ -281,12 +297,12 @@ def model_card(ops: dict, source: dict) -> str:
 - **Không dùng để:** quyết định số túi cần đặt; dự báo cho bệnh viện khác khi chưa huấn luyện lại.
 - **Học từ:** nhu cầu thật mỗi ngày{since}, Zenodo 14651033, {LICENCE}. Nhu cầu = {SERIES[ops['target_series']]}.
 - **Thay đổi khi nào:** {changes_when(ops)}.
-- **Vì sao mô hình này:** bảy loại mô hình (Ridge, Lasso, ElasticNet, hồi quy phân vị, HistGBDT, LightGBM, XGBoost) và trung bình 7 ngày đã được so trên năm 2018, trước khi vận hành. Các mô hình tuyến tính đứng đầu và sát nhau; Ridge được giữ vì đơn giản và ổn định, không phải vì đã chứng minh là tốt nhất. Bảng so sánh: MLflow Development, thí nghiệm chọn mô hình khởi đầu; lập luận: `configs/public/decisions.yaml` và báo cáo khóa luận.
+- **Vì sao mô hình này:** {chosen_because(ops)}.
 - **Giới hạn:** một bệnh viện; mục tiêu {100 * (high - low):.0f}% số ngày nằm trong khoảng là mức mong muốn, không phải cam kết.
 
 `@champion` là bản đang dùng.{challenger}
 
-{system(ops)}"""
+{system(ops, when=False)}"""
 
 
 def describe_model(ctx) -> None:
