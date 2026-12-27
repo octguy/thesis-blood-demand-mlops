@@ -2,6 +2,7 @@
 the check it passed or not, versions of different kinds side by side, and no cell that is empty without a meaning."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -91,10 +92,16 @@ def test_the_board_has_one_limit_for_the_error_and_for_the_coverage():
     assert "alert below 64 %, the lowest share of 28 nights in that check." in said["coverage"] and "arning" not in said["coverage"]
 
 
-def test_trial_pairs_the_versions_that_forecast_together_after_a_refit(make):  # noqa: F811
+def test_trial_pairs_the_versions_that_forecast_together_after_a_refit(make, monkeypatch):  # noqa: F811
     ctx = make("pool", 65, shadow_days=28)
     nights(ctx, 35)
     state = ctx.store.get_state()
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "tools"))
+    import compare_servers
+
+    runs = compare_servers.load(ctx.ops["mlflow_tracking_uri"], "test")
+    challenger = runs[(runs.kind == "training") & (runs.model_version == "2")].iloc[0]
+    assert challenger.as_of == state["runs"]["2"]["as_of"] < challenger.decision_date
     trial = state["shadow_trials"][-1]
     assert state["challenger"] == "4" and state["champion"] == "3"
     assert "v4 on trial beside v3" in trial["title"] and "v4 against v3" in state["shadow_flag"]["text"]

@@ -43,7 +43,9 @@ def load(uri: str, server: str) -> pd.DataFrame:
                 row.update({k: p[k] for k in KEEP_PARAMS if k in p})
                 row.update({k: m[k] for k in KEEP_METRICS if k in m})
                 if "day" in p:
-                    row["as_of" if row["kind"] == "training" else "decision_date"] = p["day"]
+                    row["decision_date"] = p["day"]
+                    if row["kind"] == "training":
+                        row["as_of"] = p.get("fit_as_of", p["day"])
                     if "version" in m:
                         row["model_version"] = str(int(m["version"]))
                     if t.get("phase") == "quality_gate":
