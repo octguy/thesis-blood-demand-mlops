@@ -200,3 +200,13 @@ def test_alert_selection_reduces_to_replay_with_constant_predictors(tmp_path):
     assert any(e["event"] == "switch" for e in events)
     actual, _, _ = tool.alert_selection(run, tool.QR, initial, lambda day: initial, stored)
     pd.testing.assert_frame_equal(actual, nightly.views(table, Q)["served"], check_names=False, check_freq=False, check_dtype=False)
+
+
+def test_every_real_model_takes_other_predictors_and_keeps_its_own_order():
+    cfg = tool.read(study.CONFIG)
+    pool = tool.read(study.OUT / "2_selected_models.yaml")["pool"]
+    for m, chosen in pool.items():
+        spec = study.model_spec(m, cfg["models"][m]["base"], chosen["columns"], Q, chosen["params"])
+        assert tool.with_columns(spec, sorted(chosen["columns"])) == spec
+        other = tool.with_columns(spec, ["dev_lag_1"])
+        assert (other.get("model", other))["columns"] == ["dev_lag_1"]

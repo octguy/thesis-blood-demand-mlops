@@ -508,7 +508,7 @@ def predictor_job(job):
     if bank == "base":  # the settings with which the predictors were chosen
         spec = study.model_spec(m, cfg["models"][m]["base"], columns, q)
     else:
-        spec = {**run.s["specs"][m], "model": {**run.s["specs"][m]["model"], "columns": ordered(run.s["specs"][m]["model"]["columns"], columns)}}
+        spec = with_columns(run.s["specs"][m], columns)
     if bank == "production":  # as the system runs: warm-up, then a fresh calendar from 1 January
         n, first = run.s["cadence_days"], pd.Timestamp(start)
         periods = [(first - run.s["warm_up_days"] * DAY, first - DAY, n), (start, end, n)]
@@ -516,9 +516,12 @@ def predictor_job(job):
     return m, frozenset(groups), f
 
 
-def ordered(used, columns):
-    """The set in use keeps its order, so that it is the model in use to the last digit."""
-    return list(used) if set(used) == set(columns) else columns
+def with_columns(spec, columns):
+    """The model in use with other predictors. A tree model keeps its settings one level deeper than a linear one. The
+    set in use keeps its order, so that it is the model in use to the last digit."""
+    holder = spec["model"] if "model" in spec else spec
+    changed = {**holder, "columns": list(holder["columns"]) if set(holder["columns"]) == set(columns) else list(columns)}
+    return {**spec, "model": changed} if "model" in spec else changed
 
 
 def select(scores, rules):
