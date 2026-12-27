@@ -310,3 +310,14 @@ def test_month_table_handles_null_forecast_without_crashing():
     assert history["where"].tolist() == ["", rel.INSIDE]
     html = dashboard._days_table(history, pd.Timestamp("2019-03-03"))
     assert "không có dự báo" in html and "trong mức" in html
+
+
+def test_a_system_that_does_not_watch_its_error_says_nothing_about_it():
+    """Without a limit for the error nobody can say that there is no warning about it. A real warning is still said."""
+    for state, watched in (({}, True), ({"rule_thresholds": {}}, False), ({"rule_thresholds": {"score_ratio_critical": 1.2}}, True), ({"rule_thresholds": {"score_ratio_warning": 1.5}}, True), ({"rule_thresholds": {"coverage_drop": 0.1}}, False)):
+        assert rel.error_watched(state) == watched
+        assert say(days(60), error_watched=rel.error_watched(state)).conclusion == (rel.CALM if watched else rel.SILENT)
+    assert say(days(60), alerts={rel.ERROR_ALERT}, error_watched=False).conclusion == rel.CHECK
+    from bloodcast import dashboard
+
+    assert dashboard.CONCLUSION[rel.SILENT] == ""

@@ -21,7 +21,9 @@ def build(state: dict) -> dict:
     pinball = [f"Mean over the quantiles {shares}; the middle one is the median, which is the middle forecast. Unit: {unit}."]
     if reference is not None:
         pinball.append(f"Reference {reference:.2f}: the mean loss in {year}.")
-        if critical is not None:
+        if critical is not None and warning is None:
+            pinball.append(f"Alert above {reference * critical:.2f} = {critical:.2f} times the reference: the highest mean of {window} nights in that check.")
+        elif critical is not None:
             pinball.append(f"Critical above {reference * critical:.2f} = {critical:.2f} times the reference" + (f"; warning would begin at {warning:g} times, which is higher, so it is never drawn" if warning and warning >= critical else "") + ".")
         if warning is not None and (critical is None or warning < critical):
             pinball.append(f"Warning above {reference * warning:.2f} = {warning:g} times the reference.")
@@ -29,7 +31,10 @@ def build(state: dict) -> dict:
                 else "This setup shows the raw range of the model without adjustment, so both lines are the same."]
     if state.get("nominal_coverage") is not None:
         coverage.append(f"Target {100 * state['nominal_coverage']:.0f} % of the nights.")
-    if base is not None and limits.get("coverage_drop") is not None:
+    low, lowest = limits.get("coverage_drop"), limits.get("coverage_drop_critical")
+    if base is not None and low is None and lowest is not None:
+        coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; alert below {100 * (base - lowest):.0f} %, the lowest share of {window} nights in that check.")
+    elif base is not None and low is not None:
         coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; warning below {100 * (base - limits['coverage_drop']):.0f} %"
                         + (f", critical below {100 * (base - limits['coverage_drop_critical']):.0f} %" if limits.get("coverage_drop_critical") is not None else "") + ".")
     psi_days, reference_days = policy.get("psi_window_days"), policy.get("psi_reference_days") or 365

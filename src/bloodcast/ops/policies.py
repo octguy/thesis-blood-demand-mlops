@@ -62,9 +62,10 @@ FIXED, RAW = ("once", "checked", "adjusted"), ("once", "checked")  # kinds that 
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
 ALERT = "upper_misses"  # the only alert that a policy acts on: it opens a comparison
-# Alerts that only tell people (optional). A group is given as a whole, or its alert does not exist. Nothing in this module reads them.
-INFORMATION = {"error and coverage": ("score_ratio_warning", "coverage_drop"), "shift of demand": ("psi_warning", "psi_critical"), "low demand": ("lower_misses",)}
-CRITICAL = ("score_ratio_critical", "coverage_drop_critical")  # the higher level of the first group, also optional
+# Alerts that only tell people (optional). Nothing in this module acts on them. The error and the coverage have one level or two.
+LEVELS = {"error": ("score_ratio_warning", "score_ratio_critical"), "coverage": ("coverage_drop", "coverage_drop_critical")}
+SHIFT = ("psi_warning", "psi_critical")  # both or neither
+INFORMATION = {*LEVELS["error"], *LEVELS["coverage"], *SHIFT, "lower_misses"}
 RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
@@ -91,12 +92,14 @@ def check(ops: dict, start=None) -> None:
     if missing:
         raise ValueError(f"Missing in the configuration: {', '.join(missing)}")
     monitoring, rules = ops["monitoring"], {k for k, v in ops["monitoring"]["rules"].items() if v is not None}
-    known = {ALERT} if policy["kind"] == "pool" else set()
-    for name, group in INFORMATION.items():
-        if rules & {*group} and (absent := {*group} - rules):
-            raise ValueError(f"monitoring.rules: the alerts about {name} also need {', '.join(sorted(absent))}")
-        known |= {*group}
-    known |= {*CRITICAL} if "score_ratio_warning" in rules else set()
+    known = INFORMATION | ({ALERT} if policy["kind"] == "pool" else set())
+    if len(rules & {*SHIFT}) == 1:
+        raise ValueError(f"monitoring.rules: the alert about the shift of demand needs both {' and '.join(SHIFT)}")
+    for name, pair in LEVELS.items():
+        first, second = (monitoring["rules"].get(k) for k in pair)
+        # A level that lies beyond the critical one can never be seen, and of one that is measured nobody knows where it will lie.
+        if None not in (first, second) and (isinstance(first, str) or isinstance(second, str) or first >= second):
+            raise ValueError(f"monitoring.rules: {pair[0]} of the {name} may never be reached before {pair[1]}. Give one of the two")
     if extra := [*(k for k in monitoring if k not in ("window_days", "rules", *PSI)), *(f"rules.{k}" for k in sorted(rules - known))]:
         raise ValueError(f"monitoring: policy {policy['kind']} has no use for {', '.join(extra)}")
     for said in ops["simulation"].get("answers") or []:

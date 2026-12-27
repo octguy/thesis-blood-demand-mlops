@@ -404,13 +404,13 @@ def evaluate_rules(date, stats, rules):
     out = []
     ref = rules["reference_score"]
     crit = rules.get("score_ratio_critical")
-    for ratio, level in ((crit, "CRITICAL"), (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL")):
+    for ratio, level in ((crit, "CRITICAL"), (rules.get("score_ratio_warning"), "WARNING" if crit is not None else "CRITICAL")):
         s = stats.get("rolling_score")
         if ratio is not None and s is not None and s > ratio * ref:
             out.append(dict(date=str(date), rule="error_too_high", level=level, value=s, threshold=ratio * ref))
             break
     crit = rules.get("coverage_drop_critical")
-    for drop, level in ((crit, "CRITICAL"), (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL")):
+    for drop, level in ((crit, "CRITICAL"), (rules.get("coverage_drop"), "WARNING" if crit is not None else "CRITICAL")):
         low = None if drop is None else rules["reference_coverage"] - drop
         c = stats.get("rolling_coverage")
         if low is not None and c is not None and c < low:

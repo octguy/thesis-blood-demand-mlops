@@ -1291,7 +1291,7 @@ def _run_day(ctx: Context, T) -> dict:
                 )
 
             stats = {}  # a policy may be without the alerts that only tell people (policies.INFORMATION)
-            if not ctx.ops.get("policy") or rules_cfg.get("score_ratio_warning") is not None:
+            if not ctx.ops.get("policy") or any(rules_cfg.get(k) is not None for pair in policies.LEVELS.values() for k in pair):
                 stats |= {"rolling_score": float(np.mean(scores)) if full else None, "rolling_coverage": float(np.mean(covs)) if full else None}
             if not ctx.ops.get("policy") or rules_cfg.get("psi_warning") is not None:
                 stats["psi_demand"] = None

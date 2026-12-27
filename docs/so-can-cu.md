@@ -71,7 +71,7 @@ Mức 7 và cửa sổ 28 ngày vẫn được dùng vì quy tắc chọn đã k
 
 Bảy cảnh báo khác: sai số cao (hai mức), độ phủ thấp (hai mức), nhu cầu dưới cận dưới, PSI (hai mức). Nghiên cứu **không giữ** chúng làm quy tắc: sau khi sáu loại mở, 28 ngày tiếp theo không kém hơn rõ ràng; PSI 0,25 mở quá ít lần để kết luận. Chưa thử khả năng phát hiện số liệu gõ sai của chúng.
 
-Production vẫn đo và hiện chúng, vì người xem cần biết những tuần vừa qua ra sao. Chúng tả điều đã xảy ra, **không** báo trước điều sắp xảy ra, và không bao giờ mở, chặn hay đổi một lần so sánh, huấn luyện lại, chạy thử hay thay mô hình (`tests/test_policies.py` kiểm tra điều này). Mức nghiêm trọng của sai số và độ phủ được đo từ giai đoạn khởi động của chính hệ thống.
+Production vẫn đo và hiện chúng, vì người xem cần biết những tuần vừa qua ra sao. Chúng tả điều đã xảy ra, **không** báo trước điều sắp xảy ra, và không bao giờ mở, chặn hay đổi một lần so sánh, huấn luyện lại, chạy thử hay thay mô hình (`tests/test_policies.py` kiểm tra điều này). Sai số và độ phủ mỗi thứ chỉ có **một** mức: vượt mọi cửa sổ 28 ngày của giai đoạn khởi động (112 ngày) của chính hệ thống. Mức đặt tay trước đây (1,5 lần và 15 điểm phần trăm) đã bỏ, vì mức đo được luôn chạm trước nên chúng không bao giờ hiện ra. Mức đo từ 112 ngày thấp hơn mức đo từ cả một năm, nên cảnh báo mở nhiều hơn; đó là lý do nó chỉ để báo người.
 
 ## 8. Dữ liệu này không trả lời được
 

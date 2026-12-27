@@ -92,9 +92,7 @@ monitoring:
   rules:
     upper_misses: 7
     lower_misses: 6
-    score_ratio_warning: 1.5
     score_ratio_critical: validation_max
-    coverage_drop: 0.15
     coverage_drop_critical: validation_max
     psi_warning: 0.10
     psi_critical: 0.25

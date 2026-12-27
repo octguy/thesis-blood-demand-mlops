@@ -252,7 +252,7 @@ def system_counts(policy: dict | None) -> bool:
 
 def error_watched(state: dict) -> bool:
     """Whether the system has a limit for its own error (rule `error_too_high`). A store that does not say has the usual rules."""
-    return "rule_thresholds" not in state or state["rule_thresholds"].get("score_ratio_warning") is not None
+    return "rule_thresholds" not in state or any(state["rule_thresholds"].get(k) is not None for k in ("score_ratio_warning", "score_ratio_critical"))
 
 
 def last_monday(target: pd.Timestamp) -> pd.Timestamp:

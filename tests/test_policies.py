@@ -201,8 +201,7 @@ def test_no_number_is_guessed(make):
             policies.check({**good, "policy": {**good["policy"], "extreme_value_ratio": ratio}})
 
 
-PEOPLE = {"lower_misses": 1, "score_ratio_warning": 1.01, "score_ratio_critical": "validation_max", "coverage_drop": 0.01, "coverage_drop_critical": "validation_max",
-          "psi_warning": 0.01, "psi_critical": 0.02}  # so tight that every one of them opens
+PEOPLE = {"lower_misses": 1, "score_ratio_critical": 1.01, "coverage_drop_critical": "validation_max", "psi_warning": 0.01, "psi_critical": 0.02}  # so tight that every one of them opens
 
 
 @pytest.mark.parametrize("kind", list(policies.NUMBERS))
@@ -216,7 +215,7 @@ def test_alerts_for_people_change_no_forecast_and_no_decision(make, kind):
             "SELECT date, event, model_version FROM model_events ORDER BY rowid", "SELECT date, level, value FROM alerts WHERE rule = 'upper_misses'")])
         opened = {r["rule"] for r in ctx.store.query("SELECT rule FROM alerts")} - {policies.ALERT}
         state = ctx.store.get_state()
-        assert ("error_too_high" in opened) == bool(people) and ("score_ratio_warning" in state["rule_thresholds"]) == bool(people)
+        assert ("error_too_high" in opened) == bool(people) and ("score_ratio_critical" in state["rule_thresholds"]) == bool(people)
         assert state["policy"].get("psi_warning") == people.get("psi_warning") and state["policy"]["trigger_rules"] == (["upper_misses"] if kind == "pool" else [])
         assert opened == ({"error_too_high", "coverage_too_low", "lower_misses", "demand_drift"} & opened if people else set())
     assert seen[0] == seen[1]
@@ -230,10 +229,14 @@ def test_an_alert_is_given_whole_or_refused(make, kind):
     with_rules = lambda **extra: {**ops, "monitoring": {**ops["monitoring"], "rules": {**ops["monitoring"]["rules"], **extra}}}  # noqa: E731
     policies.check(with_rules(**PEOPLE))
     policies.check(with_rules(lower_misses=6))
-    for half, also in ({"score_ratio_warning": 1.5}, "coverage_drop"), ({"coverage_drop": 0.15}, "score_ratio_warning"), ({"psi_warning": 0.1}, "psi_critical"):
-        with pytest.raises(ValueError, match=f"also need {also}"):
-            policies.check(with_rules(**half))
-    for unknown in ({"score_ratio_critical": 2}, {"another": 1}, *([] if kind == "pool" else [{"upper_misses": 7}])):
+    policies.check(with_rules(score_ratio_warning=1.2, score_ratio_critical=1.5, coverage_drop=0.1))
+    with pytest.raises(ValueError, match="needs both psi_warning and psi_critical"):
+        policies.check(with_rules(psi_warning=0.1))
+    # No level that can never be seen: today's warning at 1.5 times lay above the critical level that was measured.
+    for pair in ({"score_ratio_warning": 1.5, "score_ratio_critical": "validation_max"}, {"score_ratio_warning": 1.5, "score_ratio_critical": 1.4}, {"coverage_drop": "validation_p95", "coverage_drop_critical": 0.2}):
+        with pytest.raises(ValueError, match="may never be reached"):
+            policies.check(with_rules(**pair))
+    for unknown in ({"another": 1}, *([] if kind == "pool" else [{"upper_misses": 7}])):
         with pytest.raises(ValueError, match="has no use for"):
             policies.check(with_rules(**unknown))
     with pytest.raises(ValueError, match="another_window"):

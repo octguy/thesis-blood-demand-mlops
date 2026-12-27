@@ -117,11 +117,11 @@ monitoring:
     upper_misses: 7
     # Các cảnh báo còn lại CHỈ BÁO NGƯỜI: không bao giờ mở, chặn hay đổi một lần so sánh, huấn luyện lại, chạy thử hay thay mô hình.
     # Chúng tả những tuần vừa qua, không báo trước: trong nghiên cứu, những ngày sau khi chúng mở không được dự báo tệ hơn rõ ràng,
-    # còn PSI 0,25 mở quá ít lần để kết luận (reports/thesis_study/basis/extra_alerts.csv). "validation_max": vượt mọi cửa sổ 28 ngày của giai đoạn khởi động ở trên.
+    # còn PSI 0,25 mở quá ít lần để kết luận (reports/thesis_study/basis/extra_alerts.csv).
     lower_misses: 6
-    score_ratio_warning: 1.5
+    # Sai số và độ phủ có MỘT mức: vượt mọi cửa sổ 28 ngày của giai đoạn khởi động ở trên ("validation_max", đo lúc bootstrap). Mức đặt tay
+    # 1,5 lần và 15 điểm phần trăm của thiết kế trước đã bỏ: chúng nằm ngoài mức đo được nên không bao giờ hiện ra.
     score_ratio_critical: validation_max
-    coverage_drop: 0.15
     coverage_drop_critical: validation_max
     psi_warning: 0.10
     psi_critical: 0.25

@@ -201,7 +201,7 @@ def test_the_study_acts_on_none_of_the_alerts_for_people(tmp_path):
 
     entries = decisions.load(decisions.REGISTRY)["ops_zenodo_prod2019.yaml"]
     told = {name: e for name, e in entries.items() if "compared" in e}
-    assert {n.rpartition(".")[2] for n in told} == {"psi_window_days", "psi_bins", "psi_reference_days", "psi_every_days", "score_ratio_warning", "coverage_drop", "psi_warning", "psi_critical", "lower_misses"}
+    assert {n.rpartition(".")[2] for n in told} == {"psi_window_days", "psi_bins", "psi_reference_days", "psi_every_days", "psi_warning", "psi_critical", "lower_misses"}
     assert all(e["basis"] == "no effect" and "does not predict worse days" in e["note"] for e in told.values())
     assert "ops_zenodo" not in inspect.getsource(tool)
     fixed = {"features": {}, **dict.fromkeys(("source_rows", "quantiles", "holidays_file", "target_series", "calibration_days", "calibration_gamma"), 1), "source": {}, "policies": {"C": "pool", "B": "scheduled"}, "specs": {"m": {"name": "m"}}, "starting_model": "m",

@@ -51,7 +51,7 @@ from bloodcast.ops import daily, monitor, scoring
 study, thresholds, NONE = basis.study, basis.thresholds, basis.NONE
 CONFIG = ROOT / "configs/public/extra_basis_study.yaml"
 PLAN = ROOT / "configs/public/policy_study.yaml"
-OTHER_ALERTS = ROOT / "configs/public/ops_zenodo_prod2019.yaml"  # the other alerts were compared with the levels of the sealed run
+OTHER_ALERTS = ROOT / "configs/public/other_alerts.yaml"  # the levels that were compared, as Production had them then
 PROTOCOL = ROOT / "docs/giao-thuc-can-cu-bo-sung.md"
 OUT = basis.OUT
 CODE = [*thresholds.POLICY_CODE, Path(basis.__file__).resolve(), Path(monitor.__file__), Path(scoring.__file__), Path(__file__).resolve()]
