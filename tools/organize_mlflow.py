@@ -75,6 +75,7 @@ import run_fault_study as faults
 import run_policy_study as nightly
 import run_thesis_study as study
 import track_zenodo
+from bloodcast.tracking import algorithm
 
 WORKBENCH = "http://127.0.0.1:15001"  # the only server this tool may change; besides it only a database file, for a trial
 NEEDED_TABLES = {"alembic_version", "experiments", "experiment_tags", "runs", "tags", "metrics", "latest_metrics", "params", "registered_models", "registered_model_tags", "registered_model_aliases", "model_versions"}
@@ -362,6 +363,27 @@ def the_row(table: str, **where) -> dict:
     return found[0]
 
 
+def production(words: dict, chosen: dict) -> dict:
+    """What Production runs, read from its own configuration, beside what the study chose (`chosen`, answers of `answers`)."""
+    ops = read(track_zenodo.PRODUCTION_CONFIG)
+    if ops.get("policy"):
+        stop(f"{track_zenodo.PRODUCTION_CONFIG.name} has a policy now, and the texts about Production are written for the loop before it")
+    old, limits, model = ops["retraining"], ops["monitoring"], ops["model"]
+    kind = algorithm(model["kind"], model.get("name"))
+    if unknown := [c for c in model["columns"] if c not in words["columns"]] or [kind] * (kind not in words["models"]):
+        stop(f"{', '.join(unknown)} of {track_zenodo.PRODUCTION_CONFIG.name} has no words in {PAGES.name}")
+    alert = limits["rules"]["upper_misses"]
+    found = {"columns": ", ".join(words["columns"][c] for c in model["columns"]), "model": words["models"][kind],
+             "cadence": f"{old['schedule_days']} ngày một lần" + (", và khi có cảnh báo" if old["trigger_rules"] else ""),
+             "alert": f"{alert} trong {limits['window_days']} ngày vượt cận trên", "shadow": f"{old['shadow_days']} ngày",
+             "margin": f"được kém tối đa {vn(format(100 * old['gate']['tolerance'], 'g'))}% ở vòng kiểm tra, rồi không kém khi chạy song song",
+             "calibration": f"theo {ops['calibration']['window_days']} ngày", "recheck": f"ít nhất {old['min_days_between']} ngày"}
+    same = (kind, *map(str, (old["schedule_days"], alert, limits["window_days"], old["shadow_days"], ops["calibration"]["window_days"], old["min_days_between"])))
+    differs = same != tuple(chosen[k] for k in ("start_model", "cadence", "alert", "monitor", "shadow", "calibration", "recheck"))
+    return {**{f"production_{k}": v for k, v in found.items()}, "relation": words["production"]["differs" if differs else "same"],
+            "production_story": words["production"]["model"] if kind == "ridge" and differs else ""}
+
+
 def answers(d: Decisions, words: dict) -> tuple[dict, dict]:
     """Every value the texts use, and the run that each link opens. Each number comes from reports/thesis_study/ and must be
     the one of the decision run; the tool stops where they differ."""
@@ -446,7 +468,7 @@ def answers(d: Decisions, words: dict) -> tuple[dict, dict]:
     counts = Counter(v["verdict"] for v in values.values())
     a |= {"basis_total": len(values), "kept_count": counts["kept"], "changed_count": counts["changed"], "chance": re.match(r"(\d+) comparisons", extra["chance"]).group(1),
           "verdict_rows": "\n".join(f"| {capital(words['verdicts'][v])} | {n} |" for v, n in sorted(counts.items(), key=lambda x: -x[1]))}
-    return a, runs
+    return a | production(words, a), runs
 
 
 # --- the study folders ----------------------------------------------------------------------------------------------
@@ -926,7 +948,7 @@ class Plan:
             if page.startswith("results_"):
                 sections = self.sections(page)
                 link = f"[{p['title']}]({self.view(page, 'results')})" if sections else p["title"]
-                table.append(f"| {link} | {p['question']} | {capital(self.short(sections)) if sections else 'Chưa có kết quả'} |")
+                table.append(f"| {link} | {p['question']} | {capital(self.short(sections)) if sections else p['pending'].format(report=self.config['report'])} |")
             else:
                 table.append(f"| [{p['title']}]({self.view(page, 'decisions')}) | {p['question']} | {capital(p['answer'].format_map(self.answers))} |")
         guide = self.kept("start").get("guide/archive", [])
@@ -1097,6 +1119,16 @@ class Plan:
                 steps += self.label(f"say of {{n}} trials of {name!r} why they belong to no single question: {reason}", reason, [(r, questions.UNLINKED, reason) for r in runs])
         return steps
 
+    def rename_trials(self) -> list[Step]:
+        """`in use` in the name of a trial meant the model that this trial took as given, not the one of Production."""
+        steps = []
+        for r in self.trials("basis"):
+            if found := re.fullmatch(r"alerts · (\w+) in use · (\d{4})", r.info.run_name):
+                i, old, new = r.info.run_id, r.info.run_name, f"alerts · with {found[1]} · {found[2]}"
+                steps += self.label(f"keep the old name of {old!r} in a tag", new, [(r, OLD_NAME, old)])
+                steps.append(Step(f"rename {old!r} to {new!r}", {"kind": "rename", "id": i, "name": new, "old": old, "new": new}, lambda plan, i=i, new=new: plan.store.client.update_run(i, name=new)))
+        return steps
+
     # phase 6
     def prove(self) -> list[Step]:
         """The evidence of every compared model of steps 2 and 3, and its readable name."""
@@ -1192,7 +1224,7 @@ class Plan:
                 plan.store.client.rename_experiment(plan.store.active(name).experiment_id, name)
         return [Step("put the pages 0 to 7 on top of the list of experiments, in this order (only 'last modified' changes)", {"kind": "order", "name": "pages"}, touch)]
 
-    PHASES = (("Names", rename), ("Pages", make_pages), ("Runs", make_runs), ("Saved models", register), ("Descriptions and views", describe), ("Questions", ask), ("Evidence", prove), ("Archive", put_away), ("Registered models", mark_models), ("Order", sort_pages))
+    PHASES = (("Names", rename), ("Pages", make_pages), ("Runs", make_runs), ("Saved models", register), ("Descriptions and views", describe), ("Questions", ask), ("Trial names", rename_trials), ("Evidence", prove), ("Archive", put_away), ("Registered models", mark_models), ("Order", sort_pages))
 
     def steps(self) -> list[tuple[str, list[Step]]]:
         found = [(title, phase(self)) for title, phase in self.PHASES]

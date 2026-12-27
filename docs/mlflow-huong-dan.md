@@ -6,7 +6,7 @@ MLflow ở đây là bàn làm việc của kỹ sư: nơi giữ bằng chứng 
 
 1. Mở MLflow, bấm **Experiments**, chọn **0. Bắt đầu ở đây**.
 2. Nếu thấy màn hình "Send your first trace", bấm **Model training** ở góc trên bên trái. MLflow mở như vậy với mọi thí nghiệm và không cho lưu cách mở khác.
-3. Bấm mũi tên ở cuối dòng mô tả. Trang này nói hệ thống đã chọn gì, chắc đến đâu, và có đường dẫn đến từng trang bên dưới.
+3. Bấm mũi tên ở cuối dòng mô tả. Trang này nói nghiên cứu đã chọn gì, Production đang dùng gì (đọc từ `configs/public/ops_zenodo_prod2019.yaml`), chắc đến đâu, và có đường dẫn đến từng trang bên dưới.
 
 | Muốn biết | Mở |
 |---|---|

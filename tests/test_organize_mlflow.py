@@ -349,6 +349,44 @@ def test_pages_say_what_the_decisions_say(lab, studies):
     assert "không được chứng minh là tối ưu" in lab.note(CURRENT[3]) and "Chưa phân biệt được".lower() in lab.note(CURRENT[2])
 
 
+def test_the_pages_say_what_production_uses_and_read_it_from_its_configuration(lab, studies, tmp_path, monkeypatch):
+    def table(note):
+        return {c[1].strip(): [x.strip() for x in c[2:4]] for line in note.splitlines() if len(c := line.split("|")) == 6 and not set(c[1].strip()) <= set("-")}
+
+    lab.apply()
+    start = lab.note("0. Bắt đầu ở đây")
+    ops, rows = tool.read(tool.track_zenodo.PRODUCTION_CONFIG), table(start)
+    old, limits = ops["retraining"], result("4_selected_thresholds.yaml")["thresholds"]
+    assert rows["Phần"] == ["Nghiên cứu chọn", "Production đang dùng"] and rows["Mô hình khởi đầu"] == ["hồi quy phân vị", "Ridge"]
+    assert rows["Cảnh báo"] == [f"{limits['alert_level']['chosen']} trong {limits['monitor_days']['chosen']} ngày vượt cận trên", f"{ops['monitoring']['rules']['upper_misses']} trong {ops['monitoring']['window_days']} ngày vượt cận trên"]
+    assert rows["Chạy song song trước khi thay (shadow)"][1] == f"{old['shadow_days']} ngày" and "tối đa 5%" in rows["Điều kiện để thay"][1]
+    assert "chưa đưa vào vận hành" in start and "Chưa có kết quả" not in start and start.count("/blob/main/docs/meetings/2026-12-26") == 2
+    for name in CURRENT:
+        assert "chưa đưa vào vận hành" in lab.note(name)
+    assert "**Production đang dùng:** Ridge. " in lab.note("models")
+    # another configuration, another text; and one the texts do not fit stops the tool
+    other = tmp_path / "production.yaml"
+    ops["monitoring"]["rules"]["upper_misses"], old["shadow_days"] = 9, 21
+    other.write_text(yaml.safe_dump(ops))
+    monkeypatch.setattr(tool.track_zenodo, "PRODUCTION_CONFIG", other)
+    lab.apply()
+    rows = table(lab.note("0. Bắt đầu ở đây"))
+    assert rows["Cảnh báo"][1].startswith("9 trong 28") and rows["Chạy song song trước khi thay (shadow)"][1] == "21 ngày"
+    other.write_text(yaml.safe_dump({**ops, "policy": {"kind": "pool"}}))
+    with pytest.raises(SystemExit, match="has a policy now"):
+        lab.run()
+
+
+def test_a_trial_does_not_say_that_its_model_is_in_use(lab):
+    basis = lab.experiment("basis").experiment_id
+    run = finished(lab.client, basis, "alerts · ridge in use · 2017", {"kind": "trial", "test": "extra alerts"})
+    journal = lab.apply()
+    said = lab.client.get_run(run)
+    assert said.info.run_name == "alerts · with ridge · 2017" and said.data.tags[tool.OLD_NAME] == "alerts · ridge in use · 2017"
+    lab.run("--undo", journal, "--apply")
+    assert lab.client.get_run(run).info.run_name == "alerts · ridge in use · 2017"
+
+
 def test_pages_come_first_in_the_list_in_their_order(lab, studies):
     lab.apply(*studies)
     wanted = ["0. Bắt đầu ở đây", *CURRENT, "6. Chính sách và lỗi 2018"]

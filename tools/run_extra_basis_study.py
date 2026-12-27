@@ -814,7 +814,7 @@ def alert_rows(ctx: Context, forecasts: dict, rules: dict, monitoring: dict, ref
             days[a].append(tidy(flags, later, a, year=year, model=m))
             origins[a].append(tidy(flags.loc[wins.index], wins, a, year=year, model=m, origin_number=range(len(wins))))
         n = {f"{k}_{a}": int(v) for a in ALERTS for k, v in (("openings", days[a][-1]["began"].sum()), ("days_open", flags[a].sum()))}
-        ctx.book.replayed(f"alerts · {m} in use · {year}", "extra alerts", {"model": m, "year": year, "refit_days": refit_days, "calibration_days": calibration_days, "calibration_gamma": ctx.plan["calibration_gamma"], "quantiles": q, "score_days": ahead,
+        ctx.book.replayed(f"alerts · with {m} · {year}", "extra alerts", {"model": m, "year": year, "refit_days": refit_days, "calibration_days": calibration_days, "calibration_gamma": ctx.plan["calibration_gamma"], "quantiles": q, "score_days": ahead,
                            "monitoring": json.dumps(monitoring), "threshold_statistics": THRESHOLD_STATISTICS, **{f"{k}_{x}": v for k in ("warm_up", "period", "origins") for x, v in rules[k].items()}, "natural_truth_days": rules["natural_truth_days"], "comparison_window_days": rules["monitor_days"]}, n,
                           {"daily.csv": flags.assign(pinball=loss, pinball_after=later).to_csv(index_label="date"), "origins.csv": wins.to_csv()})
     return {a: (pd.concat(days[a], ignore_index=True), pd.concat(origins[a], ignore_index=True)) for a in ALERTS}
