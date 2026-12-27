@@ -60,7 +60,7 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 38 | `prefectdeploy` | https://www.prefect.io/docs/v3/concepts/deployments | Trang tài liệu | Deployment lưu lịch chạy và tham số mặc định của luồng. | Mỗi luồng được đăng ký kèm lịch chạy và tham số mặc định. |
 | 39 | `sqlite` | https://www.sqlite.org/transactional.html | Trang tài liệu | Thay đổi trong một giao dịch xảy ra trọn vẹn hoặc không xảy ra, kể cả khi chương trình, hệ điều hành hoặc nguồn điện dừng. | Giao dịch của SQLite hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng. |
 | 40 | `grafana` | https://grafana.com/docs/grafana/latest/administration/provisioning/ | Trang tài liệu | Nguồn dữ liệu và bảng điều khiển có thể khai báo bằng tệp, quản lý bằng Git. | Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động , nên chúng có phiên bản trong Git. |
-| 41 | `prometheus` | https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/ | Trang tài liệu | Prometheus xác định cảnh báo đang mở; gửi thông báo cần Alertmanager. | Prometheus chỉ xác định cảnh báo; việc gửi thông báo cần thêm Alertmanager. |
+| 41 | `prometheus` | https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/ | Trang tài liệu | Prometheus xác định cảnh báo đang mở; gửi thông báo cần Alertmanager. | Bản trình diễn bằng Docker Compose chưa cài Alertmanager để gửi thông báo, nên cảnh báo chỉ hiện trên màn hình. (nguồn chỉ đỡ vai trò của Alertmanager; vế về bản trình diễn là mô tả hệ thống của nhóm) |
 | 42 | `fastapi` | https://fastapi.tiangolo.com/ | Trang tài liệu | Tài liệu OpenAPI tương tác sinh tự động. | API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã. |
 | 43 | `streamlit` | https://docs.streamlit.io/get-started/fundamentals/main-concepts | Trang tài liệu | Ứng dụng viết bằng tệp Python; chạy lại khi người dùng tương tác. | Trang web viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. |
 | 44 | `dvc` | https://doc.dvc.org/user-guide/project-structure/dvc-files | Trang tài liệu | Tệp .dvc nhỏ, chứa mã băm và đường dẫn, đưa vào Git thay cho dữ liệu. | Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng. |
@@ -100,6 +100,13 @@ Không thêm nguồn nào. Ba câu dưới đây dùng nguồn đã có trong b�
 | Ở Hà Lan, cách tự chọn theo 12 tuần gần nhất còn kém trung bình trượt 5 tuần và 7 tuần. | `turkulainen2022` | `docs/can-cu-tai-lieu.md`, hình 5, tr. 6 |
 | Ông cũng khuyên dùng nhiều giai đoạn kiểm tra. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 |
 | Yurdakul và Naranjo đưa ra cách tính ngưỡng theo cỡ mẫu. Với số ngày của nhóm, ngưỡng đó là 0.195. (con số do nhóm tính) | `yurdakul2020` | `docs/can-cu-tai-lieu.md`, công thức (4.1) |
+
+## Kiểm tra lại hai nguồn, 27/12/2026
+
+Mở lại nguồn và so từng câu trong báo cáo hiện tại. Cả hai nguồn đều đỡ được câu, không phải sửa câu nào.
+
+- `prometheus` (dòng 41): câu trong báo cáo đã đổi, nên cột cuối của dòng này được cập nhật. Đã đối chiếu các tệp Docker Compose: không có Alertmanager hay cách gửi thông báo nào khác.
+- `tashman2000`: ba chỗ trích. Hai chỗ ở Chương 2 vẫn như đã ghi. Câu ở phần giới hạn của năm 2018 nay là: "Tashman khuyên dùng nhiều giai đoạn kiểm tra khi đánh giá một chuỗi, nhưng cách này cần chuỗi dài." (tr. 441 của tạp chí). Câu liền sau, "Theo nhóm, bốn năm dữ liệu là chưa đủ", là nhận xét của nhóm. Tệp PDF không ghi số kỳ (no. 4), nên chi tiết này chưa kiểm tra được từ tệp.
 
 ## Nguồn mới, chưa có trong báo cáo
 

@@ -670,7 +670,7 @@ Bảng~\ref{tab:trangthai} phân biệt cấu hình trong mã nguồn ngày 27/1
 Phần & Trạng thái & Nguồn\\\midrule
 Nghiên cứu & Năm cách vận hành đã được phát lại trên năm 2018 và năm 2019 theo giao thức khóa ngày 26/12/2026 (Chương~\ref{ch:2018} và~\ref{ch:2019}) & \code{policy\_study.yaml}, báo cáo tiến độ ngày 26/12/2026\\[3pt]
 Bản trình diễn (\code{./demo}) & Production 2019 và bản diễn tập 2018 dùng cách C. Dev 2018 vẫn dùng Ridge theo thiết kế cũ. Trang nhập số liệu mặc định tắt. Khi chạy trực tiếp Docker Compose mà không qua \code{./demo}, cấu hình mặc định là Dev & \code{docker-compose.yml}, \code{docker-compose.demo.yml}\\[3pt]
-Bản trên AWS & Trang web hoạt động. Lịch hằng đêm được ghi là đã bật từ ngày 27/12/2026 & \code{infra/ecs/README.md}; không kiểm tra trực tiếp khi viết báo cáo\\[3pt]
+Bản trên AWS & Trang web được ghi là đang chạy, và lịch hằng đêm được ghi là đã bật từ ngày 27/12/2026 & \code{infra/ecs/README.md}; không kiểm tra trực tiếp khi viết báo cáo\\[3pt]
 Lịch sử trên AWS & Cấu hình trong mã nguồn là cách C, và lịch sử của thiết kế cũ phải được thay một lần. Kho mã không ghi việc thay này đã xong hay chưa & \code{infra/ecs/CD.md}\\[3pt]
 Kiểm chứng cách C & Lượt phát lại năm 2019 ở commit \code{5ff61cd} được ghi là hoàn thành 365 trên 365 đêm và đạt 19 trên 19 phép kiểm tra, có huấn luyện lại & mô tả của commit \code{9833747}\\[3pt]
 Gói niêm phong & Hai gói năm 2018 và 2019 thuộc thiết kế cũ, không phải bằng chứng cho cách C (Mục~\ref{sec:bangchung}) & \code{docs/tai-lap.md}\\\bottomrule
@@ -699,7 +699,7 @@ Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng t
 \begin{itemize}
 \item ngày dự báo, số túi dự kiến, mức thấp và mức cao, đều là số túi nguyên;
 \item câu nhận xét về sai số gần đây và lý do của nó;
-\item sai số trung bình 28 ngày gần nhất có đủ số liệu, kèm sai số bình thường đo trong giai đoạn khởi động. Khi có cảnh báo, trang ghi thêm sai số của riêng 7 ngày gần nhất;
+\item sai số trung bình 28 ngày gần nhất có đủ số liệu, kèm sai số bình thường đo trong giai đoạn khởi động. Khi có cảnh báo và đã có hơn 7 ngày được chấm, trang ghi thêm sai số của riêng 7 ngày gần nhất;
 \item dải 28 ngày: mỗi ngày nằm trong, cao hơn hay thấp hơn mức đã báo. Ngày bị bỏ qua vì thiếu số được nêu tên;
 \item nhu cầu trung bình bảy ngày qua, trung bình tuần trước tính từ thứ Hai đến Chủ Nhật, và số đã dùng cùng thứ tuần trước. Vào thứ Hai, hai số trung bình trùng nhau nên chỉ hiện một;
 \item bảng tổng hợp theo tháng và bảng đối chiếu từng ngày của tháng được chọn. Ngày thiếu số được ghi rõ và không tính vào sai số;
@@ -717,7 +717,8 @@ Cần kiểm tra thêm & Có ít nhất một trong ba lý do bên dưới. Tran
 Chưa có kết luận & Dự báo mới nhất đã quá ngày của nó\\[3pt]
 Chưa đủ ngày để nhận xét & Hệ thống chưa có đủ 28 ngày đã chấm để xét cảnh báo\\[3pt]
 Chưa có kết luận & Thiếu số của hôm qua\\[3pt]
-Chưa có cảnh báo sai số & Các trường hợp còn lại\\\bottomrule
+Chưa có cảnh báo sai số & Các trường hợp còn lại, khi cách vận hành có ngưỡng cảnh báo sai số cao\\[3pt]
+(không hiện câu nào) & Các trường hợp còn lại, khi cách vận hành không có ngưỡng đó\\\bottomrule
 \end{tabularx}\nguon{\code{reliability.py} và \code{dashboard.py}}\end{table}
 Ba lý do dẫn đến câu ``Cần kiểm tra thêm'' là:
 \begin{enumerate}
@@ -753,7 +754,7 @@ Trang hỏi lại trước khi lưu, kể cả với ngày cũ, trong ba trườ
 \item tổng cao hơn \so{nc/khac-thuong} lần mức nền;
 \item tổng thấp hơn số nhỏ nhất hoặc cao hơn số lớn nhất của tối đa 90 ngày trước đó, khi đã có ít nhất 28 ngày.
 \end{itemize}
-Hai trường hợp đầu dùng chung quy tắc với lượt chạy đêm. Trường hợp thứ ba chỉ có ở trang nhập số liệu và không làm đêm dừng. Nó được thêm vì một số gõ nhầm có thể khác 0 và chưa đến \so{nc/khac-thuong} lần mức nền. Quy tắc này chưa được đánh giá trong phép thử đưa lỗi vào.
+Hai trường hợp đầu dùng chung quy tắc với lượt chạy đêm. Trường hợp thứ ba chỉ được xét khi nhập số, trên trang hoặc bằng dòng lệnh, và không làm đêm dừng. Nó được thêm vì một số gõ nhầm có thể khác 0 và chưa đến \so{nc/khac-thuong} lần mức nền. Quy tắc này chưa được đánh giá trong phép thử đưa lỗi vào.
 
 Dự báo đã phát hành không đổi khi số được sửa. Nếu số của một ngày đã được nhận từ trước bị sửa hoặc bị xóa, đêm kế tiếp dừng cho đến khi kỹ sư ghi lý do chấp nhận thay đổi. Số đến trễ của một ngày còn thiếu thì không làm đêm dừng. Dòng lệnh dành cho kỹ sư dùng cùng đoạn mã lưu và xác nhận với trang, nhưng không có phần nhập nhiều ngày.
 
@@ -822,8 +823,8 @@ Kết quả 19 phép kiểm tra và việc tái lập bằng \code{tools/reprodu
 \section{Kiểm thử và tích hợp liên tục}
 Bộ kiểm thử tự động không dùng dữ liệu bệnh viện. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm và các cách vận hành, chỉnh khoảng, nhập và sửa số liệu, làm lại một đêm, quyền riêng tư và các lệnh vận hành. Hệ thống tích hợp liên tục chạy trên GitHub Actions, theo ba bước:
 \begin{enumerate}
-\item \textbf{Kiểm tra.} Chạy khi một yêu cầu gộp mã được mở hoặc có commit mới, và khi nhánh chính thay đổi. Bước này gồm kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Khi chỉ sửa tài liệu thì bỏ qua bộ kiểm thử.
-\item \textbf{Phát hành image.} Khi nội dung image thay đổi, image được dựng, chạy thử và quét lỗ hổng. Sau khi mọi phép kiểm tra trên nhánh chính đạt, image cho hai kiến trúc amd64 và arm64 được phát hành.
+\item \textbf{Kiểm tra.} Chạy khi một yêu cầu gộp mã được mở hoặc có commit mới, và khi nhánh chính thay đổi. Bước này gồm kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Khi chỉ sửa tài liệu thì bỏ qua bộ kiểm thử, trừ vài tài liệu mà bộ kiểm thử hoặc chương trình nghiên cứu có đọc.
+\item \textbf{Phát hành image.} Với một yêu cầu gộp mã, image chỉ được dựng, chạy thử và quét lỗ hổng khi nội dung image thay đổi. Trên nhánh chính, mỗi thay đổi không chỉ là tài liệu đều dẫn đến phát hành: sau khi mọi phép kiểm tra đạt, image cho hai kiến trúc amd64 và arm64 được dựng, chạy thử, quét rồi phát hành.
 \item \textbf{Triển khai lên AWS.} Khi được bật, một quy trình riêng đưa image mới lên AWS (Mục~\ref{sec:hatang}).
 \end{enumerate}
 Theo \code{docs/ci-cd.md}, nhánh chính chưa có quy tắc bắt buộc phải đạt kiểm tra mới được gộp.
@@ -983,7 +984,12 @@ Hai tỷ lệ trên phụ thuộc vào cách đặt phép thử. Một nhóm b�
 \subsection{Điều kiện để thay mô hình}
 Mô hình mới chỉ cần tốt hơn, không cần hơn một tỷ lệ tối thiểu. Các mức 1\%, 2\% và 5\% đã được thử và không mức nào tốt hơn rõ. Mức 5\% kém rõ.
 
-Phiên bản trước cho phép mô hình mới kém hơn tối đa 5\% ở bước đầu. Mức này được bỏ. Trong \so{nc/song-song/thu} bản sao hỏng, số lọt qua là \so{nc/dieu-kien/khong} khi không có điều kiện nào, \so{nc/dieu-kien/nam} với dung sai 5\%, và \so{nc/dieu-kien/tot-hon} khi bắt buộc phải tốt hơn. Phép đo này được làm sau khi đã quyết định bỏ, nên chỉ để xác nhận.
+Phiên bản trước cho phép mô hình mới kém hơn tối đa 5\% ở bước đầu. Mức này được bỏ. Trong \so{nc/song-song/thu} bản sao hỏng, số lọt qua là \so{nc/dieu-kien/khong} khi không có điều kiện nào, \so{nc/dieu-kien/nam} với dung sai 5\%, và \so{nc/dieu-kien/tot-hon} khi bắt buộc phải tốt hơn. Phải đọc riêng hai nhóm (\code{4\_gate.csv}):
+\begin{itemize}
+\item \textbf{3311 bản sao hỏng ngay từ lúc so:} số lọt qua lần lượt là 551, 369 và 172. Chỉ nhóm này cho biết tác dụng của mức dung sai.
+\item \textbf{3612 bản sao chỉ hỏng khi đã phục vụ:} trong giai đoạn đem so, chúng giống hệt bản gốc. Số lọt qua là 604, 604 và 0. Con số 0 chỉ do quy tắc giữ bản cũ khi hai bản bằng nhau.
+\end{itemize}
+Phần lớn mức giảm từ \so{nc/dieu-kien/nam} xuống \so{nc/dieu-kien/tot-hon} vì vậy đến từ quy tắc khi bằng nhau, không từ việc bỏ dung sai 5\%. Phép đo này được làm sau khi đã quyết định bỏ, nên không phải là căn cứ của quyết định.
 
 \section{Cổng kiểm tra bản huấn luyện lại}\label{sec:cong}
 Bản huấn luyện lại theo lịch được dùng ngay, không qua chạy song song. Vì vậy nhóm thử thêm một cổng: bản mới và bản cũ cùng dự báo lại 28 ngày gần nhất, và nếu hai bản lệch nhau trung bình quá \so{nc-ra-soat/II/nguong} túi thì giữ bản cũ. Ngưỡng này là phân vị 95 của độ lệch giữa các lần huấn luyện bình thường trong năm 2017. Tỷ lệ chặn nhầm khoảng 5\% là mức nhóm chấp nhận, không phải do dữ liệu tìm ra.
@@ -1015,7 +1021,7 @@ Phiên bản trước có bảy mức cảnh báo chỉ để báo cho người 
 
 \bang{nc-canh-bao-bo}{bảng các cảnh báo của phiên bản trước}
 
-PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Yurdakul và Naranjo đưa ra công thức tính ngưỡng gần đúng theo hai cỡ mẫu, số khoảng và mức ý nghĩa, với giả định các quan sát độc lập \cite{yurdakul2020}. Với 365 ngày tham chiếu, 56 ngày gần đây, 5 khoảng và mức ý nghĩa 5\%, nhóm tính được ngưỡng 0.195, và nó cũng không cho kết quả rõ. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
+PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Yurdakul và Naranjo đưa ra công thức tính ngưỡng gần đúng theo hai cỡ mẫu, số khoảng và mức ý nghĩa, với giả định các quan sát độc lập \cite{yurdakul2020}. Với 365 ngày tham chiếu, 56 ngày gần đây, 5 khoảng và mức ý nghĩa 5\%, nhóm tính được ngưỡng 0.195. Theo ghi chép của nhóm, ngưỡng này cũng không cho kết quả rõ (\code{docs/can-cu-tai-lieu.md}), nhưng không có tệp kết quả riêng cho nó. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
 
 Độ dài 28 ngày dùng để chấm sau mỗi lần mở cảnh báo cũng cần nói rõ. Lý do chọn số này được viết \textbf{sau khi} đã có kết quả, và không độ dài nào khác được thử.
 
@@ -1024,7 +1030,12 @@ Sau khi chọn xong, nhóm xem lại những giá trị còn chưa có căn cứ
 
 \bang{nc-so-bo-sung}{bảng các phép so bổ sung}
 
-Ngoài bảng này còn \so{nc/phep-so/cay} phép so về thông số của ba mô hình cây, cũng không phép nào thắng rõ. Cả đợt có \so{nc/phep-so/tong} phép so có thể làm đổi một giá trị. Mỗi phép dùng mức 95\% và \textbf{không có hiệu chỉnh cho việc so nhiều lần}. Với số lượng này, một vài kết quả ``rõ'' có thể chỉ do ngẫu nhiên.
+Các phép so được làm trong hai đợt:
+\begin{itemize}
+\item \textbf{Đợt thứ nhất} ghi 839 phép so cho 27 giá trị (\code{basis/verdicts.yaml}). Phần lớn chỉ thử xem kết luận có đổi theo cách tính thống kê hay không, như số lần lấy mẫu và hạt giống. Đợt này có đổi một giá trị không nằm trong bảng: mức coi một số là khác thường, từ 3 lên \so{nc/khac-thuong} lần (Mục~\ref{sec:khacthuong}).
+\item \textbf{Đợt thứ hai} có \so{nc/phep-so/tong} phép so có thể làm đổi một giá trị (\code{basis/extra\_verdicts.yaml}). Trong đó có \so{nc/phep-so/cay} phép so về thông số của ba mô hình cây, không nằm trong bảng và cũng không phép nào thắng rõ. Con số \so{nc/phep-so/tong} không gồm đợt thứ nhất.
+\end{itemize}
+Các quyết định dùng mức 95\% và \textbf{không có hiệu chỉnh cho việc so nhiều lần}. Với số lượng này, một vài kết quả ``rõ'' có thể chỉ do ngẫu nhiên.
 
 Nhóm cũng lặp lại \so{nc/thong-ke/quyet-dinh} quyết định với số lần lấy mẫu và hạt giống khác. Có \so{nc/thong-ke/doi} quyết định thay đổi, đều về số ngày chạy song song.
 
@@ -1138,6 +1149,8 @@ Bảng~\ref{tab:vh2018-ky-su-tom-tat} so B và C với A theo chín khía cạnh
 
 \bang{vh2018-ky-su-tom-tat}{bảng chín khía cạnh, B và C so với A, năm 2018}
 
+Ở dòng 8, số thao tác do lỗi của A nhỏ hơn con số ở Mục~\ref{sec:dualoi}, vì bảng này chỉ tính năm loại lỗi số liệu và bỏ hai lần chạy lại do sự cố ngắt.
+
 \textbf{B và C chỉ tốt hơn A ở việc xử lý dữ liệu sai, và chỉ khi có người sửa ngay trong tối.} Lợi ích này phụ thuộc vào con người ở cả hai phía:
 \begin{itemize}
 \item Nếu người của B và C đến sáng thứ Hai mới xử lý, hệ thống không đưa ra dự báo sai nhưng để thiếu dự báo trong những ngày chờ. Cả năm loại lỗi khi đó có chỉ số tốt lên và có chỉ số kém đi.
@@ -1148,7 +1161,7 @@ Bảng~\ref{tab:vh2018-ky-su-tom-tat} so B và C với A theo chín khía cạnh
 \subsection{Cách đọc}\label{sec:docloi}
 Phép thử này cho biết hệ thống xử lý được loại lỗi nào. Nó không cho biết các lỗi đó xảy ra bao nhiêu lần trong thực tế, vì loại lỗi và số lần đều do nhóm đặt. Tổng của sáu loại lỗi vì vậy chỉ để tham khảo. Hệ thống phát hiện một số lỗi; nó không ngăn được việc nhập sai. Phép thử cũng không đưa lỗi vào mã nguồn của hệ thống.
 
-Theo lời kể mà nhóm nhận được, số sai rất hiếm ở bệnh viện của đề tài, vì sổ sách được đối chiếu chặt. Điều này chưa được đo. Nếu đúng, lợi ích thực tế của phần kiểm tra số liệu sẽ nhỏ hơn nhiều so với trong phép thử. \todo{sinh viên ghi ai cho biết và khi nào rằng số sai rất hiếm tại bệnh viện, hoặc bỏ đoạn này.}
+Theo lời kể mà nhóm nhận được, số sai rất hiếm ở bệnh viện của đề tài, vì sổ sách được đối chiếu chặt. Đây chỉ là lời kể: điều này chưa được đo, và không kết luận nào của khóa luận dựa vào nó. Nếu đúng, lợi ích thực tế của phần kiểm tra số liệu sẽ nhỏ hơn nhiều so với trong phép thử. \todo{sinh viên ghi ai cho biết và khi nào rằng số sai rất hiếm tại bệnh viện, hoặc bỏ đoạn này.}
 
 \section{Khuyến nghị cho từng phần của MLOps}\label{sec:tungphan}
 \subsection{Cách xét}
@@ -1239,7 +1252,7 @@ Phép thử chỉ xét ba mức đếm ngày vượt. Nó không chứng minh r�
 \item \textbf{Một chuỗi số liệu.} Dữ liệu là của một bệnh viện. Kết quả không suy ra được cho nơi khác.
 \item \textbf{Ít giai đoạn để kiểm tra.} Tashman khuyên dùng nhiều giai đoạn kiểm tra khi đánh giá một chuỗi, nhưng cách này cần chuỗi dài \cite{tashman2000}. Theo nhóm, bốn năm dữ liệu là chưa đủ. Vòng rà soát thử lại ba lựa chọn trên năm 2017, nhưng năm đó cũng đã được dùng để chọn biến và thông số.
 \item \textbf{Năm 2018 vừa để chọn vừa để báo cáo.} Mô hình khởi đầu, nhịp và các ngưỡng đều được chọn trên chính năm này.
-\item \textbf{So nhiều lần.} \so{nc/phep-so/tong} phép so bổ sung, các phép so giữa năm cách vận hành và các phép thử về độ tin cậy đều không được hiệu chỉnh cho số lượng.
+\item \textbf{So nhiều lần.} Hai đợt so bổ sung (Mục~\ref{sec:phepso}), các phép so giữa năm cách vận hành và các phép thử về độ tin cậy đều không được hiệu chỉnh cho số lượng.
 \item \textbf{Chưa phân biệt được với ARIMA.} Năm 2018 chưa cho thấy cần đến học máy để đạt độ chính xác này.
 \item \textbf{Cảnh báo ít dữ liệu.} Căn cứ của mức cảnh báo và của cửa sổ so mô hình là một sự kiện. Với mô hình khởi đầu đang dùng, chưa có lần thay nào để đánh giá.
 \item \textbf{Căn cứ yếu của hai con số.} 28 ngày chạy song song khó phân biệt với 21 ngày. Nhịp 90 ngày là nhịp dài nhất trong các nhịp đã thử mà không kém rõ, và chưa phân biệt được với việc không huấn luyện lại.
@@ -1406,6 +1419,8 @@ Mục này trả lời góp ý của giảng viên hướng dẫn: kỹ sư chư
 
 \bang{vh2019-ky-su-tom-tat}{bảng chín khía cạnh, B và C so với A, năm 2019}
 
+Dòng 8 khác các con số ở Mục~\ref{sec:dieukien2019}, vì bảng này bỏ hai lần chạy lại của A do sự cố ngắt, và tính thêm các thao tác cho ngày 01/03/2019 thật sự thiếu số.
+
 \begin{table}[H]\caption{Kết luận của chín khía cạnh trong hai năm, B và C so với A}\label{tab:chin-hai-nam}\small
 \begin{tabularx}{\linewidth}{@{}P{4.3cm} Y Y P{3.5cm}@{}}\toprule
 Khía cạnh & Năm 2018 & Năm 2019 & Điều kiện\\\midrule
@@ -1449,9 +1464,20 @@ Production chạy C, nên cần nói rõ C thêm gì so với S1. Bảng~\ref{ta
 \textbf{Điều chưa được chứng minh:} dự báo của C chính xác hơn A, S1 hay B. Thiếu bằng chứng không có nghĩa là các phần của C vô ích. Dữ liệu chỉ có một bệnh viện và hai lần đổi mô hình. Với các kết quả này, khuyến nghị vẫn là S1.
 
 \section{Kiểm tra độ bền của phương pháp}\label{sec:doben}
-Các kết quả trên còn phụ thuộc vào thứ tự chọn giá trị, mô hình khởi đầu và độ dài một năm của mỗi lượt chạy. Theo bản nháp giao thức ngày 27/12/2026 (\code{docs/giao-thuc-kiem-tra-do-ben.md}), nhóm dự kiến kiểm tra: việc chọn lần lượt nhịp, mức cảnh báo và số ngày chạy song song có bỏ sót tổ hợp tốt hơn không; từng phần của C tạo ra khác biệt nào; kết quả thay đổi ra sao khi bắt đầu bằng mô hình khác hoặc để một mô hình chạy lâu hơn; mức nền 90 ngày có làm thay việc của huấn luyện lại không; và các phép so này đủ sức nhận ra khác biệt lớn đến đâu. Vòng này được viết sau khi đã biết kết quả của hai năm, và không được dùng để đổi thiết lập, lượt chạy đã khóa hay khuyến nghị.
+Các kết quả trên còn phụ thuộc vào thứ tự chọn giá trị, mô hình khởi đầu và độ dài một năm của mỗi lượt chạy. Vì vậy nhóm viết một giao thức kiểm tra độ bền (\code{docs/giao-thuc-kiem-tra-do-ben.md}) và khóa nó ngày 27/12/2026, trước khi chạy các phép thử trong đó (nhãn \code{robustness-protocol-locked}). Các câu hỏi chính là:
+\begin{itemize}
+\item Việc chọn lần lượt nhịp, mức cảnh báo và số ngày chạy song song có bỏ sót tổ hợp tốt hơn không?
+\item Từng phần của C tạo ra khác biệt nào?
+\item Kết quả thay đổi ra sao khi bắt đầu bằng mô hình khác, hoặc khi để một mô hình chạy lâu hơn?
+\item Mức nền 90 ngày có làm thay việc của huấn luyện lại không?
+\item Các phép so đủ sức nhận ra khác biệt lớn đến đâu?
+\item Phải có bao nhiêu lỗi mỗi năm thì hệ thống mới đáng công, và lỗi trong phần mềm được bắt ở đâu?
+\item Phát hiện và phản ứng nhanh hơn có giúp không?
+\item Cách chọn biến phụ thuộc đến đâu vào năm dùng để chọn?
+\end{itemize}
+Giao thức được viết sau khi đã biết kết quả chính của hai năm. Kết quả sẽ được báo dù C thắng hay thua, và không được dùng để đổi thiết lập đang dùng hay khuyến nghị đã khóa. Ngoại lệ duy nhất ghi trong giao thức là có thể thêm chức năng chọn lại biến khi có cảnh báo, ở trạng thái tắt.
 
-\todo{kết quả của vòng kiểm tra độ bền, sau khi giao thức được khóa, các phép thử chạy xong và số liệu được kiểm tra.}
+\todo{kết quả của vòng kiểm tra độ bền, sau khi các phép thử chạy xong và số liệu được kiểm tra.}
 
 \section{Giới hạn của kết quả năm 2019}\label{sec:gioihan2019}
 \begin{itemize}
@@ -1612,15 +1638,19 @@ Danh sách tự sinh từ các dấu \textbf{[TODO]} trong bài.
 \par\vspace{6pt}{\small\singlespacing\setlength{\parindent}{0pt}\listoftodos}
 
 \chapter{Tham số chính và căn cứ}\label{app:thamso}
-Bảng~\ref{tab:nc-tham-so} và Bảng~\ref{tab:nc-mo-hinh-tham-so} được sinh từ kết quả nghiên cứu và ba tệp cấu hình của nghiên cứu. Phần chữ trong cột căn cứ được viết trong chương trình sinh bảng. Căn cứ đầy đủ của từng con số nằm trong sổ quyết định \code{configs/public/decisions.yaml}. Các bảng và biểu đồ của Chương~\ref{ch:2018} và~\ref{ch:2019} có dòng nguồn ghi mã băm được sinh bằng hai lệnh:
+Bảng~\ref{tab:nc-tham-so} và Bảng~\ref{tab:nc-mo-hinh-tham-so} được sinh từ kết quả nghiên cứu và ba tệp cấu hình của nghiên cứu. Phần chữ trong cột căn cứ được viết trong chương trình sinh bảng. Căn cứ đầy đủ của từng con số nằm trong sổ quyết định \code{configs/public/decisions.yaml}. Các bảng và biểu đồ của Chương~\ref{ch:2018} và~\ref{ch:2019} có dòng nguồn ghi mã băm được sinh bằng ba lệnh:
 \begin{verbatim}
-PYTHONPATH=src python tools/report_study_tables.py \
-    --policy-study <thư mục diễn tập> --fault-study <thư mục đưa lỗi vào> \
-    --out report/generated
-PYTHONPATH=src python tools/report_locked_metrics.py \
-    --runs <thư mục các lượt chạy đã khóa> --out report/generated
+export PYTHONPATH=src KQ=<thư mục các lượt chạy> TAM=<thư mục tạm>
+python tools/report_study_tables.py --sealed-summary --out $TAM/2019 \
+    --policy-study $KQ/R2019/P --fault-study $KQ/R2019/F15 \
+    --engineer-table $KQ/R2019/table --other-day $KQ/R2019/F1 \
+    --other-day $KQ/R2019/F8 --other-day $KQ/R2019/F22
+python tools/report_study_tables.py --sealed-summary --out $TAM/2018 \
+    --policy-study $KQ/R2018_paid --fault-study $KQ/R2018_paid_F15 \
+    --engineer-table $KQ/R2018_paid_table
+python tools/report_locked_metrics.py --runs $KQ --out $TAM/chung
 \end{verbatim}
-Lệnh thứ hai sinh các bảng của lượt chạy năm 2018 đã khóa, của vòng rà soát phương pháp và của phép thử về độ tin cậy. Lệnh thứ nhất dừng nếu thiếu tệp, hoặc nếu phép thử đưa lỗi vào chưa có kết luận cho mọi tiêu chí. Mỗi tệp \code{.tex} sinh ra ghi thư mục nguồn và mã băm SHA-256 của từng tệp đầu vào. Biểu đồ PDF ghi tên nguồn và một mã băm chung.
+Lệnh thứ nhất sinh các bảng về việc chọn thiết lập (\code{nc-*}) và các bảng của năm 2019. Từ lệnh thứ hai chỉ lấy các bảng chín khía cạnh của năm 2018 (\code{vh2018-ky-su-*}). Lệnh thứ ba sinh các bảng của lượt chạy năm 2018 đã khóa, các bảng tính thêm cho cả hai năm, các bảng về nhận xét trên trang dự báo năm 2019, và các bảng của vòng rà soát phương pháp và của phép thử về độ tin cậy. Kết quả được ghi vào thư mục tạm rồi mới chép vào \code{report/generated}, vì hai lệnh đầu xóa các bảng về lỗi và bảng chín khía cạnh cũ của cùng năm trong thư mục đích. Hai lệnh đầu dừng nếu thiếu tệp, hoặc nếu phép thử đưa lỗi vào chưa có kết luận cho mọi tiêu chí. Mỗi tệp \code{.tex} sinh ra ghi thư mục nguồn và mã băm SHA-256 của từng tệp đầu vào. Biểu đồ PDF ghi tên nguồn và một mã băm chung.
 
 \bang{nc-tham-so}{bảng tham số vận hành và căn cứ}
 
@@ -1726,9 +1756,9 @@ Lượt phát lại năm 2019 ngày 06/12/2026 (commit \code{7d37a41}) dùng gra
 
 \input{generated/2019-cu-moi}
 
-\textbf{Lượt dùng Ridge kém hơn lượt cũ.} Pinball phục vụ cao hơn 0.224, tức 4.6\%, và khoảng tin cậy ở khối 14 ngày chứa 0 sát mép (Bảng~\ref{tab:2019-cu-moi-cap}). Với pinball gốc, khoảng tin cậy không chứa 0 ở khối 14 và 7 ngày. Lượt cũ cũng có MAE thấp hơn, độ phủ cao hơn và ít ngày vượt cận trên hơn. Lượt dùng Ridge kém hơn ở 8 trên 12 tháng. Phương án giữ nguyên Ridge cũng kém lượt cũ, và khoảng tin cậy của nó không chứa 0 ở cả ba độ dài khối.
+\textbf{Lượt dùng Ridge có pinball cao hơn lượt cũ, nhưng chưa phân biệt được.} Pinball phục vụ cao hơn 0.224, tức 4.6\%, và khoảng tin cậy chứa 0 ở cả ba độ dài khối (Bảng~\ref{tab:2019-cu-moi-cap}). Với pinball gốc, khoảng tin cậy nằm trên 0 ở khối 14 và 7 ngày, và chứa 0 ở khối 28 ngày. Lượt cũ cũng có MAE thấp hơn, độ phủ cao hơn và ít ngày vượt cận trên hơn, và lượt dùng Ridge có pinball cao hơn ở 8 trên 12 tháng. Các phép so về MAE, độ phủ, ngày vượt và từng tháng không có khoảng tin cậy. Riêng phương án giữ nguyên Ridge kém rõ lượt cũ: khoảng tin cậy nằm trên 0 ở cả ba độ dài khối.
 
-Kết quả này trái với năm 2018, khi Ridge có pinball thấp hơn gradient boosting ở cả bốn chính sách (Bảng~\ref{tab:ridgegb}). Có thể do Ridge và hai biến của nó được chọn trên chính năm 2018, hoặc do nhu cầu năm 2019 khác. Dữ liệu hiện có không phân biệt được. Hai lượt khác nhau đồng thời về mô hình, biến và chính sách, nên chênh lệch không quy được cho riêng mô hình. Phép so này được làm sau khi đã có kết quả, và không nằm trong các cặp định trước. Giao thức không cho chỉnh gì theo năm 2019, nên Ridge được giữ trong phiên bản đó.
+Chiều của chênh lệch này ngược với năm 2018, khi Ridge có pinball thấp hơn gradient boosting ở cả bốn chính sách (Bảng~\ref{tab:ridgegb}). Có thể do Ridge và hai biến của nó được chọn trên chính năm 2018, hoặc do nhu cầu năm 2019 khác. Dữ liệu hiện có không phân biệt được. Hai lượt khác nhau đồng thời về mô hình, biến và chính sách, nên chênh lệch không quy được cho riêng mô hình. Phép so này được làm sau khi đã có kết quả, và không nằm trong các cặp định trước. Giao thức không cho chỉnh gì theo năm 2019, nên Ridge được giữ trong phiên bản đó.
 
 \section{Gói bằng chứng và tái lập của phiên bản trước}\label{sec:goi2019}
 Lịch sử của lượt năm 2019 được đóng gói cùng dữ liệu công khai, mã nguồn, cấu hình, bản ghi MLflow và Prefect, và có mã băm (\so{2019/seal}). Chương trình kiểm chứng kết luận \code{COMPLETE}, đạt \so{2019/pass} phép kiểm tra.
