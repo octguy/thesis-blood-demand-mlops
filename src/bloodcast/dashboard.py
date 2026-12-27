@@ -289,7 +289,7 @@ def month_page(name: str, days: pd.DataFrame, target: pd.Timestamp, mode: str = 
     missing = days.index[days["actual"].isna()]
     note = f"Thiếu số ngày {_dates(missing)}.<br>" if len(missing) else ""
     return f"""<style>{STYLE}</style><div class="bm" style="{_colours(mode)}"><div class="d" role="heading" aria-level="3">Tháng {name}{part}</div>
-<div class="note">{note}Lệch: số đã dùng trừ số dự kiến.</div>
+<div class="note">{note}Lệch: số đã dùng trừ số dự kiến đã làm tròn.</div>
 {_days_table(days, target)}</div>"""
 
 
@@ -310,6 +310,7 @@ def _monthly(snap: dict, target: pd.Timestamp) -> None:
             none = _no_number(days.index[-1], target)
             overview.append({"month": name, "note": _short_of_a_month(days), "used": none if total is None else _bags(total).removesuffix(f" {UNIT}"),
                              "error": none if error is None else _decimal(error), "outside": none if outside is None else outside})
+        st.caption("Sai số trung bình tính theo dự báo trước khi làm tròn.")
         chosen = months.choose(overview)
         with st.container(key="bc_month_days"):
             st.html(month_page(chosen, by_month[chosen], target, _mode()))

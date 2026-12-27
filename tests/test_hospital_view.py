@@ -253,7 +253,7 @@ def test_a_month_shows_every_day_and_names_the_days_without_a_number():
     assert not app.exception and not app.dataframe
     page = month(app)
     assert ("Tháng 12/2018 (01/12–30/12) Thiếu số ngày 01/12. "
-            "Lệch: số đã dùng trừ số dự kiến. Ngày") in page.text
+            "Lệch: số đã dùng trừ số dự kiến đã làm tròn. Ngày") in page.text
     assert "2.075" not in page.text  # the totals are in the list of the months, once
     assert len(page.rows) == 30
     assert page.rows[0] == ["01/12", "–", "69", "44 – 108", "không có số"]

@@ -153,6 +153,11 @@ test.describe('platelets 2019', () => {
     await expect(page.locator('.bc .f')).toContainText('28 ngày gần nhất dự báo sai nhiều hơn bình thường');
     await expect(page.locator('.bc .range .n')).toHaveText('57 – 120 túi');
     await openMonths(page, !!hasTouch);
+    await expect(page.getByText('Sai số trung bình tính theo dự báo trước khi làm tròn.')).toBeVisible();
+    await press(page, page.getByRole('button', { name: /^02\/2019/ }), !!hasTouch);
+    await expect(page.locator('.bm')).toContainText('Tháng 02/2019');
+    await expect(page.locator('.bm .note')).toContainText('số dự kiến đã làm tròn');
+    await expect(page.locator('.st-key-bc_month tr', { hasText: '02/2019' }).locator('td').nth(1)).toHaveText('23,5');
     for (const [month, day, cells] of [['11/2019', '22/11', ['119', '90', '67 – 118', '▲cao hơn', '+29']], ['08/2019', '15/08', ['112', '78', '62 – 98', '▲cao hơn', '+34']],
       ['07/2019', '15/07', ['62', '75', '63 – 91', '▼thấp hơn', '−13']]] as const) {
       await press(page, page.getByRole('button', { name: new RegExp('^' + month) }), !!hasTouch);
