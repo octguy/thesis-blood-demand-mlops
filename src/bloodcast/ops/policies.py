@@ -341,7 +341,8 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
         train, model_spec(ctx, spec), as_of.date(), {"day": str(T.date()), "reason": reason, **_identity_tags(ctx)},
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
-        labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered"),
+        labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered")
+        | {"data_through": str(train.index[-1].date())},  # a candidate can be fitted as of an earlier refit day
     )
     _remember_version(ctx, version)
     forecast = np.asarray(ctx.registry.predict(version, ctx.frame.loc[[T]]), dtype=float).ravel()
