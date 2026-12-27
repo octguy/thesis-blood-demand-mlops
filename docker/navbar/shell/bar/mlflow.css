@@ -61,3 +61,5 @@ form:has([data-testid="add-tag-button"]),
   /* Wide enough to show every column; the table then scrolls sideways inside the page. */
   :root:root [role="table"]:has([data-component-id*="modelview"], [href*="/versions/"]) { min-width: 900px; }
 }
+/* The fade over a shortened description lay on its links, so that a click on them did nothing. */
+[data-testid="truncation-gradient"]{pointer-events:none}
