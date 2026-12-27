@@ -109,6 +109,13 @@ test('a bad CSV row rolls back the batch, a corrected file overrides pasted text
 
 test('unknown stays missing, zero needs confirmation tied to the submitted values', async ({ page, desk }) => {
   await login(page, desk);
+  const unreliable = page.locator('#reason option[value=unreliable]');
+  await expect(unreliable).toBeDisabled();
+  await page.getByLabel(/Chưa biết/).check();
+  await expect(unreliable).toBeEnabled();
+  await page.getByLabel('Lý do sửa').selectOption('unreliable');
+  await page.getByLabel(/Đã có số/).check();
+  await expect(page.getByLabel('Lý do sửa')).toHaveValue('');
   await page.getByLabel(/Chưa biết/).check();
   await enter(page, '', '');
   await expect(page.getByRole('cell', { name: 'chưa biết', exact: true })).toBeVisible();

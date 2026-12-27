@@ -62,6 +62,14 @@ const file = document.getElementById("file"), chosen = document.getElementById("
 file.className = "own"; document.querySelector(".pick").hidden = chosen.hidden = false;
 const show = () => { chosen.textContent = file.files.length ? file.files[0].name : "Chưa chọn tệp nào"; };
 file.addEventListener("change", show); show();
+const reason = document.getElementById("reason"), unknown = document.querySelector('[name=known][value=no]');
+const updateReason = () => {
+    const option = reason.querySelector('[value=unreliable]');
+    if (!unknown.checked && option.selected) reason.value = "";
+    option.disabled = !unknown.checked;
+};
+document.querySelectorAll('[name=known]').forEach(input => input.addEventListener("change", updateReason));
+updateReason();
 """
 
 

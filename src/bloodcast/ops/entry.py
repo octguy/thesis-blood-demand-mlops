@@ -118,6 +118,8 @@ def _number(text, name: str) -> int:
         raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
     if re.fullmatch(r"-\s*[0-9]+([.,][0-9]+)?", text):
         raise Refused(f"Số {name} không được âm.")
+    if re.fullmatch(r"[0-9]{7,}", text):
+        raise Refused(f"Số {name} chỉ được có tối đa 6 chữ số (0 đến 999999).")
     if not re.fullmatch(r"[0-9]{1,6}", text):
         raise Refused(f"Số {name} phải là số nguyên, chỉ gồm chữ số.")
     return int(text)
@@ -198,7 +200,13 @@ class Desk:
         for day in days:
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
-                found[day] = f"{_vn(day)}: {_said(value)}. Bằng 0, hoặc cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày ({_comma(f'{odd[1]:.1f}')} túi)."
+                why = "Tổng bằng 0 túi." if odd[0] == 0 else f"Tổng cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày."
+                if math.isfinite(odd[1]):
+                    window = min(pcfg["features"]["level_window"], (day - total.index[0]).days)
+                    why += f" Trung bình {window} ngày trước đó: {_comma(f'{odd[1]:.1f}')} túi/ngày."
+                else:
+                    why += " Chưa đủ ngày để tính mức trung bình."
+                found[day] = f"{_vn(day)}: {_said(value)}. {why}"
         return found
 
     def waiting(self, log, by: str) -> list[tuple[pd.Timestamp, str, str]]:
@@ -271,6 +279,8 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
     value = (None, None) if unknown else (_number(emergency, "cấp cứu"), _number(regular, "thường"))
     if reason and reason not in REASONS:
         raise Refused("Lý do không có trong danh sách.")
+    if reason == "unreliable" and not unknown:
+        raise Refused('Lý do “Số cũ không đáng tin, chưa có số đúng” chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.')
     return day, value, reason
 
 

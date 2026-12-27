@@ -209,7 +209,7 @@ def test_rows_that_source_nrows_would_cut_off_are_refused(store):
 def test_the_first_day_can_be_marked_unknown_and_filled_again(store):
     entry.save(store.path, FIRST.date(), unknown=True, by="lan", reason="unreliable")
     assert "2 ngày" not in entry.save(store.path, day(1).date(), 0, 60, by="lan")["message"]
-    asked(store, FIRST.date(), 0, 0)  # no days before it to compare with: only 0 is unusual
+    assert "Chưa đủ ngày" in str(asked(store, FIRST.date(), 0, 0))
     entry.save(store.path, FIRST.date(), 0, 61, by="lan")
     with pytest.raises(entry.Refused, match="trước ngày đầu tiên"):
         entry.save(store.path, (FIRST - pd.Timedelta(days=1)).date(), 0, 61, by="lan")

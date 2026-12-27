@@ -68,6 +68,7 @@ def test_the_command_line_and_the_page_write_through_the_same_function(desk, mon
 @pytest.mark.parametrize(("day", "emergency", "regular", "says"), [
     ("2019-01-02", 1, 2, "tương lai"), ("2016-12-31", 1, 2, "trước ngày đầu tiên"), ("31/12/2018", 1, 2, "Ngày không hợp lệ"),
     ("2019-01-01", -1, 2, "không được âm"), ("2019-01-01", "abc", 2, "số nguyên"), ("2019-01-01", "1.5", 2, "số nguyên"),
+    ("2019-01-01", "0000000", 2, "tối đa 6 chữ số"), ("2019-01-01", 2, "1234567", "tối đa 6 chữ số"),
     ("2019-01-01", "", 2, "Chưa nhập số cấp cứu"), ("2018-12-31", 1, 2, "đã có số liệu"),
 ])
 def test_wrong_input_is_refused_and_leaves_no_trace(desk, day, emergency, regular, says):
@@ -84,7 +85,10 @@ def test_without_a_policy_an_unusual_value_is_asked_about_but_stops_no_night(des
     client = signed_in(page(desk, monkeypatch))
     for value in (0, int(limit) + 1):
         ask = post(client, day="01/01/2019", emergency="0", regular=str(value))
-        assert ask.status_code == 422 and f"{ratio:g} lần mức thường ngày" in ask.text and "dừng" not in ask.text.lower()
+        assert ask.status_code == 422 and "dừng" not in ask.text.lower()
+        assert ("Tổng bằng 0 túi" in ask.text) == (value == 0)
+        assert (f"cao hơn {ratio:g} lần mức thường ngày" in ask.text) == (value > 0)
+        assert f"Trung bình 90 ngày trước đó: {sum(y[-90:]) / 90:.1f} túi/ngày".replace(".", ",") in ask.text
     assert log(desk) == []
     key = ask.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular=str(value), confirm=key).status_code == 303
@@ -558,3 +562,13 @@ def test_the_page_speaks_to_the_staff(desk, monkeypatch):
         con.commit()
     kept = client.get("/").text
     assert "27/12/2026 01:05" in kept and "(1 lần gần nhất)" in kept and log(desk)[0]["dvc_md5"][:8] not in kept
+
+
+def test_an_unreliable_number_can_only_be_replaced_by_unknown(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    reason = entry.REASONS["unreliable"]
+    for response in (post(client, day="31/12/2018", emergency=12, regular=56, reason="unreliable"),
+                     send(client, HEAD + f'31/12/2018,12,56,,"{reason}"\n01/01/2019,0,60,,\n')):
+        assert response.status_code == 422 and "chỉ dùng khi chọn “Chưa biết”" in response.text
+    assert log(behind) == []
+    assert post(client, day="31/12/2018", known="no", reason="unreliable").status_code == 303
