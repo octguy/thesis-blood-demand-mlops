@@ -1,6 +1,6 @@
 # Giao thức kiểm tra độ bền của phương pháp
 
-**Bản nháp ngày 27/12/2026, viết trước khi chạy phép thử nào dưới đây.** Khóa khi rà soát độc lập xong; mã commit của bản khóa được ghi trong mọi kết quả. Đổi quy tắc sau khi đã thấy kết quả thì ghi vào mục "Thay đổi", không sửa phần đã khóa.
+**Khóa ngày 27/12/2026, 14:48 UTC, sau hai lượt rà soát độc lập và trước khi chạy phép thử nào dưới đây** (nhãn `robustness-protocol-locked`). Mã commit của bản khóa được ghi trong mọi kết quả. Đổi quy tắc sau khi đã thấy kết quả thì ghi vào mục "Thay đổi", không sửa phần đã khóa.
 
 ## Vì sao cần vòng này
 
