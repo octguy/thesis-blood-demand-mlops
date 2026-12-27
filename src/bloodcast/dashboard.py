@@ -302,7 +302,7 @@ def month_page(name: str, days: pd.DataFrame, mode: str = "light") -> str:
     missing = days.index[days["actual"].isna()]
     note = f"Chưa có số ngày {_dates(missing)}.<br>" if len(missing) else ""
     return f"""<style>{STYLE}</style><div class="bm" style="{_colours(mode)}"><div class="d" role="heading" aria-level="3">Tháng {name}{part}</div>
-<div class="note">{note}Lệch: số đã dùng trừ số dự kiến đã làm tròn.</div>
+<div class="note">{note}Lệch: số đã dùng trừ số dự kiến.</div>
 {_days_table(days)}</div>"""
 
 
@@ -322,7 +322,10 @@ def _monthly(snap: dict, target: pd.Timestamp) -> None:
             total, error, outside = rel.month_totals(days)
             overview.append({"month": name, "note": _short_of_a_month(days), "used": MISSING if total is None else _bags(total).removesuffix(f" {UNIT}"),
                              "error": MISSING if error is None else _decimal(error), "outside": MISSING if outside is None else outside})
-        st.caption("Sai số tính riêng cho từng tháng, từ số chưa làm tròn.")
+        usual = (snap.get("state") or {}).get("reference_mae")
+        # The two columns can disagree: readers took 11 days outside a narrow range for the worst month.
+        st.caption("**Sai số:** mỗi ngày dự báo lệch bao nhiêu túi, tính riêng từng tháng" + (f"; bình thường khoảng {_decimal(usual)}" if usual is not None else "")
+                   + ". **Ngày ngoài mức** còn tùy mức đã báo tháng đó rộng hay hẹp. Bấm vào tháng để xem từng ngày.")
         chosen = months.choose(overview)
         with st.container(key="bc_month_days"):
             st.html(month_page(chosen, by_month[chosen], _mode()))
@@ -354,7 +357,7 @@ def _definitions(seen: rel.Reliability, state: dict) -> None:
 
 **Dự báo đầu tiên** đến từ mô hình huấn luyện bằng số liệu có trước ngày bắt đầu vận hành. Sai số và số ngày trong mức chỉ tính từ ngày bắt đầu, nên lúc đầu còn ít ngày.
 
-**Sai số trung bình** là trung bình số túi chênh lệch giữa dự báo và thực tế, dù cao hay thấp, tính trước khi làm tròn.
+**Sai số** là trung bình số túi chênh lệch giữa dự báo và thực tế, dù cao hay thấp, tính trước khi làm tròn.
 Trên thẻ là {rules.window_days} ngày gần nhất có cả số đã dùng và dự báo; ngày thiếu bị bỏ qua, nên dải ô có thể kéo dài hơn {rules.window_days} ngày lịch. Trong "Xem theo tháng" là các ngày của tháng đó.
 
 **Cần kiểm tra thêm** hiện khi có ít nhất một lý do:

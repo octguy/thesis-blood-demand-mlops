@@ -162,10 +162,10 @@ test.describe('platelets 2019', () => {
     await press(page, page.getByRole('button', { name: /^03\/2019/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 03/2019');
     expect(await overflow()).toBeLessThanOrEqual(0);
-    await expect(page.getByText('Sai số tính riêng cho từng tháng, từ số chưa làm tròn.')).toBeVisible();
+    await expect(page.getByText('còn tùy mức đã báo tháng đó rộng hay hẹp')).toBeVisible();
     await press(page, page.getByRole('button', { name: /^02\/2019/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 02/2019');
-    await expect(page.locator('.bm .note')).toContainText('số dự kiến đã làm tròn');
+    await expect(page.locator('.bm .note')).toContainText('số đã dùng trừ số dự kiến');
     await expect(page.locator('.st-key-bc_month tr', { hasText: '02/2019' }).locator('td').nth(1)).toHaveText('22,7');
     for (const [month, day, cells] of [['11/2019', '22/11', ['119', '95', '72 – 119', '✓trong mức', '+24']], ['08/2019', '15/08', ['112', '83', '61 – 101', '▲cao hơn', '+29']],
       ['07/2019', '24/07', ['64', '86', '65 – 103', '▼thấp hơn', '−22']]] as const) {

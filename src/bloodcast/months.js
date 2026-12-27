@@ -1,6 +1,6 @@
 // The list of all months: a row tells Streamlit which month to open. Texts and numbers come from months.py.
 let wanted = null; // the month just picked: its days come into view once they are drawn
-let placed = null; // the month whose heading was given the focus: once for each choice, so it is never taken back from the reader
+let placed = null; // the month whose heading was given the focus: it is never taken back from a reader who went elsewhere
 let timer = 0;
 for (const own of ["wheel", "touchmove", "keydown", "pointerdown"]) document.addEventListener(own, () => { wanted = null; }, { passive: true, capture: true });
 
@@ -12,16 +12,18 @@ export default function ({ data, parentElement, setTriggerValue }) {
     if (month === data.chosen) bring(); else setTriggerValue("month", month);
   };
 
-  // Streamlit may still be moving things while it draws, so the days are held at the top for a moment, unless the reader scrolls.
-  function bring(until = performance.now() + 3000) {
+  // The days can take long on a busy server: wait for them. Streamlit may still be moving things while it draws, so once they are
+  // there they are held at the top for a moment. A reader who scrolls ends both.
+  function bring(until = performance.now() + 15000) {
     const days = document.querySelector(".st-key-bc_month_days"), left = until - performance.now();
     if (!wanted || !days || left < 0) { wanted = null; return; }
     if (days.textContent.includes("Tháng " + wanted)) {
-      if (left > 800) until = performance.now() + 800;
+      if (left > 2500) until = performance.now() + 2500;
       days.style.scrollMarginTop = "12px";
       if (Math.abs(days.getBoundingClientRect().top - 12) > 4) days.scrollIntoView({ block: "start" });
       const heading = days.querySelector(".bm .d"); // the keyboard and a screen reader go on from the days, not from the list
-      if (heading && placed !== wanted) { placed = wanted; heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+      if (heading && (placed !== wanted || document.activeElement === document.body)) { // body: drawn again, and the focus went with the old heading
+        placed = wanted; heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     }
     clearTimeout(timer);
     timer = setTimeout(bring, 100, until);
