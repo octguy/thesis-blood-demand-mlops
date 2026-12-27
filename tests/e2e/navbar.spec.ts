@@ -19,7 +19,7 @@ const grafanaHealth = '/grafana/api/health';
 
 function configuration(origin: string) {
   return {
-    dashboard: 'bloodcast-operations', model, decisions, workbench: 'mlflow-dev:5000', credit: '',
+    dashboard: 'bloodcast-operations', model, decisions, workbench: 'mlflow-dev:5000', credit: '', noView: false,
     runs: [{ name: 'Tiểu cầu', url: origin }, { name: 'Hồng cầu', url: otherOrigin }],
   };
 }
@@ -53,7 +53,7 @@ const test = base.extend<{ backend: Backend }>({
         if (address === registry) return route.fulfill({ json: { registered_models: [{ name: model }] } });
         if (address === experiment) return route.fulfill({ json: { experiment: {
           name: decisions, experiment_id: '42', tags: [
-            { key: 'owner', value: 'ops' }, { key: 'mlflow.sharedViewState.audit+view', value: '{}' },
+            { key: 'owner', value: 'ops' }, ...(config.noView ? [] : [{ key: 'mlflow.sharedViewState.audit+view', value: '{}' }]),
           ],
         } } });
         if ([forecast, '/mlflow/', '/mlflow-dev/'].includes(address) || path === operations) {
@@ -239,6 +239,19 @@ test('a run bookmark opens Decisions, switching runs keeps only the section and 
   await expect(page).toHaveURL(bookmark);
   await expect(selector(page)).toHaveValue(new URL(baseURL!).origin);
   expect(await page.evaluate(() => localStorage.getItem('run-note'))).toBe('first');
+});
+
+test('a decision list without a saved view still shows the outcome, and keeps what a reader chose', async ({ page, backend }) => {
+  backend.config.noView = true;
+  const kept = () => page.evaluate(() => localStorage.getItem('MLflowLocalStorage-1.1-ExperimentPage-["42"]-ReactComponentState'));
+  await page.goto('/mo-hinh/quyet-dinh');
+  await expectPart(page, 'Lịch sử quyết định', `/mlflow/#/experiments/42/runs?${training}`);
+  if (page.viewportSize()!.width < 600) return expect(await kept()).toBeNull();
+  expect(JSON.parse((await kept())!).selectedColumns[0]).toBe('tags.`outcome`');
+  await page.evaluate(() => localStorage.setItem('MLflowLocalStorage-1.1-ExperimentPage-["42"]-ReactComponentState', '{"mine":1}'));
+  await page.reload();
+  await expectPart(page, 'Lịch sử quyết định', `/mlflow/#/experiments/42/runs?${training}`);
+  expect(await kept()).toBe('{"mine":1}');
 });
 
 test('unnamed MLflow resources open their lists without discovery', async ({ page, backend }) => {

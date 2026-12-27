@@ -50,6 +50,16 @@ async function modelPage() {
   return `/models/${name}?${TRAINING}`;
 }
 
+// Where MLflow keeps the table a reader left. Only written when there is none yet, so nobody loses what they chose.
+function rememberColumns(experiment) {
+  const place = `MLflowLocalStorage-1.1-ExperimentPage-${JSON.stringify([experiment])}-ReactComponentState`;
+  const columns = ["tags.`outcome`", "tags.`decision_date`", "tags.`trigger`", "tags.`model_version`"];
+  try {
+    if (localStorage.getItem(place)) return;
+    localStorage.setItem(place, JSON.stringify({ selectedColumns: columns, columnOrder: columns, columnWidths: { [columns[0]]: 230 }, runsHiddenMode: "SHOW_ALL" }));
+  } catch { /* storage is off: MLflow's own columns */ }
+}
+
 async function decisionsPage() {
   const { decisions } = await config;
   if (!decisions) return `/experiments?${TRAINING}`;
@@ -57,10 +67,12 @@ async function decisionsPage() {
     "Chưa có quyết định nào được ghi lại.");
   // The name after a release that this setting does not know yet.
   const found = await byName(decisions).catch((error) => { if (error instanceof Missing && decisions !== "decisions") return byName("decisions"); throw error; });
-  // The columns that matter are saved with the experiment as a shared view; without one MLflow shows its own columns.
+  // The columns that matter are saved with the experiment as a shared view. A store without one gets the few that every
+  // decision has: MLflow's own columns are mostly empty here and leave no room for the name, which ends with the outcome.
   // Not on a phone: there MLflow puts the names of the runs behind all columns of the view.
   const prefix = "mlflow.sharedViewState.";
   const view = innerWidth >= 600 && (found.experiment.tags || []).find((tag) => tag.key.startsWith(prefix));
+  if (!view && innerWidth >= 600) rememberColumns(found.experiment.experiment_id);
   return `/experiments/${found.experiment.experiment_id}/runs?${TRAINING}${view ? `&viewStateShareKey=${encodeURIComponent(view.key.slice(prefix.length))}` : ""}`;
 }
 

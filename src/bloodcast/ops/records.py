@@ -124,6 +124,8 @@ def label_experiments(ctx) -> None:
     period = ops.get("simulation") or {}
     for name, (part, kind) in kinds.items():
         experiment = client.get_experiment_by_name(name)
+        if experiment is not None and (part == "training" or part in SUFFIXES):  # which columns to show: names only, so also for private data
+            complete(client, experiment, {k: v for k, v in page(ops, part).items() if k.startswith("mlflow.") and k != NOTE})
         if experiment is not None and "release" not in experiment.tags:
             complete(client, experiment, {NOTE: f"{ABOUT[part]}\n\n{system(ops)}", **dict.fromkeys(common(**dict.fromkeys(EACH, "")), "see runs"), **{
                 "run_type": kind, "series": ctx.target, "registered_model": ctx.registry.name,

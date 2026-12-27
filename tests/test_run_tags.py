@@ -103,6 +103,10 @@ def test_private_records_hold_no_number(make, monkeypatch):  # noqa: F811
     ctx = make("pool", 40)
     nights(ctx, 40)
     flush_run_outcomes(ctx, strict=True)
+    for name in ("training", "decisions", "nightly", "evaluations"):  # the columns of the list, which the bar opens
+        ending = {"training": ctx.ops["experiment"]}.get(name) or run_tags.experiment_name(ctx.ops, {"nightly": "nights"}.get(name, name))
+        view = ctx.registry.client.get_experiment_by_name(ending).tags["mlflow.sharedViewState.overview"]
+        assert ("outcome" in view) if name == "decisions" else "selectedColumns" in view
     for name, (_, runs) in everything(ctx.registry.client).items():
         for run in runs:
             assert not set(run_tags.COMMON) - set(run.data.tags), (name, run.info.run_name)
