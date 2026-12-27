@@ -101,7 +101,13 @@ test('a bad CSV row rolls back the batch, a corrected file overrides pasted text
   await page.getByText('Nhập nhiều ngày cùng lúc').click();
   await page.getByLabel('Dán bảng CSV').fill(csv);
   await save.click();
-  await expect(page.getByText('Chưa lưu dòng nào')).toBeVisible();
+  await expect(page.getByText('Chưa lưu dòng nào')).toBeInViewport();
+  await expect(page.getByLabel('Dán bảng CSV')).toBeFocused();
+  await page.getByLabel('Dán bảng CSV').fill(csv.replace('-1,20', '0,0'));
+  await save.click();
+  await expect(page.getByRole('checkbox')).toBeFocused();
+  await expect(page.getByText('Cần xác nhận, chưa lưu')).toBeInViewport();
+  await page.getByLabel('Dán bảng CSV').fill(csv);
   await expect(page.getByText('Chưa có lần nhập nào.')).toBeVisible();
   await expect(page.getByLabel('Dán bảng CSV')).toHaveValue(csv);
   await page.getByLabel(/Hoặc chọn tệp CSV/).setInputFiles({

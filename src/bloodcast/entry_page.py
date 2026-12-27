@@ -10,8 +10,10 @@ save goes through ops.entry: save for one day, as on the command line, and save_
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -69,6 +71,13 @@ const file = document.getElementById("file"), chosen = document.getElementById("
 file.className = "own"; document.querySelector(".pick").hidden = chosen.hidden = false;
 const show = () => { chosen.textContent = file.files.length ? file.files[0].name : "Chưa chọn tệp nào"; };
 file.addEventListener("change", show); show();
+const feedback = document.getElementById("feedback");
+if (feedback) {
+    const form = feedback.closest("form");
+    const next = form.querySelector("[type=checkbox]") || (feedback.querySelector(".bad") ? document.getElementById("rows") : feedback);
+    next.focus({preventScroll: true});
+    feedback.scrollIntoView({block: "start"});
+}
 const reason = document.getElementById("reason"), unknown = document.querySelector('[name=known][value=no]');
 const updateReason = () => {
     const option = reason.querySelector('[value=unreliable]');
@@ -164,6 +173,7 @@ code{font-size:13px}summary{cursor:pointer;font-weight:600;color:#1f5fae;text-de
 .pick{display:inline-block;margin-top:4px;padding:8px 14px;border:1px solid #1f5fae;border-radius:6px;color:#1f5fae;cursor:pointer}
 .own{position:absolute;width:1px;height:1px;opacity:0}.own:focus-visible+.pick{outline:3px solid #f0a92b;outline-offset:2px}[hidden]{display:none!important}
 a{color:#1f5fae}
+#feedback{scroll-margin-top:12px;margin-bottom:12px}
 #saved{margin-top:6px;color:#214d7a;font-weight:600}
 .log td,.note,#chosen{overflow-wrap:anywhere}
 @media(max-width:800px){
@@ -327,6 +337,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     unknown = form.get("known") == "no"
     reasons = "".join(f'<option value="{k}"{" selected" if form.get("reason") == k else ""}>{escape(v)}</option>' for k, v in entry.REASONS.items())
     value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
+    feedback = f'<div id="feedback" tabindex="-1">{note}</div>' if rows is not None else ""
     # The box to tick belongs to the form that asked: `rows` is the table, None when it was the one-day form.
     tick = (f'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="{escape(key, quote=True)}"> '
             f'Tôi đã kiểm tra lại, số đúng</label>') if key else ""
@@ -336,7 +347,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     return _page(TITLE, f"""
 <header><h1>{escape(TITLE)}</h1>
 <form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
-{note}
+{note if rows is None else ""}
 <div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{gaps}</div>
 {asked}
 <form class="card" method="post" action="save">{token}
@@ -354,11 +365,16 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <p class="hint">Chỉ nhập tổng số túi trong ngày. Không nhập thông tin người bệnh.</p></form>
 <details class="card"{" open" if rows is not None else ""}><summary>Nhập nhiều ngày cùng lúc từ một bảng</summary>
 <form method="post" action="save-days" enctype="multipart/form-data">{token}
+<a href="template.csv" download>Tải bảng mẫu CSV</a>
+<p class="hint">Ghi ngày theo dạng dd/mm/yyyy. Khi chưa biết số, ghi <code>x</code> vào cột <code>chua_biet</code> và để trống hai ô số. Có số thì để trống cột này.</p>
+<p class="hint">Chỉ ghi <code>ly_do</code> khi sửa số. Nếu lý do có dấu phẩy, đặt cả lý do trong dấu ngoặc kép như bảng mẫu.</p>
+{feedback if not key else ""}
 <div class="field"><label for="rows">Dán bảng CSV</label><textarea id="rows" name="rows" rows="8" spellcheck="false" placeholder="{",".join(entry.COLUMNS)}">
 {escape(rows or "")}</textarea>
-<p class="hint">Cột: <code>{", ".join(entry.COLUMNS)}</code>. Ngày dd/mm/yyyy; <code>chua_biet</code>: x hoặc trống; <code>ly_do</code>: như danh sách trên, hoặc trống.</p></div>
+</div>
 <div class="field"><label for="file">Hoặc chọn tệp CSV (UTF-8, tối đa {entry.MAX_CSV // 1024} KB)</label><br><input id="file" name="file" type="file" accept=".csv,text/csv"><label class="pick" for="file" hidden>Chọn tệp</label> <span id="chosen" aria-live="polite" hidden>Chưa chọn tệp nào</span>
 <p class="hint">Có tệp thì chỉ dùng tệp.</p></div>
+{feedback if key else ""}
 {tick if rows is not None else ""}
 <button>Lưu tất cả</button></form></details>
 <h2>Nhật ký nhập{f" ({len(recent)} lần gần nhất)" if recent else ""}</h2>
@@ -372,7 +388,7 @@ def home(request: Request, day: str = "") -> Response:
     if not session:
         return _login_page()
     note, session["said"] = session["said"], ""
-    return _entry_page(session, {"day": day[:10]}, note)
+    return _entry_page(session, {"day": day[:10]}, note, rows="" if session.pop("table", False) else None)
 
 
 @app.post("/save")
@@ -392,7 +408,8 @@ def save(request: Request, form: dict = Depends(_form)) -> Response:
     return _saved(session, saved, day=saved["day"])
 
 
-def _saved(session: dict, saved: dict, day: str = "") -> Response:
+def _saved(session: dict, saved: dict, day: str = "", table: bool = False) -> Response:
+    session["table"] = table
     message = saved.get("receipt", saved["message"])
     session["said"] = f'<div class="note" role="status"><strong>{escape(message)}</strong></div>'
     return RedirectResponse(f"./?day={_day(day)}" if day else "./", 303)  # reloading the page does not send the entry again
@@ -412,6 +429,17 @@ def confirm(request: Request, form: dict = Depends(_form)) -> Response:
     except entry.Refused as exc:
         return _entry_page(session, {}, _note("bad", "Chưa lưu", str(exc)), status=422)
     return _saved(session, saved)
+
+
+@app.get("/template.csv")
+def template(request: Request) -> Response:
+    if not _session(request):
+        return _login_page(status=401)
+    output = io.StringIO()
+    csv.writer(output).writerows([entry.COLUMNS, ("10/01/2018", 3, 64, "", ""), ("11/01/2018", "", "", "x", ""),
+                                  ("12/01/2018", "", "", "x", entry.REASONS["unreliable"])])
+    return Response(output.getvalue().encode("utf-8-sig"), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="mau-nhap.csv"'})
 
 
 @app.post("/save-days")
@@ -434,4 +462,4 @@ def save_days(request: Request, form: dict | str = Depends(_upload)) -> Response
         return _entry_page(session, {}, note + _lines(exc.rows), rows=rows, status=422)
     except entry.Refused as exc:
         return _entry_page(session, {}, _note("bad", "Chưa lưu dòng nào", str(exc)), rows=rows, status=422)
-    return _saved(session, saved)
+    return _saved(session, saved, table=True)

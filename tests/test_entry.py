@@ -580,7 +580,8 @@ def test_an_unreliable_number_can_only_be_replaced_by_unknown(behind, monkeypatc
 
 def test_entry_heading_uses_the_configured_product(behind, monkeypatch, tmp_path):
     assert "Nhập số túi tiểu cầu đã dùng" in page(behind, monkeypatch).get("/").text
-    ops = yaml.safe_load(open(behind.cfg))
+    with open(behind.cfg) as config:
+        ops = yaml.safe_load(config)
     cfg = tmp_path / "red.yaml"
     cfg.write_text(yaml.safe_dump({**ops, "display": {"series_label": "khối hồng cầu"}}))
     client = page(SimpleNamespace(cfg=cfg), monkeypatch)
@@ -628,3 +629,18 @@ def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind,
     assert "Nhập nhầm số" in zero and "Xác nhận số đúng" in zero and "0 (0 + 0)" in zero
     assert 'data-label="Số cũ">chưa biết' in filled and "Bổ sung số" in filled
     assert 'data-label="Số cũ">chưa có' in first and "Nhập lần đầu" in first
+
+
+def test_csv_example_and_feedback_belong_to_the_table(behind, monkeypatch):
+    client = page(behind, monkeypatch)
+    assert client.get("/template.csv").status_code == 401
+    sample = signed_in(client).get("/template.csv")
+    assert sample.headers["content-disposition"].startswith("attachment")
+    assert f'"{entry.REASONS["unreliable"]}"' in sample.content.decode("utf-8-sig")
+    assert entry._table(sample.content)[-1][1]["chua_biet"] == "x"
+    for reply, message in ((send(client, HEAD + "01/01/2019,-1,2,,"), "Chưa lưu dòng nào"),
+                           (send(client, HEAD + "01/01/2019,0,0,,"), "Cần xác nhận, chưa lưu")):
+        before, table = reply.text.split('<details class="card" open>')
+        assert message not in before and message in table.split("</details>")[0]
+    assert send(client, HEAD + two_days(behind)).status_code == 303
+    assert "Đã lưu 2 ngày" in client.get("/").text.split('<details class="card" open>')[1]
