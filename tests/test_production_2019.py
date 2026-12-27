@@ -4,6 +4,7 @@ Dữ liệu GIẢ có ngày năm 2019, không dùng dòng 2019 của file Zenodo
 """
 
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -177,8 +178,10 @@ def test_decision_scores_are_stored_unrounded(history):
     assert history["state"]["score_precision"] == "full"
     client = history["client"]
     exp = client.get_experiment_by_name("ops-prod-test-evaluations")
-    evaluated = {(r.data.tags.get("simulated_date"), r.data.metrics["pinball"])
+    evaluated = {(r.data.tags.get("decision_date"), r.data.metrics["pinball"])
                  for r in client.search_runs([exp.experiment_id], max_results=500)}
+    for run in client.search_runs([e.experiment_id for e in client.search_experiments()], max_results=2000):  # names a reader sees
+        assert not [k for k in (*run.data.tags, *run.data.metrics, *run.data.params) if re.search("replay|demo|simulat", k)]
     gates = con.execute("SELECT date, details FROM model_events WHERE event LIKE 'gate_%'").fetchall()
     assert gates and all((g["date"], json.loads(g["details"])["candidate_pinball"]) in evaluated for g in gates)
     actual = dict(con.execute("SELECT date, y FROM actuals").fetchall())

@@ -535,7 +535,7 @@ def test_traced_validation_and_gate_have_distinct_linked_runs(ops_config, monkey
         gate = next(run for run in runs if run.data.tags["phase"] == "quality_gate")
         assert gate.data.params["registered_model"] == "t_forecast"
         assert gate.data.tags["gate_outcome"] in {"gate_pass", "gate_fail"}
-        assert gate.data.tags["simulated_date"] == "2019-01-08"
+        assert gate.data.tags["decision_date"] == "2019-01-08"
         assert {
             "decision.json", "fold-models.zip", "predictions.csv", "manifest.json"
         } <= {artifact.path for artifact in client.list_artifacts(gate.info.run_id)}

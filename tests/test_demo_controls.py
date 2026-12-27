@@ -1475,7 +1475,7 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 assert "tags.`model_version`" in comparison["selectedColumns"]
                 assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
                 assert run.metrics["live_days"] == len(days)
-                assert run.tags["replay_champion_end"] == days[-1]["date"]
+                assert run.tags["served_to"] == days[-1]["date"]
                 assert "shadow_pinball" not in run.metrics
         finally:
             store.close()

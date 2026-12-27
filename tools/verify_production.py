@@ -811,9 +811,13 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
             return fail(f"{what}: the store names run {str(stored)[:8]}, MLflow registered v{version} from run {rid[:8]}")
         return rid
 
+    def said(r):
+        """Parameters and tags. Until 27/12/2026 a gate evaluation had its day only in the tag simulated_date."""
+        return {**({"decision_date": r["tags"]["simulated_date"]} if "simulated_date" in r["tags"] else {}), **r["params"], **r["tags"]}
+
     def find(what, experiment, need_hashes, metrics=(), run_id=None, **keys):
         found = [r for r in runs if r["experiment"] == experiment and run_id in (None, r["run_id"])
-                 and all({**r["params"], **r["tags"]}.get(k) == v for k, v in keys.items())]
+                 and all(said(r).get(k) == v for k, v in keys.items())]
         if not found:
             return fail(f"{what}: no matching run in {experiment}")
         off = [[k for k, v in metrics if not score_matches(r["metrics"].get(k), v, state)] for r in found]
@@ -844,7 +848,7 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
         kind, day, version = e["event"], e["date"], str(e["model_version"])
         if kind in ("gate_pass", "gate_fail"):
             scores = decision_scores(f"{day} gate record", e["det"], ("candidate_pinball", "champion_pinball"), True)
-            find(f"{day} gate evaluation", names[1], True, phase="quality_gate", gate_outcome=kind, simulated_date=day)
+            find(f"{day} gate evaluation", names[1], True, phase="quality_gate", gate_outcome=kind, decision_date=day)
             find(f"{day} gate record", names[2], False, scores, origin="committed_gate",
                  verdict=kind.removeprefix("gate_"), decision_date=day)
         elif kind in ("promote", "reject", "shadow_abort", "rollback"):
@@ -866,12 +870,12 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
         if not re.fullmatch(r"[0-9a-f]{40}", head):
             fail(f"{where}: git_head {head!r} is not a full commit")
             continue
-        heads.setdefault(head, p.get("as_of") or p.get("decision_date") or r["tags"].get("simulated_date") or state["ops_start"])
+        heads.setdefault(head, p.get("as_of") or said(r).get("decision_date") or state["ops_start"])
         if p.get("git_dirty") != "false":
             fail(f"{where}: release {head[:12]} was not clean (git_dirty={p.get('git_dirty')!r})")
         for key, value in want.items():
             if key == "data_sha256" and received is not None and key in p:
-                day = p.get("as_of") or p.get("decision_date") or r["tags"].get("simulated_date") or p.get("simulated_date") or state["ops_start"]
+                day = p.get("as_of") or said(r).get("decision_date") or p.get("simulated_date") or state["ops_start"]
                 if p[key] not in received:
                     fail(f"{where}: data_sha256 {p[key][:12]} is not the source given here up to any day")
                 elif received[p[key]][1] >= pd.Timestamp(day):

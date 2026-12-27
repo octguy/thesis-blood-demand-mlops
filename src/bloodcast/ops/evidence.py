@@ -233,7 +233,6 @@ def publish_gate_attempts(ctx, gates, decisions):
             continue
         run_id = json.loads(files["evaluation-attempt.json"])["run_id"]
         ctx.registry.client.set_tag(run_id, "gate_outcome", gate["event"])
-        ctx.registry.client.set_tag(run_id, "simulated_date", gate["date"])
         said, reason = decisions.id[gate["rowid"]], json.loads(gate["details"]).get("reason", "")
         version, verdict = decisions.version.get(said, ""), "pass" if gate["event"] == "gate_pass" else "fail"
         for key, value in {**records.labels(ctx, "evaluation", gate["date"], version=version, trigger=records.trigger(reason), outcome=verdict, decision=said),

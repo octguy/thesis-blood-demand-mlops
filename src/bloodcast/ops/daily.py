@@ -243,7 +243,7 @@ def sync_run_outcomes(ctx: Context, versions, lineage: Decisions | None = None) 
         served = [r for r in reported_days(ctx.store) if r["model_version"] == version]
         if served:
             metrics.update(live_days=len(served), live_mae=np.mean([r["abs_error"] for r in served]))
-            tags.update(replay_champion_start=served[0]["date"], replay_champion_end=served[-1]["date"])
+            tags.update(served_from=served[0]["date"], served_to=served[-1]["date"])
             if on_time := [r for r in served if r["score"] is not None]:
                 metrics.update({
                     "live_pinball": np.mean([r["score"] for r in on_time]),
@@ -254,7 +254,7 @@ def sync_run_outcomes(ctx: Context, versions, lineage: Decisions | None = None) 
             # Its days have passed and none has a value (any more). MLflow keeps the averages sent earlier: a count of 0
             # says that they no longer hold.
             metrics["live_days"] = 0
-            for tag in {"replay_champion_start", "replay_champion_end"} & set(client.get_run(run_id).data.tags):
+            for tag in {"served_from", "served_to"} & set(client.get_run(run_id).data.tags):
                 client.delete_tag(run_id, tag)
         elif version == state["champion"]:
             # The seed run can have observations from a previous replay. Retain their dates.
@@ -503,7 +503,7 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
         retired = state.get("retired_runs_pending", [])
         if pending or retired:
             for run_id in retired:
-                ctx.registry.client.set_tag(run_id, "operational_status", "previous_replay")
+                ctx.registry.client.set_tag(run_id, "operational_status", "replaced")
             lineage = Decisions(ctx.store)
             sync_run_outcomes(ctx, sorted({*pending, *_unmentioned(ctx, state)}), lineage)
             # Only the two public demo stores share the gate experiment.

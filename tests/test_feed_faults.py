@@ -254,7 +254,7 @@ def test_after_the_only_scored_day_is_withdrawn_no_error_and_no_last_day_is_give
     said = {m.key: m.value for m in logged if m.key.startswith("live_")}
     assert said == {"live_days": 0} and not any(math.isnan(m.value) for m in logged)
     left = [r.data for r in mlflow.search_runs(search_all_experiments=True, output_format="list") if "live_mae" in r.data.metrics]
-    assert left and all(r.metrics["live_days"] == 0 and "replay_champion_end" not in r.tags for r in left)
+    assert left and all(r.metrics["live_days"] == 0 and "served_to" not in r.tags for r in left)
     monkeypatch.setenv("BLOODCAST_DB", str(feed.db))
     from bloodcast.api import app
 
