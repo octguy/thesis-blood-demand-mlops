@@ -1,6 +1,6 @@
 # Lần triển khai đầu tiên
 
-**Trạng thái (27/12/2026): đã chạy hết, trừ bước 8 (lịch mỗi đêm).** Dùng lại tài liệu này khi dựng từ đầu. Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
+**Trạng thái (27/12/2026): đã chạy hết các bước.** Lịch mỗi đêm bật từ 27/12/2026. Dùng lại tài liệu này khi dựng từ đầu. Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
 
 | Thuật ngữ mới | Nghĩa |
 |---|---|
