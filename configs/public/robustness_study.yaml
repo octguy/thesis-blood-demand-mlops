@@ -1,0 +1,8 @@
+# docs/giao-thuc-kiem-tra-do-ben.md. Reuse the grid, windows and policy from the original studies.
+continuous_start: "2017-01-01"
+direct_models: [quantile_regression, lightgbm]
+switch_cluster_days: 14
+holm_alpha: 0.05
+fast: {alert_level: 4, monitor_days: 28, compare_days: 14, shadow_days: 7, recheck_days: 7}
+selection_draws: 1000
+selection_window: 365
