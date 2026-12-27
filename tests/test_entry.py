@@ -6,6 +6,7 @@ import importlib
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -572,3 +573,13 @@ def test_an_unreliable_number_can_only_be_replaced_by_unknown(behind, monkeypatc
         assert response.status_code == 422 and "chỉ dùng khi chọn “Chưa biết”" in response.text
     assert log(behind) == []
     assert post(client, day="31/12/2018", known="no", reason="unreliable").status_code == 303
+
+
+def test_entry_heading_uses_the_configured_product(behind, monkeypatch, tmp_path):
+    assert "Nhập số túi tiểu cầu đã dùng" in page(behind, monkeypatch).get("/").text
+    ops = yaml.safe_load(open(behind.cfg))
+    cfg = tmp_path / "red.yaml"
+    cfg.write_text(yaml.safe_dump({**ops, "display": {"series_label": "khối hồng cầu"}}))
+    client = page(SimpleNamespace(cfg=cfg), monkeypatch)
+    for response in (client.get("/"), signed_in(client).get("/")):
+        assert "<h1>Nhập số túi khối hồng cầu đã dùng</h1>" in response.text

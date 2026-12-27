@@ -186,7 +186,9 @@ def test_entry_is_separate_and_off_by_default(monkeypatch):
     assert "Zenodo" not in str(app.caption) and "grafana.example" not in str(app)
     assert "desk.example" not in str(app) and not any("Nhập số túi" in m.value for m in app.markdown)
     monkeypatch.setenv("BLOODCAST_ENTRY_URL", "https://desk.example/")
-    assert "[Nhập số túi đã dùng](<https://desk.example/>)" in [m.value for m in show(pd.DataFrame(), latest=None).markdown]
+    assert "[Nhập số túi tiểu cầu đã dùng](<https://desk.example/>)" in [m.value for m in show(pd.DataFrame(), latest=None).markdown]
+    red = show(scored(NORMAL), {"target_series": "RBC_ALL", "display": {"series_label": "khối hồng cầu"}})
+    assert "[Nhập số túi khối hồng cầu đã dùng](<https://desk.example/>)" in [m.value for m in red.markdown]
 
 
 def test_without_any_forecast_the_page_says_so():

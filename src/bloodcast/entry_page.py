@@ -20,11 +20,13 @@ from html import escape
 from urllib.parse import parse_qs
 
 import pandas as pd
+import yaml
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from python_multipart.multipart import parse_options_header
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from .hospital import product_name
 from .ops import entry, received
 
 CONFIG = os.environ.get("OPS_CONFIG", "configs/public/ops_zenodo_prod2019.yaml")
@@ -51,6 +53,9 @@ def _users(text: str) -> dict[str, tuple[bytes, str]]:
 USERS = _users(os.environ.get("BLOODCAST_ENTRY_USERS", ""))
 SESSIONS: dict[str, dict] = {}
 FAILED: list[float] = []
+
+with open(CONFIG, encoding="utf-8") as config:
+    TITLE = f"Nhập số túi {product_name(yaml.safe_load(config))} đã dùng"
 
 app = FastAPI(title="Bloodcast data entry", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -190,8 +195,8 @@ def _units(emergency, regular) -> str:
 
 
 def _login_page(problem: str = "", status: int = 200) -> HTMLResponse:
-    return _page("Đăng nhập · Nhập số liệu", f"""
-<h1>Nhập số liệu nhu cầu tiểu cầu</h1>
+    return _page(f"Đăng nhập · {TITLE}", f"""
+<h1>{escape(TITLE)}</h1>
 {_note("bad", "Chưa đăng nhập được", problem) if problem else ""}
 <form class="card" method="post" action="login">
 <div class="field"><label for="name">Tên đăng nhập</label><input id="name" name="name" type="text" autocomplete="username" required></div>
@@ -238,7 +243,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     try:
         desk = entry.Desk(CONFIG)
     except entry.Refused as exc:
-        return _page("Nhập số liệu", "<h1>Nhập số liệu nhu cầu tiểu cầu</h1>" + _note("bad", "Chưa nhập được", str(exc)), 503)
+        return _page(TITLE, f"<h1>{escape(TITLE)}</h1>" + _note("bad", "Chưa nhập được", str(exc)), 503)
     with received.log_for(desk.store) as log:
         entries, reading = desk.entries(log)
         waiting = desk.waiting(log, session["name"])
@@ -265,8 +270,8 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     asked = "".join(f"""<form class="card" method="post" action="confirm">{token}<input type="hidden" name="day" value="{_day(d)}">
 <input type="hidden" name="confirm" value="{k}"><p style="margin-top:0"><strong>Cần xác nhận.</strong> {escape(why)}</p>
 <button>Số này đúng</button></form>""" for d, why, k in waiting)
-    return _page("Nhập số liệu", f"""
-<header><h1>Nhập số liệu nhu cầu tiểu cầu</h1>
+    return _page(TITLE, f"""
+<header><h1>{escape(TITLE)}</h1>
 <form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
 {note}
 <div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {deadline}</p><p style="margin-bottom:0">{gaps}</p></div>

@@ -14,7 +14,7 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from bloodcast import months, tour
+from bloodcast import hospital, months, tour
 from bloodcast import reliability as rel
 from bloodcast.ops.store import SNAPSHOT_DAYS
 
@@ -350,24 +350,24 @@ Chỉ tính ngày có đủ số của cả 7 ngày liền trước. {against_th
 """)
 
 
-def _entry_link(env: str) -> None:
+def _entry_link(env: str, product: str) -> None:
     url = os.getenv("BLOODCAST_ENTRY_URL", "").strip() if env == "prod" else ""
     if url.startswith(("https://", "http://")):
-        st.markdown(f"[Nhập số túi đã dùng](<{url}>)")
+        st.markdown(f"[Nhập số túi {product} đã dùng](<{url}>)")
 
 
 def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     state = snap.get("state") or {}
     today = pd.Timestamp.today() if follows_calendar(state) else None
     seen = rel.assess_snapshot(snap, _rules(), today, interval=overlay_on())
+    product = hospital.product_name(state)
     if seen.target is None:
         st.info(f"{CONCLUSION[seen.conclusion]}: {reason(seen)[0].lower()}{reason(seen)[1:]}.")
-        _entry_link(env)
+        _entry_link(env, product)
         return
 
-    target, show = state.get("target_series"), state.get("display") or {}
     with st.container(horizontal=True, vertical_alignment="center", gap="small", key="bc_title"):
-        st.subheader(f"Dự báo nhu cầu {'tiểu cầu' if target == 'platelet_total' else show.get('series_label') or target or 'máu'}", anchor=False, width="content")
+        st.subheader(f"Dự báo nhu cầu {product}", anchor=False, width="content")
         tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}")
     st.caption("Không phải số lượng cần đặt hàng.")
     if "review_actual" in snap:
@@ -378,7 +378,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
             where = {rel.INSIDE: "trong", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}[str(rel.where(actual, seen.lower, seen.upper))]
             st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
     st.html(card(seen, _mode()))
-    _entry_link(env)
+    _entry_link(env, product)
     if overlay_on():
         _definitions(seen, state)
     with st.container(key="bc_month"):
