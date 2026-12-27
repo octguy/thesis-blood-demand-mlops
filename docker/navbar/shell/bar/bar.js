@@ -216,6 +216,8 @@ document.querySelector("header").addEventListener("click", (event) => {
   if (here) return;
   history.pushState(null, "", inBar && link.pathname === "/mo-hinh" ? lastModelPath : link.pathname);
   show();
+  // A name below "Mô hình" means its own first page, not the run that was opened from there earlier.
+  if (!inBar && shown.mlflow && shown.state === "open" && pageOf(insideOf(shown)) !== pageOf(shown.home)) shown.frame.contentWindow.location.hash = shown.home;
 });
 addEventListener("popstate", show);
 addEventListener("hashchange", () => {  // an address typed by hand

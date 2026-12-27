@@ -221,6 +221,18 @@ test('MLflow links synchronize both ways, survive reload and reset on the active
   await expect(page).toHaveURL('/mo-hinh/quyet-dinh');
 });
 
+test('a name below Models opens its own first page, not the run opened from there earlier', async ({ page }) => {
+  await page.goto('/mo-hinh');
+  await expectPart(page, 'Các phiên bản', modelHome);
+  await frame(page, 'Các phiên bản').contentFrame().getByRole('link', { name: 'Run details' }).click();
+  await expect(page).toHaveURL('/mo-hinh#' + run);
+  await sub(page).getByRole('link', { name: 'Lịch sử quyết định' }).click();
+  await expectPart(page, 'Lịch sử quyết định', decisionsHome(page));
+  await sub(page).getByRole('link', { name: 'Các phiên bản' }).click();
+  await expectPart(page, 'Các phiên bản', modelHome);
+  await expect(page).toHaveURL('/mo-hinh');
+});
+
 test('a model version bookmark stays on the registry', async ({ page }) => {
   const version = `/models/${model}/versions/7?${training}`;
   await page.goto('/mo-hinh#' + version);
