@@ -187,6 +187,21 @@
     "definition": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END ELSE '' END AS value"
    },
    {
+    "name": "shadow_note",
+    "type": "query",
+    "hide": 2,
+    "skipUrlSync": true,
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN '' ELSE 'Always one whole trial, also when the time range covers only a part of it.' END || COALESCE((SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN 'Trials' ELSE ' Other trials' END || ', shown when you choose their dates as the time range: ' || string_agg('v' || (t.value ->> 'version') || ' beside v' || (t.value ->> 'against') || ' (' || (t.value ->> 'from') || ' to ' || (t.value ->> 'to') || ')', '; ' ORDER BY t.value ->> 'from') || '.' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' != COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'from', '')), '') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN '' ELSE 'Always one whole trial, also when the time range covers only a part of it.' END || COALESCE((SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN 'Trials' ELSE ' Other trials' END || ', shown when you choose their dates as the time range: ' || string_agg('v' || (t.value ->> 'version') || ' beside v' || (t.value ->> 'against') || ' (' || (t.value ->> 'from') || ' to ' || (t.value ->> 'to') || ')', '; ' ORDER BY t.value ->> 'from') || '.' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' != COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'from', '')), '') AS value"
+   },
+   {
     "name": "note_unit",
     "type": "query",
     "hide": 2,
@@ -1568,7 +1583,23 @@
    },
    "panels": [
     {
-     "id": 22,
+     "type": "text",
+     "title": "",
+     "transparent": true,
+     "gridPos": {
+      "x": 0,
+      "y": 29,
+      "w": 24,
+      "h": 2
+     },
+     "options": {
+      "mode": "markdown",
+      "content": "${shadow_note}"
+     },
+     "id": 22
+    },
+    {
+     "id": 23,
      "type": "table",
      "title": "Shadow · who",
      "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = recent average (level_90, only in a model that starts from it) + intercept + sum of number times input, then 'added at' gives the ends of the range; a tree model has none. Scroll for more.",
@@ -1578,7 +1609,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 29,
+      "y": 31,
       "w": 24,
       "h": 13
      },
@@ -1710,7 +1741,7 @@
      }
     },
     {
-     "id": 23,
+     "id": 24,
      "type": "table",
      "title": "Shadow · progress and rule",
      "description": "The full trial that started most recently among those in this range. Nights without a real number are left out of both sides.",
@@ -1720,7 +1751,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 42,
+      "y": 44,
       "w": 12,
       "h": 14
      },
@@ -1821,7 +1852,7 @@
      }
     },
     {
-     "id": 24,
+     "id": 25,
      "type": "table",
      "title": "Shadow · performance on the same nights (${note_unit})",
      "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares mean pinball loss in ${note_unit}.",
@@ -1831,7 +1862,7 @@
      },
      "gridPos": {
       "x": 12,
-      "y": 42,
+      "y": 44,
       "w": 12,
       "h": 14
      },
@@ -1980,7 +2011,7 @@
      }
     },
     {
-     "id": 25,
+     "id": 26,
      "type": "trend",
      "title": "Shadow · running difference in pinball loss${shadow_none}",
      "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
@@ -1990,7 +2021,7 @@
      },
      "gridPos": {
       "x": 12,
-      "y": 56,
+      "y": 58,
       "w": 12,
       "h": 12
      },
@@ -2001,7 +2032,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT r.key::int AS night, r.value ->> 'day' AS day, (r.value ->> 'running')::float8 AS running FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
+       "rawSql": "SELECT (EXTRACT(EPOCH FROM (r.value ->> 'day')::timestamp) + 43200)::float8 * 1000 AS night, r.value ->> 'day' AS day, (r.value ->> 'running')::float8 AS running FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
@@ -2028,10 +2059,9 @@
         "showPoints": "auto",
         "spanNulls": null,
         "fillOpacity": 0,
-        "axisSoftMin": 0,
+        "axisSoftMin": null,
         "axisPlacement": "left",
-        "axisLabel": "candidate minus in service · above 0 = candidate worse",
-        "axisSoftMax": 0
+        "axisLabel": "candidate minus in service · above 0 = candidate worse"
        }
       },
       "overrides": [
@@ -2114,27 +2144,32 @@
        {
         "matcher": {
          "id": "byName",
+         "options": "running"
+        },
+        "properties": [
+         {
+          "id": "custom.axisSoftMin",
+          "value": 0
+         },
+         {
+          "id": "custom.axisSoftMax",
+          "value": 0
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
          "options": "night"
         },
         "properties": [
          {
-          "id": "custom.axisLabel",
-          "value": "night of the trial"
+          "id": "unit",
+          "value": "time:D MMM"
          },
          {
-          "id": "mappings",
-          "value": [
-           {
-            "type": "regex",
-            "options": {
-             "pattern": "^\\d+[.,]\\d+$",
-             "result": {
-              "text": " ",
-              "index": 0
-             }
-            }
-           }
-          ]
+          "id": "custom.axisLabel",
+          "value": ""
          }
         ]
        }
@@ -2142,17 +2177,17 @@
      }
     },
     {
-     "id": 26,
+     "id": 27,
      "type": "trend",
      "title": "Shadow · demand and both forecasts${shadow_none}",
-     "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night.",
+     "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night of the trial, whatever the time range.",
      "datasource": {
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
      "gridPos": {
       "x": 0,
-      "y": 56,
+      "y": 58,
       "w": 12,
       "h": 12
      },
@@ -2163,7 +2198,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT r.key::int AS night, r.value ->> 'day' AS day, (r.value ->> 'real')::float8 AS real, (r.value ->> 'candidate')::float8 AS candidate, (r.value ->> 'c_lower')::float8 AS c_lower, (r.value ->> 'c_upper')::float8 AS c_upper, (r.value ->> 'in_service')::float8 AS in_service, (r.value ->> 'a_lower')::float8 AS a_lower, (r.value ->> 'a_upper')::float8 AS a_upper FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
+       "rawSql": "SELECT (EXTRACT(EPOCH FROM (r.value ->> 'day')::timestamp) + 43200)::float8 * 1000 AS night, r.value ->> 'day' AS day, (r.value ->> 'real')::float8 AS real, (r.value ->> 'candidate')::float8 AS candidate, (r.value ->> 'c_lower')::float8 AS c_lower, (r.value ->> 'c_upper')::float8 AS c_upper, (r.value ->> 'in_service')::float8 AS in_service, (r.value ->> 'a_lower')::float8 AS a_lower, (r.value ->> 'a_upper')::float8 AS a_upper FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
@@ -2473,23 +2508,12 @@
         },
         "properties": [
          {
-          "id": "custom.axisLabel",
-          "value": "night of the trial"
+          "id": "unit",
+          "value": "time:D MMM"
          },
          {
-          "id": "mappings",
-          "value": [
-           {
-            "type": "regex",
-            "options": {
-             "pattern": "^\\d+[.,]\\d+$",
-             "result": {
-              "text": " ",
-              "index": 0
-             }
-            }
-           }
-          ]
+          "id": "custom.axisLabel",
+          "value": ""
          }
         ]
        }
@@ -2497,7 +2521,7 @@
      }
     },
     {
-     "id": 27,
+     "id": 28,
      "type": "table",
      "title": "Shadow · nights (${note_unit})",
      "description": "Every night both are compared on. error: distance of the middle forecast from the real demand.",
@@ -2507,7 +2531,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 68,
+      "y": 70,
       "w": 24,
       "h": 16
      },

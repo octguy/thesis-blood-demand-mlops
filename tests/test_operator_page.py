@@ -40,7 +40,7 @@ def _load(name):
     board = json.loads((GRAFANA / "dashboards" / name).read_text(encoding="utf-8"))
     board["rows"] = [p for p in board["panels"] if p["type"] == "row"]
     board["texts"] = [p for p in board["panels"] if p["type"] == "text"]
-    board["trial"] = [p for q in board["panels"] for p in q.get("panels", [])]
+    board["trial"] = [p for q in board["panels"] for p in q.get("panels", []) if p["type"] != "text"]  # its text is a variable, `shadow_note`
     board["panels"] = [p for p in board["panels"] if p["type"] not in ("row", "text")]
     return board
 
@@ -388,6 +388,25 @@ def test_the_shadow_flag_says_yes_or_no_and_why(store, tmp_path):
         conn.execute("DELETE FROM model_events WHERE event != 'train' OR model_version != '1'")
     refreshed(copy)
     assert value(copy, "Shadow active") == "no · this system does not use shadow trials"
+
+
+def test_a_trial_is_shown_whole_by_date_and_the_others_are_named(store, tmp_path):
+    def trial(version, first, last):
+        days = [str(d.date()) for d in pd.date_range(first, last)]
+        return {"id": version, "from": first, "to": last, "running": False, "version": version, "against": "1", "title": f"v{version} beside v1", "axis": [{"day": d, "running": n} for n, d in enumerate(days)]}
+
+    copy = edited(store, tmp_path, shadow_trials=[trial("2", "2019-01-05", "2019-01-09"), trial("3", "2019-02-01", "2019-02-05")])
+    note = next(v for v in OPS["templating"]["list"] if v["name"] == "shadow_note")["query"]
+    chart = next(p["targets"][0]["rawQueryText"] for p in OPS["trial"] if p["title"].startswith("Shadow · running difference"))
+    whole, others = "Always one whole trial, also when the time range covers only a part of it.", "rials, shown when you choose their dates as the time range: "
+    said = lambda *dates: run(copy, note, *dates).iloc[0, 0]  # noqa: E731
+    assert said() == whole + " Other t" + others + "v2 beside v1 (2019-01-05 to 2019-01-09)."
+    assert said("2019-01-05", "2019-01-09") == whole + " Other t" + others + "v3 beside v1 (2019-02-01 to 2019-02-05)."
+    assert said("2019-01-15", "2019-01-20") == "T" + others + "v2 beside v1 (2019-01-05 to 2019-01-09); v3 beside v1 (2019-02-01 to 2019-02-05)."
+    # Two days of the trial in the range, all five in the chart; each tick is noon of its day, so a label never names the day before.
+    seen = run(copy, chart, "2019-01-06", "2019-01-07")
+    assert [str(pd.Timestamp(int(x), unit="ms")) for x in seen["night"]] == [f"{d} 12:00:00" for d in seen["day"]] and list(seen["day"]) == [f"2019-01-0{n}" for n in range(5, 10)]
+    assert run(edited(store, tmp_path, shadow_trials=[]), note).iloc[0, 0] == ""
 
 
 def test_next_review_is_not_a_date_while_paused_or_in_shadow(store, tmp_path):

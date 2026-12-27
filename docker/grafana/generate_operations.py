@@ -309,12 +309,20 @@ def of_trial(part, names):
 
 
 def trial_line(names):
-    """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `day` names each night."""
-    return ("SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
+    """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `night` is noon of the day as a
+    number: this kind of chart has no time axis, and a tick anywhere on a day then carries the name of that day."""
+    return ("SELECT (CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) + 43200) * 1000 AS night, json_extract(r.value, '$.day') AS day, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
             + f" FROM json_each({TRIAL}, '$.axis') r ORDER BY 1")
 
 
 SHADOW_TITLE = f"SELECT COALESCE(json_extract({TRIAL}, '$.title'), {NO_TRIAL}) AS value"
+# Said in words, because a time range that ends inside a trial changes nothing here, and names the trials that are not shown.
+SHADOW_NOTE = f"""
+SELECT CASE WHEN {TRIAL} IS NULL THEN '' ELSE 'Always one whole trial, also when the time range covers only a part of it.' END ||
+  COALESCE((SELECT CASE WHEN {TRIAL} IS NULL THEN 'Trials' ELSE ' Other trials' END || ', shown when you choose their dates as the time range: ' || group_concat(said, '; ') || '.' FROM (
+    SELECT 'v' || json_extract(t.value, '$.version') || ' beside v' || json_extract(t.value, '$.against') || ' (' || json_extract(t.value, '$.from') || ' to ' || json_extract(t.value, '$.to') || ')' AS said
+    FROM json_each({state('shadow_trials')}) t WHERE json_extract(t.value, '$.from') != COALESCE(json_extract({TRIAL}, '$.from'), '') ORDER BY json_extract(t.value, '$.from')) others), '') AS value
+"""
 WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
 PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))
@@ -463,9 +471,9 @@ def by_night(title, description, sql, x, y, w, h, overrides=(), axis=None):
     made["targets"] = [target(sql, columns=())]
     made["options"]["xField"] = "night"
     if sql == TRIAL_RUNNING:
-        made["fieldConfig"]["defaults"]["custom"].update(axisSoftMin=0, axisSoftMax=0)
-    made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "night"}, "properties": [{"id": "custom.axisLabel", "value": "night of the trial"},
-        {"id": "mappings", "value": [{"type": "regex", "options": {"pattern": r"^\d+[.,]\d+$", "result": {"text": " ", "index": 0}}}]}]})  # Grafana may step by 2.5: half a night has no name
+        # On the line only: as a default it would also stretch the axis of the days back to 1970.
+        made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "running"}, "properties": [{"id": "custom.axisSoftMin", "value": 0}, {"id": "custom.axisSoftMax", "value": 0}]})
+    made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "night"}, "properties": [{"id": "unit", "value": "time:D MMM"}, {"id": "custom.axisLabel", "value": ""}]})
     return made
 
 
@@ -529,15 +537,16 @@ Y = 28
 trial = row(f"{SHADOW}: ${{shadow}}", Y)
 trial["collapsed"] = True
 trial["panels"] = [
-    table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = recent average (level_90, only in a model that starts from it) + intercept + sum of number times input, then 'added at' gives the ends of the range; a tree model has none. Scroll for more.", WHO, Y + 1, 24, 13, x=0, overrides=[*widths(what=230, differs=110), *wraps("what", "candidate", "in service"), one_sentence()]),
-    table("Shadow · progress and rule", "The full trial that started most recently among those in this range. Nights without a real number are left out of both sides.", PROGRESS, Y + 14, 12, 14, x=0, overrides=[*widths(what=150), *wraps("what", "said"), one_sentence()]),
-    table("Shadow · performance on the same nights (${note_unit})", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares mean pinball loss in ${note_unit}.", PERFORMANCE, Y + 14, 12, 14, x=12, overrides=[*widths(measure=160, candidate=90, in_service=92, difference=95), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 125}]}, *wraps("measure", "better"), one_sentence()]),
-    by_night("Shadow · running difference in pinball loss${shadow_none}", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 28, 12, 12,
+    {"type": "text", "title": "", "transparent": True, "gridPos": {"x": 0, "y": Y + 1, "w": 24, "h": 2}, "options": {"mode": "markdown", "content": "${shadow_note}"}},
+    table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = recent average (level_90, only in a model that starts from it) + intercept + sum of number times input, then 'added at' gives the ends of the range; a tree model has none. Scroll for more.", WHO, Y + 3, 24, 13, x=0, overrides=[*widths(what=230, differs=110), *wraps("what", "candidate", "in service"), one_sentence()]),
+    table("Shadow · progress and rule", "The full trial that started most recently among those in this range. Nights without a real number are left out of both sides.", PROGRESS, Y + 16, 12, 14, x=0, overrides=[*widths(what=150), *wraps("what", "said"), one_sentence()]),
+    table("Shadow · performance on the same nights (${note_unit})", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares mean pinball loss in ${note_unit}.", PERFORMANCE, Y + 16, 12, 14, x=12, overrides=[*widths(measure=160, candidate=90, in_service=92, difference=95), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 125}]}, *wraps("measure", "better"), one_sentence()]),
+    by_night("Shadow · running difference in pinball loss${shadow_none}", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 30, 12, 12,
              axis="candidate minus in service · above 0 = candidate worse", overrides=[line("running", PURPLE, points=True, shown="cumulative difference (${note_unit})")]),
-    by_night("Shadow · demand and both forecasts${shadow_none}", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night.", TRIAL_DEMAND, 0, Y + 28, 12, 12, axis="${note_unit}", overrides=[
+    by_night("Shadow · demand and both forecasts${shadow_none}", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night of the trial, whatever the time range.", TRIAL_DEMAND, 0, Y + 30, 12, 12, axis="${note_unit}", overrides=[
         line("real", "text", points=True, shown="real demand"), line("candidate", PURPLE, shown="candidate"), line("c_lower", PURPLE, dash=True, width=1, shown="candidate, low end"), line("c_upper", PURPLE, dash=True, width=1, shown="candidate, high end"),
         line("in_service", BLUE, shown="in service"), line("a_lower", BLUE, dash=True, width=1, shown="in service, low end"), line("a_upper", BLUE, dash=True, width=1, shown="in service, high end")]),
-    table("Shadow · nights (${note_unit})", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 40, 24, 16, overrides=[
+    table("Shadow · nights (${note_unit})", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 42, 24, 16, overrides=[
         *widths(day=108), *wraps("day"), one_sentence(),
         *({"matcher": {"id": "byName", "options": n}, "properties": [{"id": "displayName", "value": n.replace("_", " ")}, {"id": "decimals", "value": 1}]}
           for n in ("real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service"))]),
@@ -586,7 +595,7 @@ ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "skipUrlSync":
            "refresh": 1, "regex": "/^Production store$/", "current": {"text": "Production store", "value": "bloodcast-prod"}, "options": []}
 QUERY_VAR = lambda name, sql: {"name": name, "type": "query", "hide": 2, "skipUrlSync": True, "datasource": DS, "refresh": 2, "query": " ".join(sql.split()),
                                "current": {}, "options": [], "definition": " ".join(sql.split())}
-VARIABLES = {"availability": AVAILABILITY, "real_clock": REAL_CLOCK, "window": WINDOW, "psi_window": PSI_WINDOW, "limit_above": LIMIT_ABOVE, "limit_below": LIMIT_BELOW, "shadow": SHADOW_TITLE, "shadow_none": SHADOW_NONE, **{f"note_{k}": sql for k, sql in NOTES.items()}}
+VARIABLES = {"availability": AVAILABILITY, "real_clock": REAL_CLOCK, "window": WINDOW, "psi_window": PSI_WINDOW, "limit_above": LIMIT_ABOVE, "limit_below": LIMIT_BELOW, "shadow": SHADOW_TITLE, "shadow_none": SHADOW_NONE, "shadow_note": SHADOW_NOTE, **{f"note_{k}": sql for k, sql in NOTES.items()}}
 dashboard = {
     "uid": "bloodcast-operations", "title": "Operations · Prod", "tags": ["bloodcast"], "timezone": "utc", "schemaVersion": 39, "version": 1,
     "refresh": "__REFRESH__", "time": {"from": "__TIME_FROM__", "to": "__TIME_TO__"},
@@ -638,7 +647,7 @@ def one_line(sql):
 
 NAMES = ("AVAILABILITY", "PIPELINE", "LAST_RUN", "REAL_CLOCK", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "MAE", "PINBALL", "COVERAGE",
          "MISSES", "PSI", "NIGHTS", "FLOW_RUNS", "DECISIONS", "SWITCHES", "DISCARDS", "WINDOW", "PSI_WINDOW", "LIMIT_ABOVE", "LIMIT_BELOW",
-         "SHADOW_TITLE", "SHADOW_NONE", "WHO", "PROGRESS", "PERFORMANCE", "TRIAL_DEMAND", "TRIAL_RUNNING", "TRIAL_NIGHTS")
+         "SHADOW_TITLE", "SHADOW_NONE", "SHADOW_NOTE", "WHO", "PROGRESS", "PERFORMANCE", "TRIAL_DEMAND", "TRIAL_RUNNING", "TRIAL_NIGHTS")
 RULES = [([r], level) for r in ("error_too_high", "coverage_too_low", "demand_drift", "upper_misses", "lower_misses") for level in ("WARNING", "CRITICAL")]
 TO_POSTGRES = {one_line(globals()[n]): one_line(getattr(postgres, n)) for n in NAMES}
 TO_POSTGRES.update({one_line(NOTES[k]): one_line(postgres.NOTES[k]) for k in NOTES})
