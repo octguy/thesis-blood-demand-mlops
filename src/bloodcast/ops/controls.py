@@ -42,14 +42,22 @@ def _previous_champion(ctx: Context, state: dict) -> tuple[str, dict, str]:
         (state["champion"],),
     )
     version = json.loads(row[0]["details"]).get("replaced") if row else None
+    if ctx.ops.get("policy"):  # a scheduled refit takes over without a promotion: its training says which version it replaced
+        fitted = ctx.store.query("SELECT details FROM model_events WHERE event='train' AND model_version=?", (state["champion"],))
+        details = json.loads(fitted[0]["details"]) if fitted else {}
+        version = details.get("replaced") if details.get("role") == "champion" else version
     if not version:
         raise ValueError(f"Champion v{state['champion']} không có phiên bản trước để quay về.")
     train = ctx.store.query(
-        "SELECT rowid, date FROM model_events WHERE event='train' AND model_version=? ORDER BY rowid DESC LIMIT 1",
+        "SELECT rowid, date, details FROM model_events WHERE event='train' AND model_version=? ORDER BY rowid DESC LIMIT 1",
         (version,),
     )
     if not train:
         raise ValueError(f"Không tìm thấy lần train của v{version}.")
+    if policy := ctx.ops.get("policy"):  # the event names the model, whose settings stand in the configuration
+        details = json.loads(train[0]["details"])
+        spec = (policy.get("models") or {}).get(details["model"], ctx.ops["model"])
+        return version, spec, details.get("as_of", train[0]["date"])
     if version == state.get("initial_version"):
         return version, ctx.ops["model"], train[0]["date"]
     # A registered candidate always follows the gate that approved its settings.

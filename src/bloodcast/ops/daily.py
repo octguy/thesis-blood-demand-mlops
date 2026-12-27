@@ -1624,6 +1624,9 @@ def propose_challenger(
     và chạy shadow song song với champion trong các đêm `run_day` tiếp theo; nếu thắng shadow, `champion_spec`
     tự động cập nhật sang cấu hình mới.
     """
+    if ctx.ops.get("policy"):
+        raise RuntimeError("Hệ thống này tự so các mô hình trong cấu hình của nó khi có cảnh báo, nên không nhận ứng viên từ ngoài. "
+                           "Muốn thêm một mô hình thì chọn nó bằng một nghiên cứu, rồi đưa vào policy.models của cấu hình")
     validate_candidate(candidate_model, ctx.frame.columns)
     st = ctx.store.get_state()
     if not st:
