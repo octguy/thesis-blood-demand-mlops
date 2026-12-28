@@ -374,7 +374,8 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
     evaluation that came before that one (protocol, change 47)."""
     train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
-        train, model_spec(ctx, spec), as_of.date(), {"day": str(T.date()), "reason": reason, **_identity_tags(ctx)},
+        train, model_spec(ctx, spec), as_of.date(),
+        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train)},
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
         labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered")

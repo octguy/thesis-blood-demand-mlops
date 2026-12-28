@@ -16,7 +16,7 @@ Bảng:
                  khi cấu hình có `policy` (ops/policies.py): thêm comparison, proposal, refit_invalid, refit_blocked
 - night_runs:    (runner, runner_id, log_url: cái gì đã chạy đêm đó, mã của nó, chỗ xem nhật ký) siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
 - night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
-                 toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
+                 toàn bộ đặc trưng), hiệu chỉnh, dự báo 7 và 30 ngày, số giây từng bước; ghi trong cùng giao dịch của đêm
 - received_days: SHA-256 của mỗi ngày dữ liệu đã nhận, để biết ngày nào mới, đến muộn hay bị sửa
 - data_versions: phiên bản dữ liệu (DVC) của mỗi đêm, công thức chạy lại đêm đó và lần chạy MLflow của nó
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS night_details (
     forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
     rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
     imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
-    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT, baseline TEXT
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT, baseline TEXT, outlook TEXT
 );
 CREATE TABLE IF NOT EXISTS received_days (
     date TEXT PRIMARY KEY, sha256 TEXT NOT NULL
@@ -110,7 +110,7 @@ RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events
 ADDED_COLUMNS = {
     "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
     **{table: ("recorded_at",) for table in RECORDED},
-    "night_details": ("recorded_at", "evidence", "baseline"),
+    "night_details": ("recorded_at", "evidence", "baseline", "outlook"),
     "night_runs": ("runner", "runner_id", "log_url"),
 }
 
@@ -276,6 +276,16 @@ class Store:
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         return database.query(self.conn, sql, params)
+
+    def outlooks(self, first: str = "0001-01-01", last: str = "9999-12-31") -> dict:
+        """Plans as issued, including when a read-only client opens a pre-upgrade store."""
+        if "outlook" not in _columns(self.conn, "night_details"):
+            return {}
+        rows = self.query(
+            "SELECT forecast_date, outlook FROM night_details WHERE forecast_date BETWEEN ? AND ? AND outlook IS NOT NULL",
+            (first, last),
+        )
+        return {r["forecast_date"]: json.loads(r["outlook"]) for r in rows}
 
     def commit(self) -> None:
         self.conn.commit()

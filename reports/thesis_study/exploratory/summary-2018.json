@@ -1,0 +1,216 @@
+{
+  "year": 2018,
+  "days": 364,
+  "warm_score": 3.4971173243137263,
+  "calendar_fits": 5,
+  "pool_events": {
+    "comparison": 1,
+    "proposal": 1,
+    "shadow start": 1
+  },
+  "metrics": {
+    "untouched_trial": {
+      "checks": {
+        "unconfirmed": 7,
+        "no_degradation": 13,
+        "trigger": 5,
+        "in_trial": 20,
+        "low_impact": 1,
+        "end_of_run": 3
+      },
+      "weeks_with_drift": 49,
+      "changed": {
+        "level_90": 44,
+        "exog_max_temp": 8,
+        "exog_min_temp": 11,
+        "dev_roll_mean_7": 30,
+        "dev_lag_1": 8,
+        "dev_lag_2": 8,
+        "dev_lag_3": 7
+      },
+      "extra_fits": 5,
+      "outcomes": {
+        "2018-03-19": {
+          "start": "2018-02-19",
+          "version": "2018-01-01",
+          "n": 28,
+          "champion_sum": 84.34947330799454,
+          "candidate_sum": 84.56821935965098,
+          "training_hash": "8cc5fa0fd6df5c76e1d1c00ce433fc96ab55b8ede5c905f77f141d1bf8b0e96b",
+          "trained_through": "2018-02-18",
+          "distance": 0.931989058943588,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.0124811895712336,
+          "candidate_pinball": 3.0202935485589637
+        },
+        "2018-05-14": {
+          "start": "2018-04-16",
+          "version": "2018-01-01",
+          "n": 28,
+          "champion_sum": 93.45907214534927,
+          "candidate_sum": 95.16704566468016,
+          "training_hash": "4627ad9a610164ce7cd14cffd54cc8c9aaa8fab476ca23244b6c8a760187379e",
+          "trained_through": "2018-04-15",
+          "distance": 0.8450216889012151,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.3378240051910453,
+          "candidate_pinball": 3.398823059452863
+        },
+        "2018-07-02": {
+          "start": "2018-06-04",
+          "version": "2018-01-01",
+          "n": 28,
+          "champion_sum": 91.21044940939278,
+          "candidate_sum": 92.79892723196917,
+          "training_hash": "6a037ee1f3ae346120f0c65e9abebbf6897a50fd417a05733bed32b26a9fa4ec",
+          "trained_through": "2018-06-03",
+          "distance": 0.5887090273476361,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.2575160503354565,
+          "candidate_pinball": 3.314247401141756
+        },
+        "2018-08-20": {
+          "start": "2018-07-23",
+          "version": "2018-01-01",
+          "n": 28,
+          "champion_sum": 76.28768777324949,
+          "candidate_sum": 75.66025243641565,
+          "training_hash": "e2b459fbeab5d294b910a5a1fc3badaa5cf6d4769133b8b07543692c3da1bdb3",
+          "trained_through": "2018-07-22",
+          "distance": 0.5226409371431104,
+          "tolerance": 2.595800950768448,
+          "status": "review",
+          "champion_pinball": 2.724560277616053,
+          "candidate_pinball": 2.70215187272913
+        },
+        "2018-10-22": {
+          "start": "2018-09-24",
+          "version": "2018-07-23",
+          "n": 28,
+          "champion_sum": 107.97531125520193,
+          "candidate_sum": 108.76976470363158,
+          "training_hash": "b36ab5ab1fa50e294d84f411b41e8c5d3c5c8e7f399e673d51e1532f8fc5922a",
+          "trained_through": "2018-09-23",
+          "distance": 0.3328462656344301,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.856261116257212,
+          "candidate_pinball": 3.884634453701128
+        }
+      },
+      "used": 133,
+      "delta_used": -0.008901501165163861,
+      "pinball": 3.908306289991209,
+      "mae": 12.171950883101125,
+      "served_pinball": 3.929800050779889,
+      "coverage": 0.7939560439560439
+    },
+    "scheduled_trial": {
+      "checks": {
+        "unconfirmed": 5,
+        "no_degradation": 6,
+        "trigger": 4,
+        "in_trial": 16,
+        "recent_fit": 13,
+        "scheduled_soon": 3,
+        "end_of_run": 2
+      },
+      "weeks_with_drift": 49,
+      "changed": {
+        "level_90": 44,
+        "exog_max_temp": 8,
+        "exog_min_temp": 11,
+        "dev_roll_mean_7": 30,
+        "dev_lag_1": 8,
+        "dev_lag_2": 8,
+        "dev_lag_3": 7
+      },
+      "extra_fits": 4,
+      "outcomes": {
+        "2018-03-19": {
+          "start": "2018-02-19",
+          "version": "2018-01-01",
+          "n": 28,
+          "champion_sum": 84.34947330799454,
+          "candidate_sum": 84.56821935965098,
+          "training_hash": "8cc5fa0fd6df5c76e1d1c00ce433fc96ab55b8ede5c905f77f141d1bf8b0e96b",
+          "trained_through": "2018-02-18",
+          "distance": 0.931989058943588,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.0124811895712336,
+          "candidate_pinball": 3.0202935485589637
+        },
+        "2018-05-28": {
+          "start": "2018-04-30",
+          "version": "2018-04-01",
+          "n": 28,
+          "champion_sum": 98.63519076170887,
+          "candidate_sum": 98.90354511987876,
+          "training_hash": "fe046fc796592f002c0cea80bf9fd36900d9d45298b2702ed9a1db3bd5508a8e",
+          "trained_through": "2018-04-29",
+          "distance": 0.5376992943266863,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.522685384346745,
+          "candidate_pinball": 3.5322694685670983
+        },
+        "2018-08-27": {
+          "start": "2018-07-30",
+          "version": "2018-06-30",
+          "n": 28,
+          "champion_sum": 84.12479293839249,
+          "candidate_sum": 84.50508565207515,
+          "training_hash": "95c4ae708726edc96b09f1bc1fb30e673558e1eb8b53482d6f0e1fc231ed2774",
+          "trained_through": "2018-07-29",
+          "distance": 0.3555047295535155,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.0044568906568747,
+          "candidate_pinball": 3.0180387732883984
+        },
+        "2018-11-26": {
+          "start": "2018-10-29",
+          "version": "2018-09-28",
+          "n": 28,
+          "champion_sum": 86.14210890226755,
+          "candidate_sum": 86.6747674490858,
+          "training_hash": "eb81e934ee6602e82ad94834f31cfc4d58aaed6fb0a3608ad44d03e78a6a69bf",
+          "trained_through": "2018-10-28",
+          "distance": 0.6660097674471177,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 3.0765038893666983,
+          "candidate_pinball": 3.0955274088959217
+        }
+      },
+      "used": 0,
+      "delta_used": null,
+      "pinball": 3.9101997118552863,
+      "mae": 12.170652957153582,
+      "served_pinball": 3.922976269556173,
+      "coverage": 0.8021978021978022
+    },
+    "untouched": {
+      "pinball": 3.911558761570788,
+      "mae": 12.16794905821367,
+      "served_pinball": 3.9362686201097015,
+      "coverage": 0.7967032967032966
+    },
+    "scheduled": {
+      "pinball": 3.9101997118552863,
+      "mae": 12.170652957153582,
+      "served_pinball": 3.922976269556173,
+      "coverage": 0.8021978021978022
+    },
+    "pool": {
+      "pinball": 3.9101997118552863,
+      "mae": 12.170652957153582,
+      "served_pinball": 3.922976269556173,
+      "coverage": 0.8021978021978022
+    }
+  }
+}

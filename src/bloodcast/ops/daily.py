@@ -59,7 +59,7 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import DataValidationError, validate
-from . import baseline, calibration, database, design, evidence, received, records
+from . import baseline, calibration, database, design, evidence, outlook, received, records
 from .candidates import validate_candidate
 from .lineage import Decisions, service_periods
 from .monitor import PSI, evaluate_rules, psi
@@ -510,6 +510,12 @@ def load_context(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
     received.limit_rows(ops, pcfg["source"])
+    if "feature_drift" in ops and (
+        ops["feature_drift"] not in ("observe", "trial") or not ops.get("daily_feed")
+        or not ops.get("policy") or pcfg["source"]["name"] != "zenodo_platelet"
+        or pcfg["features"].get("same_day_exogenous")
+    ):
+        raise ValueError("feature_drift needs observe or trial, a Zenodo daily_feed policy and lagged weather")
     if ops.get("policy"):
         policies.check_features(ops, pcfg)
     if source_path is not None:
@@ -725,6 +731,7 @@ def _register_evaluated(
             **({"gate_id": gate_id} if gate_id else {}),
             **({"champion_version": champion_version} if champion_version else {}),
             **_identity_tags(ctx),
+            **evidence.fit_params(ctx, day, train),
             "evaluation": "initial_validation"
             if champion_score is None
             else "quality_gate",
@@ -1437,6 +1444,7 @@ def _run_day(ctx: Context, T) -> dict:
                 replace=True,
             )
 
+    plan = None if ctx.study_protocol else outlook.issue(ctx, T, out["champion"])
     step("write")
     if ctx.inference_trace_destination is not None:
         # Export the traces before the commit: a night killed after it is not run again, so nobody could make them later.
@@ -1486,6 +1494,7 @@ def _run_day(ctx: Context, T) -> dict:
                                        for k, c in used_calibration.items()}),
             "step_seconds": json.dumps(step.seconds),
             "baseline": json.dumps(_simple(ctx, T)),
+            "outlook": json.dumps(plan, allow_nan=False) if plan else None,
             "evidence": development.MARK if development.enabled() else None,
         },
     )
@@ -1499,6 +1508,17 @@ def _run_day(ctx: Context, T) -> dict:
                        for role, v in (("champion", champion), ("challenger", challenger)) if v},
             "calibration_q": {role: c["q"] for role, c in used_calibration.items()}, "forecasts": out,
         }
+        if ctx.ops.get("feature_drift") and not ctx.study_protocol and evidence.public(ctx):
+            from . import feature_drift
+
+            try:
+                recipe["feature_drift"], _ = feature_drift.night(
+                    ctx, T, st, champion, champion_spec, champion_trained_until, challenger,
+                    registry.columns(champion), lambda frame: registry.predict(champion, frame),
+                )
+            except (ValueError, ArithmeticError, RuntimeError) as exc:
+                night_log.exception("Feature drift check failed, keeping the issued forecast")
+                recipe["feature_drift"] = {"error": type(exc).__name__}
         store.insert("data_versions", {
             "forecast_date": str(T.date()), "dvc_md5": ctx.data_version["dvc_md5"],
             "file_sha256": ctx.data_version["sha256"], "last_data_date": str(ctx.source_rows.index[-1].date()),

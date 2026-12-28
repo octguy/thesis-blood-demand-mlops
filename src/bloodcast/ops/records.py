@@ -395,6 +395,11 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     tags = {"outcome": status, "trigger": trigger(reason), "data_through": params["train_end"],
             "data_id": labelled(source_name(ctx.pcfg["source"]), params.get("data_dvc_md5") or params.get("data_sha256")) or "not recorded"}
     text = f"{_why(ctx.ops, reason)}. Học dữ liệu từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
+    if "history_days" in params:
+        text += (f" Học từ đầu trên toàn bộ lịch sử đủ điều kiện trước {params['fit_as_of']}. "
+                 f"Nguồn từ {params['source_start']} đến {params['source_end']} có {params['n_source']} dòng. "
+                 f"Trong {params['history_days']} ngày lịch, loại {params['excluded_features']} ngày thiếu đầu vào "
+                 f"và {params['excluded_labels']} ngày còn lại thiếu nhãn dùng được.")
     if params.get("evaluation"):
         text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
                  "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")

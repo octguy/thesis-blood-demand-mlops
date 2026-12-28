@@ -16,6 +16,7 @@ import streamlit as st
 
 from bloodcast import hospital, months, tour
 from bloodcast import reliability as rel
+from bloodcast.ops.outlook import HORIZONS, WEEKS
 from bloodcast.ops.store import SNAPSHOT_DAYS
 
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
@@ -76,6 +77,13 @@ STYLE = """
 .bc .k s,.bc .skip s{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--inside)}.bc s.empty{border-radius:2px}
 .bc .k s.above{background:var(--above)}.bc .k s.below{background:var(--below)}
 .bc .skip{font-size:13px;color:var(--muted);margin-top:6px}
+.bo{display:grid;grid-template-columns:1fr 1fr;gap:12px;color:var(--text);font-size:14px}
+.bo section{border:1px solid var(--border);border-radius:10px;padding:14px 18px}
+.bo small{display:block;color:var(--muted);font-size:13px}
+.bo strong{display:block;font-size:22px;margin:6px 0;font-weight:600}
+.bm .bar{width:44%}.bm .bar i{display:block;height:8px;background:var(--muted);border-radius:2px}
+.bm .week th,.bm .week td{border-bottom:2px solid var(--muted)}
+@media(max-width:480px){.bo{grid-template-columns:1fr;gap:8px}.bo section{padding:10px 14px}.bm .bar{width:26%}}
 .bm{color:var(--text);font-size:14px;line-height:1.35}
 .bm .d{font-weight:600;font-size:17px;margin-bottom:8px}
 .bm .d:focus:not(:focus-visible){outline:0}.bm .note{font-size:13px;color:var(--muted);margin-bottom:8px}
@@ -306,6 +314,36 @@ def month_page(name: str, days: pd.DataFrame, mode: str = "light") -> str:
 {_days_table(days)}</div>"""
 
 
+def _outlook(plan: dict, first: pd.Timestamp) -> None:
+    cards = []
+    for n in HORIZONS:
+        period = plan["periods"][str(n)]
+        last = pd.Timestamp(period["through"])
+        detail = "Chưa đủ kỳ để ước tính khoảng cho tổng."
+        if "lower" in period:
+            detail = f'Khoảng tham khảo cho tổng<br>{_bags(period["lower"])} – {_bags(period["upper"])}'
+        cards.append(f"""<section><b>{n} ngày tới</b><small>{first:%d/%m/%Y} – {last:%d/%m/%Y}</small>
+<strong>{_bags(period["total"])}</strong><small>{detail}</small></section>""")
+    st.markdown("**Tổng nhu cầu dự kiến · Thử nghiệm**")
+    st.html(f'<div class="bo" style="{_colours(_mode())}">{"".join(cards)}</div>')
+    st.caption("Hai kỳ cùng bắt đầu từ ngày trên thẻ. Kỳ 30 ngày gồm đúng 30 ngày liên tiếp, không theo tháng dương lịch. "
+               "Khoảng tham khảo dựa trên sai số của tổng các kỳ trước, với mục tiêu bao phủ 8 trong 10 kỳ. "
+               "Cảnh báo trên thẻ chỉ áp dụng cho dự báo một ngày.")
+    with st.expander("Xem dự báo từng ngày", on_change="rerun") as panel:
+        if not panel.open:
+            return
+        st.caption(f"Ngày đầu dùng dự báo trên thẻ. Các ngày sau dùng trung bình cùng thứ trong {WEEKS} tuần qua, "
+                   "bỏ qua ngày thiếu số. Đường kẻ đậm đánh dấu hết 7 ngày đầu.")
+        peak = max(1, max(plan["daily"]))
+        rows = []
+        for i, bags in enumerate(plan["daily"]):
+            day = first + i * rel.DAY
+            rows.append(f"""<tr class="{'week' if i == 6 else ''}"><th scope="row">{day:%d/%m} · {WEEKDAYS[day.day_of_week]}</th>
+<td class="bar" aria-hidden="true"><i style="width:{100 * bags / peak:.1f}%"></i></td><td>{bags:.0f}</td></tr>""")
+        st.html(f"""<div class="bm" style="{_colours(_mode())}"><table><thead><tr><th scope="col">Ngày</th>
+<th colspan="2" scope="col">Dự kiến (túi)</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>""")
+
+
 def _monthly(snap: dict, target: pd.Timestamp) -> None:
     with st.expander("Xem theo tháng", on_change="rerun") as panel:
         if not panel.open:
@@ -398,7 +436,9 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     with st.container(horizontal=True, vertical_alignment="center", gap="small", key="bc_title"):
         st.subheader(f"Dự báo nhu cầu {product}", anchor=False, width="content")
         tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}", state.get("reference_mae"))
-    st.caption("Không phải số lượng cần đặt hàng.")
+    tomorrow = today is None or seen.target == today.normalize() + rel.DAY
+    label = "Dự báo cho ngày mai. " if tomorrow and snap.get("outlook") else ""
+    st.caption(label + "Không phải số lượng cần đặt hàng.")
     if "review_actual" in snap:
         actual = snap["review_actual"]
         if actual is None:
@@ -413,6 +453,8 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         value = "ghi “Chưa biết”" if item["total"] is None else f"nhập {_bags(item['total'])}"
         st.write(f"**{pd.Timestamp(item['day']):%d/%m}** đã {value}, dùng từ dự báo ngày {pd.Timestamp(item['first_night']):%d/%m/%Y}.")
     _entry_link(env, product)
+    if (plan := snap.get("outlook")) and plan["first"] == str(seen.target.date()) and seen.missing != "forecast":
+        _outlook(plan, seen.target)
     if overlay_on():
         _definitions(seen, state)
     with st.container(key="bc_month"):

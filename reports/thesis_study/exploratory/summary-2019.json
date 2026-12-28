@@ -1,0 +1,151 @@
+{
+  "year": 2019,
+  "days": 363,
+  "warm_score": 3.955868300176436,
+  "calendar_fits": 5,
+  "pool_events": {
+    "comparison": 2,
+    "proposal": 2,
+    "shadow start": 2,
+    "switch": 2
+  },
+  "metrics": {
+    "untouched_trial": {
+      "checks": {
+        "unconfirmed": 4,
+        "trigger": 2,
+        "in_trial": 8,
+        "missing": 3,
+        "no_degradation": 28,
+        "mixed_versions": 2,
+        "end_of_run": 2
+      },
+      "weeks_with_drift": 49,
+      "changed": {
+        "level_90": 48,
+        "exog_min_temp": 8,
+        "dev_lag_1": 11,
+        "dev_lag_2": 9,
+        "dev_roll_mean_7": 27,
+        "dev_lag_3": 7,
+        "exog_max_temp": 9,
+        "exog_rainy": 2
+      },
+      "extra_fits": 2,
+      "outcomes": {
+        "2019-03-06": {
+          "start": "2019-02-05",
+          "version": "2019-01-01",
+          "n": 28,
+          "champion_sum": 128.65521170004007,
+          "candidate_sum": 128.7878845908603,
+          "training_hash": "7dd923a654c34163506a06b830c76e22e0b8dfdf54816ee3ee902b6fde5f95d1",
+          "trained_through": "2019-02-04",
+          "distance": 1.3246672380969744,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 4.594828989287145,
+          "candidate_pinball": 4.599567306816439
+        },
+        "2019-11-26": {
+          "start": "2019-10-29",
+          "version": "2019-01-01",
+          "n": 28,
+          "champion_sum": 118.92321427253553,
+          "candidate_sum": 118.42138207730837,
+          "training_hash": "a4e1820101323c66bc765bfe87a3b7aa854051fb18af57b47798d683bdc9f1cb",
+          "trained_through": "2019-10-28",
+          "distance": 1.2969738152764017,
+          "tolerance": 2.595800950768448,
+          "status": "review",
+          "champion_pinball": 4.247257652590554,
+          "candidate_pinball": 4.229335074189584
+        }
+      },
+      "used": 35,
+      "delta_used": 0.11020686762259402,
+      "pinball": 4.796924295876195,
+      "mae": 14.392520172546504,
+      "served_pinball": 4.75308001630079,
+      "coverage": 0.790633608815427
+    },
+    "scheduled_trial": {
+      "checks": {
+        "unconfirmed": 2,
+        "trigger": 2,
+        "in_trial": 8,
+        "missing": 3,
+        "recent_fit": 13,
+        "no_degradation": 18,
+        "mixed_versions": 2,
+        "end_of_run": 1
+      },
+      "weeks_with_drift": 49,
+      "changed": {
+        "level_90": 48,
+        "exog_min_temp": 8,
+        "dev_lag_1": 11,
+        "dev_lag_2": 9,
+        "dev_roll_mean_7": 27,
+        "dev_lag_3": 7,
+        "exog_max_temp": 9,
+        "exog_rainy": 2
+      },
+      "extra_fits": 2,
+      "outcomes": {
+        "2019-03-06": {
+          "start": "2019-02-05",
+          "version": "2019-01-01",
+          "n": 28,
+          "champion_sum": 128.65521170004007,
+          "candidate_sum": 128.7878845908603,
+          "training_hash": "7dd923a654c34163506a06b830c76e22e0b8dfdf54816ee3ee902b6fde5f95d1",
+          "trained_through": "2019-02-04",
+          "distance": 1.3246672380969744,
+          "tolerance": 2.595800950768448,
+          "status": "reject",
+          "champion_pinball": 4.594828989287145,
+          "candidate_pinball": 4.599567306816439
+        },
+        "2019-11-26": {
+          "start": "2019-10-29",
+          "version": "2019-09-28",
+          "n": 28,
+          "champion_sum": 119.36217749553657,
+          "candidate_sum": 118.42138207730837,
+          "training_hash": "a4e1820101323c66bc765bfe87a3b7aa854051fb18af57b47798d683bdc9f1cb",
+          "trained_through": "2019-10-28",
+          "distance": 0.698710307181214,
+          "tolerance": 2.595800950768448,
+          "status": "review",
+          "champion_pinball": 4.262934910554877,
+          "candidate_pinball": 4.229335074189584
+        }
+      },
+      "used": 31,
+      "delta_used": 0.05420264247327289,
+      "pinball": 4.806684236394907,
+      "mae": 14.419982271329797,
+      "served_pinball": 4.770770430184517,
+      "coverage": 0.8071625344352618
+    },
+    "untouched": {
+      "pinball": 4.786298289356111,
+      "mae": 14.387788681628079,
+      "served_pinball": 4.750222980945711,
+      "coverage": 0.7961432506887053
+    },
+    "scheduled": {
+      "pinball": 4.802055360591404,
+      "mae": 14.425009126900903,
+      "served_pinball": 4.767351604760977,
+      "coverage": 0.8071625344352618
+    },
+    "pool": {
+      "pinball": 4.816598667358381,
+      "mae": 14.402069548440394,
+      "served_pinball": 4.777815498660501,
+      "coverage": 0.7961432506887053
+    }
+  }
+}

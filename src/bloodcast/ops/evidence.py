@@ -31,6 +31,21 @@ def public(ctx):
     )
 
 
+def fit_params(ctx, before, train):
+    """Account for each day once, at the fit cutoff even for a candidate registered later."""
+    if not public(ctx) or ctx.source_rows is None:
+        return {}
+    source = ctx.source_rows.index
+    seen = source[source < before]
+    days = int((ctx.total.index < before).sum())
+    features = int((ctx.frame.index < before).sum())
+    return {
+        "fit_as_of": str(before.date()), "fit_method": "from_scratch", "train_window": "expanding",
+        "source_start": str(seen[0].date()), "source_end": str(seen[-1].date()), "n_source": len(seen),
+        "history_days": days, "excluded_features": days - features, "excluded_labels": features - len(train),
+    }
+
+
 def training_experiment(name, private, evaluations=None):
     """Select the training experiment. Private artifacts may only be written to PRIVATE_REPORTS.
 
