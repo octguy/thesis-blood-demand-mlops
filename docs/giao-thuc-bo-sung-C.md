@@ -16,3 +16,4 @@ Khóa trước phép thử, ngày 28/12/2026. Không đổi cách vận hành ha
 ## Thay đổi
 
 - 28/12/2026, sau khóa `b08fb3955ec5fd00f78a2769d6a8fd465a67e76d`, theo yêu cầu của chủ đề tài, bỏ G7 (chưa chạy) và G10 (đã chạy mô phỏng, bỏ trước khi dùng kết quả). Không giữ chương trình hay bảng của hai phần này. Giữ nguyên quy tắc G8 và G9. Hai phép còn lại là kiểm tra từng trường hợp, không có phép so chính về trung bình, nên không lấy mẫu lại hay hiệu chỉnh Holm.
+- 28/12/2026, sau lượt đọc tệp giả lập G8, tách riêng trường hợp dừng nhưng báo sai ngày thiếu. Lý do là chỉ xét có ngày trong thông báo sẽ tính cả trường hợp chỉ sai ngày là từ chối rõ. Báo cả hai cách đếm. Đối chiếu thêm với cột gốc theo lịch liên tục để bản sạch cũng được kiểm tra độc lập.
