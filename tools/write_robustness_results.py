@@ -626,6 +626,7 @@ def faults():
     add(
         "### T7. Nếu lỗi dữ liệu hiếm, hệ thống còn giúp được gì?",
         f"Nhóm đưa từng loại lỗi vào ngày 15 của từng tháng, {int(weekly.loc['C'].injections)} lần mỗi loại mỗi năm. Giả sử tác động cộng dồn, số thao tác bằng số thao tác khi không lỗi cộng số lỗi nhân với số thao tác thêm cho mỗi lỗi. Hai bảng đầu dùng lỗi thiếu một ngày.",
+        "S1, B và C ở T7 và các bảng lỗi dùng quy tắc lúc nghiên cứu (hỏi tổng mới nhất bằng 0 hoặc trên 5 lần mức nền). Số thao tác chưa tính [giới hạn dưới bổ sung ngày 28/12/2026](so-can-cu.md).",
         "**Bảng T7a. Thao tác của người mỗi năm** (số liệu 2019)\n\n"
         + table(
             ["Cách", "Năm không có lỗi", "Thêm cho mỗi lỗi"],

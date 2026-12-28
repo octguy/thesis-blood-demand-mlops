@@ -361,7 +361,7 @@ def spoiled(i: Inputs, T: pd.Timestamp, factor: float) -> tuple[pd.Series, list[
         before = y.loc[d - pd.Timedelta(days=window) : d - ONE_DAY]
         if len(before) < least:
             raise ValueError(f"No usual level for {d.date()}")
-        if policies.unusual(y[d] * factor, before.mean(), i.ratio):
+        if policies.study_unusual(y[d] * factor, before.mean(), i.ratio):
             stopped.append(d)
         else:
             y[d] *= factor

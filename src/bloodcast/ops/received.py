@@ -203,10 +203,34 @@ def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
     return {day: row for day, row in last.items() if row["emergency"] is None}
 
 
-def refuse_later(source: dict, last) -> None:
+class MissingWeeks(DataValidationError):
+    """Weekday reconstruction cannot identify these missing rows."""
+
+
+def check_weeks(latest, last) -> None:
+    """A whole week lost anywhere leaves the weekday sequence intact."""
+    short = (pd.Timestamp(last) - latest).days
+    if short >= 7:
+        raise MissingWeeks(f"Tệp Zenodo thiếu {short} dòng so với lịch dựng từ thứ trong tuần. "
+                           "Tệp không có cột ngày nên không xác định được vị trí thiếu. "
+                           "Kiểm tra số dòng từng tháng và đối chiếu với sổ gốc có ngày trước khi chạy lại.")
+
+
+def refuse_later(source: dict, last, store_path=None) -> None:
     """The file has no dates. The loader counts them from the weekdays, so a row entered twice is read as the same weekday
     of the next week, and every row after it moves too. `last`: the newest day that can have arrived by now."""
-    header, rows = merged(source, {})
+    try:
+        _, rows = merged(source, {})
+    except sources.ZenodoCalendarError as exc:
+        check_weeks(exc.last, last)
+        raise
+    if source["name"] == "zenodo_platelet" and (pd.Timestamp(last) - max(rows)).days >= 7:
+        latest = max(rows)
+        if store_path is not None:  # A static upstream file may be continued entirely by hand.
+            with log_for(store_path) as log:
+                entries = latest_entries(log, pd.Timestamp(last) + pd.Timedelta(days=1))
+            latest = max(latest, max(map(pd.Timestamp, entries), default=latest))
+        check_weeks(latest, last)
     if later := [day for day in rows if day > pd.Timestamp(last)]:
         raise LaterRow(later, pd.Timestamp(last))
 

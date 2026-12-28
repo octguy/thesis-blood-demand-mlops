@@ -397,7 +397,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <p class="hint">Chỉ cần khi sửa số đã có của ngày này. Số cũ vẫn được giữ trong nhật ký.</p></div>
 {tick if rows is None else ""}
 <button>Lưu</button>
-<p class="hint">Chỉ nhập tổng số túi trong ngày. Không nhập thông tin người bệnh.</p></form>
+<p class="hint">Chỉ nhập tổng số túi trong ngày. Không nhập thông tin người bệnh. Kiểm tra lại nếu tổng bằng 0, quá thấp hoặc quá cao so với các ngày trước.</p></form>
 <details class="card"{" open" if rows is not None else ""}><summary>Nhập nhiều ngày cùng lúc từ một bảng</summary>
 <form method="post" action="save-days" enctype="multipart/form-data">{token}
 <a href="template.csv" download>Tải bảng mẫu CSV</a>

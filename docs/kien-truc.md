@@ -33,6 +33,8 @@ flowchart LR
 
 Quy tắc nằm trong `src/bloodcast/ops/policies.py` (`policy.kind: pool`), con số nằm trong [cấu hình Production](../configs/public/ops_zenodo_prod2019.yaml), căn cứ nằm ở [sổ quyết định](so-can-cu.md). Chỉ cảnh báo `upper_misses` làm hệ thống hành động; các cảnh báo về sai số, độ phủ, nhu cầu thấp và PSI chỉ báo người. Trước 27/12/2026 Production chạy một thiết kế khác, "Adaptive 6" (chỉ Ridge); cấu hình Dev 2018 vẫn giữ vòng lặp của thiết kế đó để chạy lại các nghiên cứu cũ.
 
+Trước khi chấm điểm, đêm kiểm tra tổng mới nhất và các ngày đến trễ hoặc đã sửa. Với mức nền $m$ của các ngày trước đó và $r$ là `extreme_value_ratio` (5), hệ thống hỏi lại khi tổng bằng 0, dưới $m/r$ hoặc trên $m r$. Khi nhập tay cũng dùng quy tắc này. Việc xác nhận gắn với cả hai số cấp cứu và thường. Riêng tệp Zenodo chỉ có thứ, tháng và năm nên khi mất trọn tuần, hệ thống yêu cầu đối chiếu tệp gốc thay vì đoán ngày. Xem [cách phát lại](van-hanh.md) và [quy tắc của nghiên cứu](so-can-cu.md).
+
 Người xem mở trang thì hệ thống chỉ đọc kho, không chạy model. Vì vậy các trang nhẹ và không làm chậm `nightly`.
 
 ## Hai nơi chạy

@@ -177,3 +177,42 @@ def test_only_a_missing_day_can_be_answered_in_advance(monkeypatch):
     ops = {"simulation": {"answers": [{"day": "2018-06-03", "unknown": True, "by": "x"}]}}
     assert not flows._answer("c", ops, policies.UnusualValue(day(2), 0.0, 60.0, 5))
     assert not flows._answer("c", ops, policies.UnknownDays([day(2), day(3)])) and not flows._answer("c", {}, policies.UnknownDays([day(2)]))
+
+
+def test_replay_only_confirms_the_exact_public_file_after_a_stop(make, flow, monkeypatch):  # noqa: F811
+    y = demand(9)
+    y.loc[day(1)] = 6
+    path = Path(make.config("pool", 9, y=y))
+    ops = {**yaml.safe_load(path.read_text()), "daily_feed": True}
+    path.write_text(yaml.safe_dump(ops))
+    flows.bootstrap_flow.fn(str(path))
+    flows.nightly_flow.fn(str(path), "replay", until=str(day(1).date()))
+    with pytest.raises(policies.UnusualValue):
+        flows.nightly_flow.fn(str(path), "replay")
+    source = received.upstream(path)[1]
+    prefix = received.file_until(source, {}, day(2))
+    monkeypatch.setitem(flows.ZENODO_LOW_DAYS, str(day(1).date()), hashlib.sha256(prefix).hexdigest())
+    file = Path(source["path"])
+    original = file.read_bytes()
+    file.write_bytes(prefix.replace(b",0,6\n", b",1,5\n"))
+    with pytest.raises(policies.UnusualValue):
+        flows.nightly_flow.fn(str(path), "replay")
+    file.write_bytes(prefix)
+    with pytest.raises(policies.UnusualValue):
+        flows.nightly_flow.fn(str(path), "live", until=str(day(2).date()))
+    file.write_bytes(original)
+    flows.nightly_flow.fn(str(path), "replay")
+    assert [(e["day"], e["entered_by"]) for e in entry.history(path)] == [("2018-06-02", "scripted-operator")]
+
+
+def test_replay_checks_the_end_of_the_file_before_naming_missing_days(make, flow):  # noqa: F811
+    path = Path(make.config("pool", 19, y=demand(18)))
+    file = path.parent / "data.csv"
+    header, *lines = file.read_text().splitlines()
+    ops = {**yaml.safe_load(path.read_text()), "daily_feed": True, "source_nrows": len(lines)}
+    path.write_text(yaml.safe_dump(ops))
+    flows.bootstrap_flow.fn(str(path))
+    start = (day(4) - FIRST).days
+    file.write_text("\n".join([header, *lines[:start], *lines[start + 7:]]) + "\n")
+    with pytest.raises(policies.DataValidationError, match="thiếu 7 dòng"):
+        flows.nightly_flow.fn(str(path), "replay", until=str(day(18).date()))

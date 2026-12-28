@@ -349,6 +349,9 @@ def _definitions(seen: rel.Reliability, state: dict) -> None:
     if seen.compared_days >= rules.comparison_days:
         why.append(f"- trong {rules.comparison_days} ngày so được, dự báo sai nhiều hơn rõ ràng so với cách lấy trung bình 7 ngày: cả khoảng tin cậy 95% của phần chênh lệch nằm trên 0;")
     why[-1] = why[-1][:-1] + "."
+    check = ""
+    if (ratio := policy.get("extreme_value_ratio")) is not None:
+        check = f"**Kiểm tra số liệu.** Hệ thống hỏi lại khi tổng bằng 0, dưới 1/{ratio:g} hoặc trên {ratio:g} lần mức trung bình các ngày trước."
     with st.expander("Định nghĩa kỹ thuật"):
         st.markdown(f"""
 **Dự kiến dùng** là trung vị nhu cầu ước tính cho ngày ghi trên thẻ, dùng thông tin đến hết hôm trước.
@@ -367,6 +370,8 @@ Trên thẻ là {rules.window_days} ngày gần nhất có cả số đã dùng 
 **Chưa đủ ngày để nhận xét** là hệ thống chưa có đủ {window} ngày để xét cảnh báo lần đầu. **Chưa có kết luận** là không có cảnh báo nào nhưng thiếu dự báo hoặc thiếu số của hôm qua.
 
 **Ngày chưa có số:** để tính dự báo cho các ngày sau, mô hình dùng tạm số của cùng thứ tuần trước; nếu số đó cũng thiếu thì dùng số của ngày liền trước. Số tạm không dùng để huấn luyện hay chấm điểm, và không hiện trên trang.{" Trước đó hệ thống dừng lại và hỏi; chỉ khi có người ghi là chưa biết thì mới dự báo tiếp." if (policy.get("extreme_value_ratio") is not None) else ""}
+
+{check}
 
 ##### So với cách lấy trung bình 7 ngày
 
