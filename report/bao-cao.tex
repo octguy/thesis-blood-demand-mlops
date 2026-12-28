@@ -2,7 +2,7 @@
 % Biên dịch: xelatex bao-cao.tex (chạy 3 lần)
 \documentclass[a4paper,13pt]{extreport}
 \usepackage[top=3cm,bottom=3.5cm,left=3.5cm,right=2cm]{geometry}
-\usepackage{fontspec}
+\usepackage{fontspec,pdflscape}
 \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
 \usepackage{amsmath,graphicx,booktabs,tabularx,longtable,array,xcolor,enumitem,setspace,titlesec,caption,float,tikz,xurl}
 \usetikzlibrary{arrows.meta,positioning}
@@ -495,31 +495,16 @@ SQLite trên AWS & Hai nơi cùng đọc và ghi kho & PostgreSQL\\[3pt]
 Kubernetes (EKS) trên AWS & Riêng phần điều khiển đã có phí cố định hằng tháng & ECS\\\bottomrule
 \end{tabularx}\nguon{\raggedright \code{docs/so-can-cu.md}, \code{docs/giao-thuc-2019-v2.md}, \code{docs/giao-thuc-do-tin-cay.md}, \code{infra/ecs/README.md} và commit \code{a731175}\par}\end{table}
 
+\begin{landscape}
 \section{Kiến trúc}\label{sec:kientruc}
-Hình~\ref{fig:kientruc} mô tả bản Docker Compose trên một máy. Bản AWS thay Prefect và SQLite bằng dịch vụ của AWS (Bảng~\ref{tab:aws}).
-\begin{figure}[H]\centering
-\begin{tikzpicture}[every node/.style={font=\small},
- b/.style={draw,rounded corners=2pt,align=center,minimum height=1.05cm,text width=2.75cm,fill=blue!4},
- u/.style={b,fill=green!8},s/.style={b,fill=orange!10},>={Latex}]
-\node[s](data) at (0,0){Số liệu từng ngày\\(phiên bản DVC)};
-\node[b](pre) at (4,0){Prefect\\vòng lặp hằng đêm};
-\node[s](sql) at (8,0){Kho SQLite\\lịch sử chính thức};
-\node[b](mlf) at (4,-2.1){MLflow Production\\bản ghi, phiên bản};
-\node[b](api) at (8,-2.1){API chỉ đọc\\FastAPI};
-\node[b](gra) at (12,0){Grafana\\chỉ đọc};
-\node[b](prom) at (12,-2.1){Prometheus};
-\node[u](web) at (8,-4.2){Trang dự báo\\Streamlit};
-\node[u](nhap) at (0,2.1){Trang nhập số liệu\\có đăng nhập};
-\node[b,dashed](dev) at (0,-2.1){MLflow Dev\\bàn làm việc};
-\node[b,dashed](git) at (0,-4.2){Git, image\\mã và cấu hình};
-\draw[->](nhap)--(data);
-\draw[->](data)--(pre);\draw[->](pre)--(sql);\draw[<->](pre)--(mlf);
-\draw[->](sql)--(gra);\draw[->](sql)--(api);\draw[->](api)--(web);\draw[->](api)--(prom);\draw[->](prom)--(gra);
-\draw[->,dashed](dev)--(git);\draw[->,dashed](git)-|(2,-.35)--(2.45,-.35);
-\end{tikzpicture}
-\caption{Các thành phần và luồng dữ liệu của bản Docker Compose}\label{fig:kientruc}\nguon{tổng hợp từ mã nguồn và tệp Docker Compose. Nét đứt: phía phát triển}
+\begin{figure}[H]\centering\singlespacing
+\includegraphics[width=\linewidth]{../docs/figures/2026-12-28-fig-mlops-architecture.pdf}
+\caption[Kiến trúc hệ thống tại máy và trên AWS]{Kiến trúc hệ thống tại máy và trên AWS. Trang nhập số liệu chỉ có ở bản tại máy.}\label{fig:kientruc}
 \end{figure}
-Vòng lặp hằng đêm tải mô hình từ MLflow và đăng ký bản mới huấn luyện ở đó. Quyết định dùng bản nào được ghi vào kho SQLite trước, rồi mới đồng bộ sang MLflow. Trang dự báo đọc qua API. Grafana đọc trực tiếp kho SQLite và các chỉ số Prometheus. Trang nhập số liệu ghi vào một nhật ký số liệu riêng. Không màn hình nào của Production ghi vào lịch sử dự báo. Riêng phần trình diễn trên Dev có nút điều khiển, và cần khóa của người trình bày.
+\end{landscape}
+Trong Hình~\ref{fig:kientruc}, nhu cầu và thời tiết lấy từ Zenodo, còn ngày lễ lấy từ lịch riêng. Bản Docker Compose dùng Prefect và SQLite. Bản AWS dùng EventBridge và PostgreSQL (Bảng~\ref{tab:aws}).
+
+Vòng lặp hằng đêm tải mô hình từ MLflow và đăng ký bản mới huấn luyện ở đó. Quyết định dùng bản nào được ghi vào kho vận hành trước, rồi mới đồng bộ sang MLflow. Trang dự báo đọc qua API. Grafana đọc trực tiếp kho vận hành và các chỉ số Prometheus. Trang nhập số liệu ghi vào một nhật ký số liệu riêng. Không màn hình nào của Production ghi vào lịch sử dự báo. Riêng phần trình diễn trên Dev có nút điều khiển, và cần khóa của người trình bày.
 
 \subsection{Hai môi trường}
 \textbf{Dev} là môi trường phát triển. Cấu hình của nó chỉ nạp các dòng đến hết 31/12/2018. \textbf{Production} là môi trường vận hành, có cấu hình nạp đến hết năm 2019. Giới hạn này nằm ở bước đọc tệp, không phải ở quyền truy cập tệp. Mỗi môi trường có lịch sử riêng và một máy chủ MLflow riêng. Trong bản trình diễn, API đọc được kho của cả hai môi trường.
@@ -532,23 +517,9 @@ Một thay đổi đi từ Dev sang Production dưới dạng một commit và m
 \item \textbf{Đổi cách vận hành, danh sách mô hình hay tên mô hình:} không ghi tiếp vào kho cũ, kể cả khi có lý do. Phải bắt đầu một lịch sử mới.
 \end{itemize}
 
+\clearpage
 \section{Vòng lặp hằng đêm}\label{sec:dem}
-\begin{figure}[H]\centering
-\begin{tikzpicture}[node distance=.42cm,every node/.style={font=\small},
- b/.style={draw,rounded corners=2pt,align=center,minimum height=1.45cm,text width=2.05cm,fill=blue!4},>={Latex}]
-\node[b](a){1. Nhận số liệu, lưu phiên bản};
-\node[b,right=of a,fill=red!6](k){2. Kiểm tra. Có dấu hiệu sai thì dừng};
-\node[b,right=of k](c){3. Chấm dự báo cũ};
-\node[b,right=of c](d){4. Đếm ngày vượt, xét cảnh báo};
-\node[b,right=of d](e){5. Xét chạy song song, so, huấn luyện lại};
-\node[b,below=.75cm of e](f){6. Dự báo ngày $T$, chỉnh khoảng};
-\node[b,left=of f,fill=orange!10](g){7. Ghi vào kho trong một giao dịch};
-\node[b,left=of g,fill=orange!10](h){8. Đồng bộ MLflow};
-\draw[->](a)--(k);\draw[->](k)--(c);\draw[->](c)--(d);\draw[->](d)--(e);\draw[->](e)--(f);\draw[->](f)--(g);\draw[->](g)--(h);
-\end{tikzpicture}
-\caption{Các bước của một đêm}\label{fig:dem}\nguon{tổng hợp từ mã nguồn \code{ops/daily.py} và \code{ops/policies.py}}
-\end{figure}
-Mỗi đêm hoàn thành phát hành dự báo cho đúng một ngày $T$, từ số liệu đến hết ngày $T-1$. Hình~\ref{fig:dem} và các bước dưới đây là của cách C.
+Mỗi đêm hoàn thành phát hành dự báo cho đúng một ngày $T$, từ số liệu đến hết ngày $T-1$. Dưới đây là tám bước của cách C.
 \begin{enumerate}
 \item Hệ thống nhận số liệu của ngày $T-1$, cùng các ngày đến trễ hoặc vừa được sửa, rồi lưu tệp thành một phiên bản DVC. Tệp không đọc được, có dòng thừa hoặc có thay đổi chưa được chấp nhận thì đêm dừng ngay tại đây, trước khi lưu phiên bản.
 \item Số liệu được kiểm tra tiếp theo Mục~\ref{sec:kiemtra}. Nếu có dấu hiệu sai, đêm dừng. Không có gì được chấm hay huấn luyện từ số đó.
@@ -565,6 +536,14 @@ Khi Prefect chạy theo giờ thật, các đêm bị lỡ được chạy bù t
 
 Cách A dùng cùng vòng lặp: vẫn nhận số liệu, kiểm tra định dạng, chấm điểm và lưu. Nó không có phần dừng để hỏi người ở bước 2, không mở cảnh báo, và không có bước 5. Trong phép thử đưa lỗi vào, A là một chương trình riêng, đơn giản hơn (Mục~\ref{sec:dualoi}).
 
+Hình~\ref{fig:dem} trình bày các quyết định trong đêm. \emph{Champion} là mô hình đang dùng, \emph{shadow} là mô hình chạy song song để so với nó. Ngưỡng 2,6 túi trong hình đã được làm tròn (Mục~\ref{sec:vongdoi}). Hệ thống đăng ký bản học lại trên MLflow trước khi xét có dùng bản đó hay không.
+
+\clearpage
+\begin{figure}[p]\centering\singlespacing
+\includegraphics[width=\linewidth]{../docs/figures/2026-12-28-fig-daily-decision-tree.pdf}
+\caption[Cây quyết định trong một đêm của cách C]{Cây quyết định trong một đêm của cách C. Hệ thống hỏi khi tổng bằng 0, trên 5 lần hoặc dưới $1/5$ mức thường. Lượt gọi dự phòng lúc 20:30 chưa bật trên AWS.}\label{fig:dem}
+\end{figure}
+\clearpage
 \section{Kiểm tra số liệu và sửa số sai}\label{sec:kiemtra}
 \subsection{Khi nào đêm dừng}
 Bảng~\ref{tab:kiemtra} ghi quy tắc dùng trong nghiên cứu. Bản sửa ngày 28/12/2026 còn hỏi khi tổng dưới $1/5$ mức nền, kể cả khi nhập tay. Đêm kiểm tra cả ngày mới nhất, ngày đến trễ và ngày đã sửa.

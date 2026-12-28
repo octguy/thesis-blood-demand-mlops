@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 520" width="970" height="520">
+<defs><marker id="arr-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#334155"/></marker><marker id="arr-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1.8 L 9 5 L 1 8.2 z" fill="#1d4ed8"/></marker></defs>
+<rect width="970" height="520" fill="#ffffff"/>
+<line x1="234" y1="12" x2="234" y2="440" stroke="#cbd5e1" stroke-dasharray="3,3"/>
+<line x1="422" y1="12" x2="422" y2="440" stroke="#cbd5e1" stroke-dasharray="3,3"/>
+<line x1="798" y1="12" x2="798" y2="440" stroke="#cbd5e1" stroke-dasharray="3,3"/>
+<line x1="12" y1="165" x2="966" y2="165" stroke="#cbd5e1" stroke-width="0.9"/>
+<line x1="12" y1="311" x2="966" y2="311" stroke="#cbd5e1" stroke-width="0.9"/>
+<text x="140" y="26" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="12.4" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">1. Phát triển</text>
+<text x="328" y="26" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="12.4" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">2. CI/CD &amp; kiểm tra</text>
+<text x="610" y="26" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="12.4" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">3. Vận hành hằng đêm</text>
+<text x="892" y="26" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="12.4" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">4. Người dùng</text>
+<text x="32" y="96" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" font-style="normal" fill="#475569" text-anchor="middle">CODE</text>
+<text x="32" y="242" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" font-style="normal" fill="#475569" text-anchor="middle">MODEL</text>
+<text x="32" y="388" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" font-style="normal" fill="#475569" text-anchor="middle">DATA</text>
+<rect x="66" y="48" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="140" y="75.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Dev Workbench</text>
+<text x="140" y="89.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">notebook · thử nghiệm</text>
+<text x="140" y="103.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">MLflow Dev riêng</text>
+<text x="140" y="117.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">mọi thay đổi qua PR</text>
+<rect x="254" y="48" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="328" y="75.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">CI/CD &amp; Container</text>
+<text x="328" y="89.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">kiểm thử · quét lỗ hổng</text>
+<text x="328" y="103.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">image theo commit</text>
+<text x="328" y="117.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">tự triển khai lên AWS</text>
+<rect x="442" y="48" width="148" height="88" rx="3" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="516" y="75.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1d4ed8" text-anchor="middle">Lịch chạy 20:00</text>
+<text x="516" y="89.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">Prefect tại máy</text>
+<text x="516" y="103.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">EventBridge trên AWS</text>
+<text x="516" y="117.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">mỗi lúc một lượt</text>
+<rect x="630" y="48" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="704" y="75.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">FastAPI</text>
+<text x="704" y="89.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">API chỉ đọc</text>
+<text x="704" y="103.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">dự báo · chỉ số</text>
+<text x="704" y="117.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">Prometheus thu thập</text>
+<rect x="818" y="48" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="892" y="75.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Trang dự báo</text>
+<text x="892" y="89.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">Streamlit</text>
+<text x="892" y="103.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">nhân viên xem số túi,</text>
+<text x="892" y="117.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">khoảng, sai số gần đây</text>
+<rect x="66" y="194" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="140" y="221.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Cấu hình (YAML)</text>
+<text x="140" y="235.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">7 mô hình &amp; cột</text>
+<text x="140" y="249.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">ngưỡng, nhịp học lại</text>
+<text x="140" y="263.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">trạng thái: đã duyệt</text>
+<rect x="254" y="194" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="328" y="221.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Kiểm tra cấu hình</text>
+<text x="328" y="235.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">mỗi con số có căn cứ</text>
+<text x="328" y="249.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">khớp với nghiên cứu</text>
+<text x="328" y="263.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">sai thì không phát hành</text>
+<rect x="442" y="186" width="148" height="104" rx="3" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="516" y="214.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1d4ed8" text-anchor="middle">Vòng chạy đêm</text>
+<text x="516" y="228.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">kiểm tra số liệu · chấm</text>
+<text x="516" y="242.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">cảnh báo · so 7 mô hình</text>
+<text x="516" y="256.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">shadow · học lại 90 ngày</text>
+<text x="516" y="270.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#1e293b" text-anchor="middle">dự báo + chỉnh khoảng</text>
+<path d="M 630 201.5 V 274.5 A 74 7.5 0 0 0 778 274.5 V 201.5 Z" fill="#f8fafc" stroke="#334155" stroke-width="1.2"/><ellipse cx="704" cy="201.5" rx="74" ry="7.5" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="704" y="234.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Kho mô hình</text>
+<text x="704" y="248.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">MLflow Production</text>
+<text x="704" y="262.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">phiên bản · hồ sơ</text>
+<rect x="818" y="194" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="892" y="221.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Grafana</text>
+<text x="892" y="235.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">kỹ sư theo dõi</text>
+<text x="892" y="249.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">sai số · cảnh báo</text>
+<text x="892" y="263.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">từng đêm chạy</text>
+<rect x="66" y="340" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="140" y="367.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Nguồn dữ liệu</text>
+<text x="140" y="381.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">Zenodo (công khai)</text>
+<text x="140" y="395.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">nhu cầu tiểu cầu</text>
+<text x="140" y="409.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">thời tiết · ngày lễ</text>
+<path d="M 254 347.5 V 420.5 A 74 7.5 0 0 0 402 420.5 V 347.5 Z" fill="#f8fafc" stroke="#334155" stroke-width="1.2"/><ellipse cx="328" cy="347.5" rx="74" ry="7.5" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="328" y="380.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">DVC + R2</text>
+<text x="328" y="394.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">dữ liệu theo phiên bản</text>
+<text x="328" y="408.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">(ngoài Git / image)</text>
+<rect x="442" y="340" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="516" y="367.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Nhận &amp; tạo biến</text>
+<text x="516" y="381.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">lưu phiên bản từng đêm</text>
+<text x="516" y="395.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">chống rò rỉ tương lai</text>
+<text x="516" y="409.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">bỏ ngày điền khi học</text>
+<path d="M 630 347.5 V 420.5 A 74 7.5 0 0 0 778 420.5 V 347.5 Z" fill="#f8fafc" stroke="#334155" stroke-width="1.2"/><ellipse cx="704" cy="347.5" rx="74" ry="7.5" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="704" y="380.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Kho vận hành</text>
+<text x="704" y="394.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">SQLite · PostgreSQL</text>
+<text x="704" y="408.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">dự báo · quyết định</text>
+<rect x="818" y="340" width="148" height="88" rx="3" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+<text x="892" y="367.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="11.8" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Trang nhập số liệu</text>
+<text x="892" y="381.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">nhân viên nhập, sửa,</text>
+<text x="892" y="395.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">xác nhận số bất thường</text>
+<text x="892" y="409.1" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">chỉ ở bản tại máy</text>
+<path d="M 214 92 L 252 92" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="234" y="86" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">PR</text>
+<path d="M 402 92 L 440 92" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="422" y="86" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">deploy</text>
+<path d="M 778 78 L 816 78" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="798" y="72" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle"></text>
+<path d="M 214 238 L 252 238" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="234" y="232" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">spec</text>
+<path d="M 402 238 L 440 238" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="422" y="232" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">spec</text>
+<path d="M 214 384 L 252 384" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="234" y="378" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">DVC</text>
+<path d="M 402 384 L 440 384" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="422" y="378" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">pull</text>
+<path d="M 590 224 L 628 224" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="610" y="218" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">ghi</text>
+<path d="M 630 252 L 592 252" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="610" y="265" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">đọc</text>
+<path d="M 140 136 L 140 192" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="147" y="159" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="start">chốt cấu hình</text>
+<path d="M 140 340 L 140 284" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="147" y="305" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="start">backtest</text>
+<path d="M 516 136 L 516 184" fill="none" stroke="#1d4ed8" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arr-accent)"/>
+<text x="524" y="159" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.6" font-weight="700" font-style="normal" fill="#1d4ed8" text-anchor="start">chạy mỗi đêm</text>
+<path d="M 490 340 L 490 292" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="483" y="306" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="end">biến</text>
+<path d="M 552 290 L 552 322 L 670 322 L 670 342" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="610" y="306" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">ghi / đọc</text>
+<path d="M 738 343 L 738 284" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" stroke-dasharray="4,3" marker-end="url(#arr-dark)"/>
+<text x="745" y="306" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="start">đồng bộ</text>
+<path d="M 778 384 L 798 384 L 798 106 L 780 106" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<path d="M 798 238 L 816 238" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<circle cx="798" cy="238" r="2.8" fill="#334155"/>
+<path d="M 892 428 L 892 450 L 516 450 L 516 430" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
+<text x="704" y="445" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">số mới · số đã sửa hoặc xác nhận</text>
+<text x="14" y="488" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="start">Nét liền: luồng thực thi / dữ liệu chính   ·   Nét đứt: đồng bộ MLflow sau khi ghi kho vận hành   ·   Vùng xanh: vòng chạy đêm trung tâm</text>
+<text x="14" y="505" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="start">Tại máy: SQLite, Prefect.   Trên AWS: PostgreSQL, EventBridge, sao lưu lên S3, báo lỗi qua email.</text>
+</svg>

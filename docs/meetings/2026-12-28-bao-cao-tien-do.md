@@ -245,15 +245,17 @@ Cả sáu khoảng tin cậy của mức giảm pinball đều chứa 0. Khi b�
 
 ## 5. Hệ thống đang chạy ra sao?
 
-![Kiến trúc tại máy](../figures/2026-12-28-kien-truc.png)
+![Kiến trúc hệ thống Bloodcast](../figures/2026-12-28-fig-mlops-architecture.png)
 
-*Hình 4. Bản chạy tại máy dùng SQLite và Prefect. Trang nhập ghi vào nhật ký riêng. AWS dùng PostgreSQL và lịch EventBridge, không có trang nhập.*
+*Hình 4. Kiến trúc hệ thống tại máy và trên AWS. Trang nhập số liệu chỉ có ở bản tại máy. Nhu cầu và thời tiết lấy từ Zenodo, ngày lễ lấy từ lịch riêng.*
+
+![Cây quyết định trong một đêm của cách C](../figures/2026-12-28-fig-daily-decision-tree.png)
+
+*Hình 5. Một đêm của cách C. Hệ thống hỏi khi tổng bằng 0, trên 5 lần hoặc dưới 1/5 mức thường. Lượt gọi dự phòng lúc 20:30 chưa bật trên AWS.*
 
 **Mỗi đêm**, hệ thống nhận số thật, kiểm tra, chấm dự báo đã phát, cập nhật cảnh báo, xét việc học và đổi mô hình, rồi ghi dự báo hôm sau cùng căn cứ. Chỉ cảnh báo vượt cận trên dẫn tới so mô hình. Các cảnh báo khác chỉ báo người trực.
 
-![Các bước của một đêm](../figures/2026-12-28-vong-dem.png)
-
-*Hình 5. Một đêm của C. Chỉ C xét đổi mô hình ở bước 5. B cũng học lại theo lịch. Ở bước 2, ứng dụng hỏi khi tổng bằng 0, trên 5 lần hoặc dưới 1/5 mức thường.*
+Trong Hình 5, *champion* là mô hình đang dùng, *shadow* là mô hình chạy song song để so với nó. Mức 2,6 túi trong hình được làm tròn từ ngưỡng nêu ở mục 3.6. Hệ thống đăng ký bản học lại trên MLflow trước khi xét có dùng bản đó hay không.
 
 - **Trang nhập liệu** cho nhập, sửa từng ngày hoặc nạp tệp, nhắc ngày thiếu và chỉ dự báo nào dùng con số đó. Trang cần đăng nhập, mặc định tắt khi chạy tại máy và chưa triển khai trên AWS.
 - **Trang dự báo** đặt sai số thường gặp, sai số 28 ngày và tuần qua cạnh nhau. Người xem có thể xem lịch sử theo tháng, ngày vượt cận trên và lý do cần kiểm tra. Với S1 năm 2019, tỷ lệ ngày vượt mức cao là 14,8% khi trang báo cần kiểm tra và 14,9% khi không báo. “Chưa có cảnh báo sai số” chỉ mô tả quá khứ. Chưa biết khi nào nên tin dự báo ngày mai.
