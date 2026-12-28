@@ -1,14 +1,6 @@
-# Giao thức bổ sung C — G7 đến G10
+# Giao thức bổ sung C — G8 và G9
 
 Khóa trước phép thử, ngày 28/12/2026. Không đổi cách vận hành hay lời khuyên. Nhu cầu thực duy nhất là tiểu cầu Zenodo 14651033. Năm 2018 đã dùng để chọn, 2019 đã xem. Trước mọi kết quả, dùng `agreement` của [vòng trước](giao-thuc-kiem-tra-do-ben.md) phát lại cả năm cách với thiết lập hiện hành, cả hai năm, dừng nếu khác mô hình hoặc lệch dự báo đã lưu quá 1e-8 túi. Loại 01/03/2019 khỏi học, chỉnh khoảng và chấm, giữ giá trị điền để tạo biến và kiểm tra chính dự báo hôm đó.
-
-## G7. Lỗi giả lập nhỏ đến đâu thì lọt?
-
-[F.1](../reports/thesis_study/basis/extreme_value_ratio.csv) đã xét gõ thừa số 0 và báo nhầm đến 2018, [T7](ket-qua-kiem-tra-do-ben.md) dùng ngày 15, nghiên cứu lỗi còn có ngày 1, 8, 22 (commit e45013a). Giữ mức 5. Thử riêng từng ngày có số thật năm 2018 và 2019, kể cả 31/12. Dùng trực tiếp `policies.look_at_newest` cho tổng mới (mức nền thật trước ngày đó), `look_for_gaps` khi mất số. Tách số lần hỏi người trên ngày sạch, kể cả ngày ngay sau khoảng trống đã xác nhận. Đây là kiểm tra chặn số, không đếm cảnh báo sai số mô hình.
-
-- Giả lập nhân tổng từ 0,5 đến 3 bước 0,1, thêm 0,95 và 1,05, làm tròn nửa lên. Đảo hai chữ số cuối (kể cả số 0 hàng chục), chép số trước 7 ngày, đổi tổng hai ngày liền, hai lỗi cùng lúc (chép hôm qua rồi nhân đôi). Đổi ngày kiểm tra lần lượt khi đến, bắt nếu chặn một trong hai, dựng lại mức nền ngày sau với số đổi ngày trước. Mất số chỉ xét sau khi dựng ngày, nguy cơ đọc lệch tuần thuộc G8. Mất 2 đến 14 ngày liền, kiểm tra khi hết đợt, không đánh dấu trước. Chỉ dùng cửa sổ có đủ số thật trong năm cho đổi ngày và mất số, chép được từ năm trước. Bỏ phép không đổi số, báo mẫu số. Sửa lại lỗi ×2 sau 1 và 7 ngày trong năm, đo riêng `received.changes` ghi nhận sửa, không tính là bắt lúc nhập.
-- Tốt nếu chặn, xấu nếu lọt hoặc hỏi nhầm, thiếu phép hợp lệ thì chưa biết. Báo tỷ lệ theo loại và hệ số, miền liên tục quanh 1 không bắt lần nào trên lưới và hệ số đầu tiên bắt ít nhất 50% mỗi phía nếu có. Không suy rộng thành ngưỡng chung.
-- Với lỗi giả lập một ngày lọt vào ngày 5 mỗi tháng (mọi hệ số, đảo số, chép và hai lỗi), phát lại S1, B, C trong 7 ngày tiếp theo, không sửa. Dựng lại biến và dự báo của các bản đang chạy, kể cả bảy mô hình của C, dùng `policy.replay` với lịch sử bị sai. Không có lần học lại trong các đoạn này. Báo tổng mỗi ca của độ lệch tuyệt đối lớn nhất trong ba phân vị từng ngày so với sạch, số dự báo lệch quá 1e-8 và thay đổi pinball trên số thật, không ngoại suy sang lỗi qua lần học lại.
 
 ## G8. Tệp giả lập hỏng đi được bao xa?
 
@@ -21,10 +13,6 @@ Khóa trước phép thử, ngày 28/12/2026. Không đổi cách vận hành ha
 - So hai lượt từ tệp sạch và giả lập, biến đến T kể cả thời tiết trễ (bỏ nhãn T), dòng học thực tại lần học gần nhất, ba phân vị bảy mô hình nhịp 90 và mô hình cố định, năm cách từ mô hình đang dùng. So cả khoảng đã chỉnh, tên mô hình, cảnh báo và sự kiện so, shadow và đổi đến T. Không cắt tương lai trước khi đưa vào hàm cần thử.
 - Còn chạy C qua đêm thật trên SQLite và MLflow riêng tại các T với nguồn sạch và giả lập, chế độ phát lại, nhận tệp trước T qua `flows._load`, chạy `flows.night`. Dùng `daily.run_day` để tạo lịch sử ở các đêm xen giữa. Đưa cả tệp vào trước khi cắt theo T, đối chiếu từng byte đầu vào đã nhận, dự báo, cảnh báo, trạng thái shadow và mô hình. Bỏ thời gian chạy, mã lượt và nhãn ngày T. Kiểm tra đêm sạch với dự báo đã lưu ở biên 1e-8. Đạt nếu số trùng chính xác trong cùng máy và quyết định giống nhau, khác là phải điều tra, thiếu một nhánh là chưa rõ. Chỉ kết luận trên T và phép thay đã thử.
 
-## G10. Minh họa tồn kho giả lập nhạy đến đâu với dự báo?
-
-[Mục 49–50](giao-thuc-2019-v2.md) so dự báo, chưa có tồn kho thực. Dùng ba phân vị đã lưu của A, S1, S2, B, C, trung bình 7 ngày cộng sai số cũ (daily_scores.csv) và ARIMA (forecasts/arima.csv), cả hai mốc dùng sai số quá khứ theo giao thức 2019. Mô phỏng riêng từng năm và từng đoạn ngày có số thật liên tục, đặt lại kho rỗng sau khoảng khuyết. Cùng nhu cầu thật, không bù nợ thiếu. Mỗi sáng nhận hàng đến hạn, đặt thêm đủ đưa tổng đang có và đang về đến trần số nguyên của $(L+1)q_p$ (không hủy hàng). Dùng lại phân vị một ngày cho cả thời gian chờ, không dùng dự báo tương lai. Đơn chờ L ngày, L=0 nhận ngay. Xuất trước lô sắp hết hạn, cuối ngày bỏ lô đủ H ngày tính cả ngày nhận. Không tính bỏ hàng tồn cuối đoạn. Chạy đủ H = 2, 3, 5, 7 ngày, L = 0, 1, 2 ngày và mức mục tiêu p = 0,5, 0,7, 0,9 (nội suy tuyến tính), không coi p là tỷ lệ thực đạt. Chạy 14 ngày đầu mỗi đoạn để khởi động, không cộng vào kết quả. Báo tổng túi thiếu, hết hạn, tỷ lệ ngày đáp ứng đủ từng ô. Không quy tiền hay khuyên đặt hàng.
-
-**Phép chính duy nhất**, trong mô phỏng G10, số túi thiếu mỗi ngày của B trừ C trung bình đều 36 ô trước khi lấy mẫu, gộp hai năm theo số ngày. Dùng `compare` vòng trước, khối ghép cặp riêng từng năm không vượt chỗ đứt, 14 ngày kèm 7 và 28, 50.000 lượt, hạt giống 42, khoảng 95%, p hai phía quy tâm, Holm một phép ở 5%. Dương có ý nghĩa thì C giảm thiếu, âm có ý nghĩa thì tăng, còn lại chưa phân biệt được, ghi riêng trùng mọi ngày. Hết hạn báo cạnh thiếu. Mọi phép khác chỉ mô tả.
-
 ## Thay đổi
+
+- 28/12/2026, sau khóa `b08fb3955ec5fd00f78a2769d6a8fd465a67e76d`, theo yêu cầu của chủ đề tài, bỏ G7 (chưa chạy) và G10 (đã chạy mô phỏng, bỏ trước khi dùng kết quả). Không giữ chương trình hay bảng của hai phần này. Giữ nguyên quy tắc G8 và G9. Hai phép còn lại là kiểm tra từng trường hợp, không có phép so chính về trung bình, nên không lấy mẫu lại hay hiệu chỉnh Holm.
