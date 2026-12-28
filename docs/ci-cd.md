@@ -87,9 +87,9 @@ The package is private (checked on 27/12/2026), so the server must sign in to GH
 
 ## Grafana
 
-Our Grafana image is optional and **not released**. AWS runs the stock image instead, and the job `test` asks every dashboard query on it. A pull request that changes `docker/grafana` is not tested automatically: run `docker-check` on its branch.
+Our Grafana image is optional and **not released**. Run `docker-check` on the branch to scan it. The `test` job checks dashboard queries on the stock Grafana image used by AWS. Package upgrades in our Dockerfile only affect the custom image. To upgrade Grafana on AWS, the operator must update `grafana_image` in `infra/ecs/task/main.tf`, review `terraform plan -out=demo.tfplan` and run `terraform apply demo.tfplan` from `infra/ecs`.
 
-`docker-check` is expected to stay red for Grafana until its SQLite plugin is fixed: on 25/12/2026 the newest version (4.1.3) had four HIGH findings, CVE-2026-97044, -97048, -97049 and -97053.
+On 28/12/2026, `docker-check` still fails on two HIGH CVEs in the Tempo dependency compiled into Grafana 12.4.18 (CVE-2026-21728 and CVE-2026-28377) and four in the signed SQLite plugin 4.1.3 (CVE-2026-97044, -97048, -97049 and -97053).
 
 To release it again, add a job like `publish-app` with `image: grafana` to `ci.yml`. Both CPU types must pass the scan first.
 
