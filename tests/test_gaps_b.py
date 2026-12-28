@@ -67,11 +67,18 @@ def test_primary_pairs_average_losses_by_day_and_restart_only_for_baselines():
                 rows.append(("G5", f"2018-{month:02d}-01", date, policy, month * date.day))
     for year in gap.YEARS:
         for date in pd.date_range(f"{year}-01-01", periods=2):
-            for policy in ["B", "C", "ETS", "weekday", "Chronos"]:
+            for policy in ["B", "C", "ETS", "weekday", "Chronos", "Chronos-Small", "Chronos-Base"]:
                 rows.append(("G6", f"{year}-01-01", date, policy, (policy == "Chronos") * date.day))
     daily = pd.DataFrame(rows, columns=["gap", "start", "date", "policy", "pinball"])
-    primary = [(g, gain.tolist()) for g, _, _, _, gain, main in gap.pairs(daily) if main]
+    pairs = list(gap.pairs(daily))
+    extra = [(start, name, ref) for _, start, name, ref, _, main in pairs if ref.startswith("Chronos-") and not main]
+    assert extra == [(f"{year}-01-01", name, ref) for year in (2018, 2019) for name in ("B", "C")
+                     for ref in ("Chronos-Small", "Chronos-Base")]
+    primary = [(g, gain.tolist()) for g, _, _, _, gain, main in pairs if main]
     assert primary == [("G5", [-6, -12]), ("G6", [1, 2])]
+    without_base = list(gap.pairs(daily[daily.policy != "Chronos-Base"]))
+    assert len(without_base) == len(pairs) - 4
+    assert [(g, gain.tolist()) for g, _, _, _, gain, main in without_base if main] == primary
 
 
 def test_all_baselines_use_prior_56_real_scores():
@@ -88,7 +95,23 @@ def test_all_baselines_use_prior_56_real_scores():
                              "calibration_days": 56, "calibration_gamma": 0},
                           gaps=pd.DatetimeIndex(["2019-03-01"]))
     y.iloc[-58] = 12.
-    for name in ["weekday", "ETS", "Chronos"]:
+    for name in ["weekday", "ETS", "Chronos", "Chronos-Small", "Chronos-Base"]:
         shown = gap.baseline(run, name, raw, y)
         assert shown.served_upper.iloc[0] == 12.
         assert shown.served_median.iloc[0] == 1.
+
+
+@pytest.mark.parametrize("size", ["small", "base"])
+def test_bolt_rejects_other_size_and_truncated_forecasts(tmp_path, size):
+    days = pd.date_range("2017-09-11", "2019-12-31")
+    raw = pd.DataFrame(2., index=days, columns=gap.Q)
+    path = tmp_path / f"bolt-{size}.csv"
+    raw.assign(revision=gap.MODELS["tiny"]["revision"]).to_csv(path, index_label="date")
+    with pytest.raises(ValueError, match="revision"):
+        gap.read_bolt(tmp_path, size)
+    pinned = raw.assign(revision=gap.MODELS[size]["revision"])
+    pinned.iloc[:-1].to_csv(path, index_label="date")
+    with pytest.raises(ValueError, match="dates"):
+        gap.read_bolt(tmp_path, size)
+    pinned.to_csv(path, index_label="date")
+    assert gap.read_bolt(tmp_path, size).equals(raw)

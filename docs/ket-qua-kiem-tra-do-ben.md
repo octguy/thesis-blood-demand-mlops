@@ -28,7 +28,7 @@ Nhóm lập kế hoạch cho vòng bổ sung sau khi đã biết kết quả c�
 | O3. Chỉ đọc hướng dẫn có đủ để tái lập? | Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag. |
 | O3. Hồ sơ nào giúp truy vết tốt hơn? | Hai bên hòa, mỗi bên đúng 14/15 câu. Chỉ dùng tệp của A tốn ít bước và ít thời gian hơn. Hệ thống lưu thêm bằng chứng theo đêm. |
 | G5. Có lợi khi bắt đầu vào tháng 1? | Chưa thấy lợi thế rõ so với trung bình các tháng còn lại. C có điểm phạt cao hơn B ở cả 12 lịch. |
-| G6. So với mô hình học sẵn thì sao? | Năm 2019, C có điểm phạt thấp hơn Chronos-Bolt Tiny nhưng chênh lệch chưa rõ sau hiệu chỉnh Holm. |
+| G6. So với mô hình học sẵn thì sao? | Năm 2019, điểm phạt của C thấp hơn Chronos-Bolt Tiny nhưng cao hơn Small. Cả hai chênh lệch đều chưa rõ. Base hết thời gian chạy nên chưa có điểm. |
 | G8. Có tệp sai nào lọt qua? | Trong 20 tệp giả lập, hệ thống nhận hai tệp sai mà không cảnh báo. Một tệp làm sai tổng, một tệp làm sai thành phần. |
 | G9. Dự báo có đổi khi thay dữ liệu tương lai? | Không đổi tại 17 mốc giả lập, kể cả khi chạy quy trình hằng đêm của C. |
 | G14. Khôi phục có giữ đủ nội dung? | Cả hai bản thử có điều chỉnh mô phỏng đều khớp từng dòng và từng tệp trong phạm vi sao lưu. |
@@ -792,6 +792,8 @@ Mỗi nhóm phép thử bắt đầu bằng việc đối chiếu dự báo củ
 
 **Cách làm.** Khởi động lại đầu mỗi năm, nên điểm năm 2019 khác G5. So B và C với trung bình bốn ngày cùng thứ gần nhất, san bằng mũ theo tuần (ETS) và Chronos-Bolt Tiny không học thêm. Tất cả cùng chỉnh khoảng bằng 56 sai số gần nhất. Phép chính so C với Tiny năm 2019.
 
+Sau khi xem kết quả Tiny, nhóm khóa thêm hai phép thử với Small và Base theo cùng cách dự báo. Các đối chiếu với Small chỉ để mô tả. Base hết thời gian chạy sau 600 giây trên CPU nên chưa có điểm cho năm nào.
+
 **Bảng G6. Pinball sau chỉnh khoảng** (túi, thấp hơn là tốt hơn)
 
 | Cách dự báo | 2018 | 2019 |
@@ -801,8 +803,11 @@ Mỗi nhóm phép thử bắt đầu bằng việc đối chiếu dự báo củ
 | Trung bình cùng thứ | 4,896 | 5,862 |
 | ETS | 4,083 | 5,026 |
 | Chronos-Bolt Tiny | 3,963 | 4,824 |
+| Chronos-Bolt Small | 3,962 | 4,734 |
 
 **Câu có thể dùng.** Trong các đối chiếu mô tả, B và C có điểm phạt thấp hơn trung bình cùng thứ và ETS ở cả hai năm. Năm 2019, mức giảm của C so với Tiny là 0,052 [−0,076; 0,202] túi (p Holm = 0,921). Chưa đủ bằng chứng để chọn giữa hai cách dựa vào chênh lệch này.
+
+Với Small, hướng chênh lệch đổi theo năm. Năm 2018, Small có điểm cao hơn B và C. Năm 2019, Small có điểm thấp hơn cả hai. Lấy điểm Small trừ điểm C năm 2019 được −0,037 [−0,202; 0,125] túi. Cả bốn khoảng tin cậy khi so Small với B và C đều chứa 0.
 
 **Giới hạn.** Các mốc mới chỉ nhận lịch sử nhu cầu. B và C giữ bộ biến đã chọn. Chưa loại trừ khả năng một bản khác của chuỗi đã có trong dữ liệu học trước của Chronos.
 
@@ -877,7 +882,7 @@ Mỗi nhóm phép thử bắt đầu bằng việc đối chiếu dự báo củ
 | Cảnh báo sớm hơn có giúp không? | Chưa thấy lợi ích rõ trên chuỗi tiểu cầu. | T11 |
 | Bộ biến có ổn định không? | Bộ biến phụ thuộc mạnh vào năm chọn. Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ 8,5% đến 34,2% tùy mô hình. Không thêm chức năng chọn lại biến theo cảnh báo, kể cả ở trạng thái tắt. Không khuyến nghị bật. | T12 |
 | Có lỗi nào qua hết kiểm thử trước phát hành? | Trong 24 lỗi đã cài, kiểm thử hành vi phát hiện trước tiên 19 lỗi, đối chiếu cấu hình phát hiện 4 lỗi và kiểm tra trong đêm phát hiện 1 lỗi (F10). | T8 |
-| Vì sao không dùng AI hiện đại? | Nhóm đã thử Chronos-Bolt Tiny không học thêm. Điểm năm 2019 chưa cho thấy lợi ích rõ khi thay C bằng Tiny. Kết quả chỉ áp dụng cho cách thử trên chuỗi này. | G6 |
+| Vì sao không dùng AI hiện đại? | Nhóm đã thử Chronos-Bolt không học thêm. Năm 2019, Small có điểm phạt thấp hơn C, còn Tiny cao hơn C. Chưa thấy lợi ích rõ khi thay C. Small được thêm sau khi xem kết quả Tiny. Base chưa có điểm. | G6 |
 | Ngày bắt đầu có phải do may mắn? | Trên cùng các ngày năm 2019, chưa thấy lợi thế rõ của tháng 1 so với trung bình các tháng khác. Các lịch dùng chung dữ liệu. | G5 |
 | Có rò rỉ tương lai không? | Thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc giả lập. Phép thử không bao quát việc chọn biến và thông số. | G9 |
 | Bản sao lưu có đủ không? | Hai bản thử có điều chỉnh mô phỏng giữ đủ nội dung thuộc phạm vi sao lưu khi dừng ghi. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. | O2, G14 |

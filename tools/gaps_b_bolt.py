@@ -13,11 +13,27 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bloodcast import sources
 
-REVISION = "b2a474ce261ca45f27a2113e01fc731cf34f9095"
-FILES = {
-    "config.json": "278f0086733031635fb1c861cb01c1bad6477420c7fcb19381a2993e335785e0",
-    "model.safetensors": "75068728d376d2bec670379eeef4bfb4d24c0cfe24d957451f8d19b447030a32",
+MODELS = {
+    "tiny": {
+        "revision": "b2a474ce261ca45f27a2113e01fc731cf34f9095",
+        "config.json": "278f0086733031635fb1c861cb01c1bad6477420c7fcb19381a2993e335785e0",
+        "model.safetensors": "75068728d376d2bec670379eeef4bfb4d24c0cfe24d957451f8d19b447030a32",
+    },
+    "small": {
+        "revision": "a910a04544e1ca518777f0ebc30f0ca2a0ea08bb",
+        "config.json": "9ca0ebbe049ccebacb0546361e8aa728f0cf104cd18d1838d78d296aa317bd21",
+        "model.safetensors": "06a6a19bbe74bc10a9cd193bd4bf2bf638ae07f7e0d51653ae7ab8ea968a21dd",
+    },
+    "base": {
+        "revision": "64e60f42d25e2774fb7b95e1f6ea8d9999d6dcd3",
+        "config.json": "46f7e7e695569f67b06178faa4f236c281392945aa2d1bdf844442e57155530b",
+        "model.safetensors": "31f875483a3215bc6880a0837ea608a13ce55f88ad90538c3cdd0b29aeb60b36",
+    },
 }
+
+
+def stem(size):
+    return "bolt" if size == "tiny" else f"bolt-{size}"
 
 
 def total(path):
@@ -29,19 +45,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--source", type=Path, default=Path("data/external/All16-19_feature+demand.csv"))
+    parser.add_argument("--size", choices=MODELS, default="tiny")
     args = parser.parse_args()
     if hashlib.sha256(args.source.read_bytes()).hexdigest() != "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4":
         raise ValueError("Unexpected series")
     for pkg, pin in {"chronos-forecasting": "2.2.2", "torch": "2.9.1", "transformers": "4.57.3"}.items():
         if version(pkg).split("+")[0] != pin:
             raise ValueError(f"Expected {pkg}=={pin}")
-    folder = args.work / "bolt"
+    pins = MODELS[args.size]
+    revision = pins["revision"]
+    folder = args.work / stem(args.size)
     folder.mkdir(parents=True, exist_ok=True)
-    for file, digest in FILES.items():
+    for file in ("config.json", "model.safetensors"):
         path = folder / file
         if not path.exists():
-            urlretrieve(f"https://huggingface.co/amazon/chronos-bolt-tiny/resolve/{REVISION}/{file}", path)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            urlretrieve(f"https://huggingface.co/amazon/chronos-bolt-{args.size}/resolve/{revision}/{file}", path)
+        with path.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if digest != pins[file]:
             raise ValueError(f"Unexpected {file}")
     import torch
     from chronos import BaseChronosPipeline
@@ -59,7 +80,7 @@ def main():
             pred = model.predict(contexts, prediction_length=1)
             predictions.append(pred[:, [0, 4, 8], 0].numpy())
     table = pd.DataFrame(np.vstack(predictions), index=days, columns=[0.1, 0.5, 0.9])
-    table.assign(revision=REVISION).to_csv(args.work / "bolt.csv", index_label="date")
+    table.assign(revision=revision).to_csv(folder.with_suffix(".csv"), index_label="date")
 
 
 if __name__ == "__main__":
