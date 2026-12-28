@@ -142,7 +142,7 @@ Năm 2019, năm loại lỗi giả lập làm sai \so{vh2019-loi/A/weekly/sai} d
 
 Nhóm lập kế hoạch kiểm tra độ bền sau khi biết kết quả chính. Trong sáu phép so chính ban đầu trên tiểu cầu, chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình đã thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ. Trong đối chiếu riêng trên chuỗi hồng cầu tại bệnh viện, huấn luyện lại giảm rõ pinball. Vì vậy cần đánh giá lại bước này trên từng chuỗi.
 
-Khuyến nghị đã khóa cho tiểu cầu vẫn là S1 dù khoảng dự báo còn hẹp. Bản trình diễn chạy C theo quyết định riêng sau khi biết kết quả. Chưa có đánh giá với người dùng để kết luận hệ thống sẵn sàng cho bệnh viện.
+Khuyến nghị đã khóa cho tiểu cầu vẫn là S1 dù khoảng dự báo còn hẹp. Sau khi biết kết quả, nhóm chọn C để trình diễn đầy đủ hệ thống MLOps. Chưa có đánh giá với người dùng để kết luận hệ thống sẵn sàng cho bệnh viện.
 
 \noindent\textbf{Từ khóa:} MLOps, dự báo nhu cầu tiểu cầu, dự báo phân vị, kiểm tra số liệu, giám sát mô hình, tái lập.
 
@@ -155,7 +155,7 @@ In 2019, five types of injected error affected \so{vh2019-loi/A/weekly/sai} fore
 
 We planned the robustness checks after seeing the main results. Of the six initial primary platelet comparisons, only the effect of the moving baseline on the gain from retraining remained significant after Holm correction. Across the two models tested, retraining helped more when forecasting demand directly. Its additional benefit was unclear when forecasting deviations from the rolling 90-day mean. In a separate hospital red cell series, retraining clearly reduced pinball loss. Its value therefore needs to be assessed for each series.
 
-The original recommendation for platelets remains S1 despite its narrow intervals. The demonstration runs C by a separate decision made after the results were known. Readiness for hospital use remains uncertain without a user evaluation.
+The original recommendation for platelets remains S1 despite its narrow intervals. After seeing the results, we chose C to demonstrate the full MLOps system. Readiness for hospital use remains uncertain without a user evaluation.
 
 \noindent\textbf{Keywords:} MLOps, platelet demand forecasting, quantile forecasting, data checks, model monitoring, reproducibility.
 
@@ -418,13 +418,11 @@ Khả năng truy vết từng đêm không phải phần riêng của C. Trong n
 Về chi phí, C dùng nhiều giờ máy hơn A và S1, và có nhiều phần phải kiểm thử và bảo trì hơn. Chưa có bằng chứng rằng dự báo của C chính xác hơn.
 
 \subsection{Thời điểm và căn cứ của lựa chọn}
-Cách C được chọn cho Production ngày 27/12/2026. Lúc đó kết quả năm 2019 và khuyến nghị S1 đều đã được biết. Vì vậy lựa chọn này không phải kết quả của nghiên cứu, và không chứng minh điều gì về C.
+Ngày 27/12/2026, khi đã biết kết quả năm 2019 và khuyến nghị S1, nhóm chọn C cho bản trình diễn trên AWS (Production).
 
-Chạy C cho phép quan sát trọn vòng đời của một mô hình trong cùng một lịch sử: kiểm tra số liệu, chỉnh khoảng, huấn luyện lại qua cổng, cảnh báo, so bảy mô hình, chạy song song, rồi thay hoặc giữ. S1 giữ nguyên mô hình nên không có các bước từ huấn luyện lại trở đi. Đây là điều mà bản trình diễn làm được khi chạy C, không phải bằng chứng về chất lượng của C.
+Mục tiêu của khóa luận là trình diễn một hệ thống MLOps. Trong năm cách vận hành, chỉ C dùng đủ các phần của hệ thống. C kiểm tra số liệu mỗi đêm, chỉnh khoảng dự báo và huấn luyện lại theo lịch. Khi có cảnh báo vượt cận trên và đủ điều kiện, C so bảy mô hình. Nếu có ứng viên tốt hơn, hệ thống cho chạy song song rồi mới quyết định thay hay giữ mô hình đang dùng.
 
-\todo{sinh viên xác nhận, hoặc thay bằng lý do thật của việc chọn cách C thay vì S1 cho Production ngày 27/12/2026. Kho mã chỉ ghi quyết định và ngày, không ghi lý do.}
-
-Với một bệnh viện, khuyến nghị vẫn là S1. Khuyến nghị này dựa trên dữ liệu của một bệnh viện, nên nơi khác cần thử lại trên số liệu của mình. S1 dùng cùng mã nguồn với C: đổi cách vận hành trong cấu hình, rồi bắt đầu một lịch sử mới.
+Kết quả nghiên cứu chưa cho thấy C dự báo chính xác hơn S1. Khi áp dụng tại bệnh viện, nhóm vẫn khuyên dùng S1. Vì khuyến nghị dựa trên dữ liệu của một bệnh viện, nơi khác cần thử lại trên số liệu của mình. S1 dùng cùng mã nguồn với C: đổi cách vận hành trong cấu hình, rồi bắt đầu một lịch sử mới.
 
 \section{Người dùng và yêu cầu}
 Bản trình diễn bằng Docker Compose chia công việc thành năm vai trò, mỗi vai trò có màn hình chính riêng (Bảng~\ref{tab:vaitro}). Nhờ vậy người dùng bệnh viện không phải đọc chi tiết kỹ thuật, và người giám sát không vô tình thay đổi hệ thống. Đây là cách chia công việc, không phải năm tài khoản có phân quyền. Chỉ trang nhập số liệu có đăng nhập.
@@ -1641,7 +1639,7 @@ Người dùng dựa được vào sai số đã đo: sai số trung bình 28 ng
 \subsection{Khuyến nghị}\label{sec:khuyennghi}
 \textbf{Cấu hình khuyên dùng là S1: một mô hình, thêm kiểm tra số liệu mỗi đêm.} Khuyến nghị này được khóa trước khi chạy năm 2019. Lợi ích của S1 cần có người trả lời ngay khi hệ thống dừng. Người dùng S1 cũng phải biết điểm yếu của nó: năm 2019, khoảng 80\% chỉ chứa nhu cầu thật ở \so{nc-ket-qua/2019/S1/phu}\% số ngày, khoảng tin cậy \so{nc-ket-qua/2019/S1/phu-khoang} (Mục~\ref{sec:dophu2019}).
 
-Production chạy C. Lựa chọn này được đưa ra sau khi đã biết kết quả năm 2019, nên không chứng minh điều gì về C (Mục~\ref{sec:chon-c}).
+Nhóm chọn C cho Production sau khi đã biết kết quả năm 2019 để trình diễn đầy đủ hệ thống MLOps. Chưa có bằng chứng cho thấy C dự báo chính xác hơn S1 (Mục~\ref{sec:chon-c}).
 
 \section{Hạn chế}\label{sec:hanche}
 Mục~\ref{sec:gioihan2018} và~\ref{sec:gioihan2019} nêu giới hạn của từng năm. Phần này tóm lại những điểm ảnh hưởng đến kết luận chung.

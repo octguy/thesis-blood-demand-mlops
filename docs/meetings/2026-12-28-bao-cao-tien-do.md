@@ -6,7 +6,7 @@
 
 **Lợi ích của học lại tùy chuỗi.** Trên tiểu cầu, chưa thấy học lại định kỳ giúp dự báo sát hơn một cách rõ ràng. Trên chuỗi nhu cầu hồng cầu nội bộ của một bệnh viện, học lại giúp giảm sai số rõ ràng. Nhóm chỉ nêu kết luận bằng lời. Chưa biết vì sao hai chuỗi khác nhau.
 
-**Bản trình diễn trên dịch vụ đám mây AWS chạy cách C.** Ngoài kiểm tra số liệu và chỉnh khoảng, C còn học lại theo lịch và có thể đổi mô hình khi có cảnh báo. Chưa thấy C dự báo sát hơn S1 một cách rõ ràng. Nhóm cần xác nhận lý do chọn C để trình diễn.
+**Vì sao nhóm chọn C cho bản trình diễn trên dịch vụ đám mây AWS?** Mục tiêu của khóa luận là trình diễn một hệ thống vận hành mô hình học máy (MLOps). Trong năm cách, chỉ C dùng đủ các phần của hệ thống. Chưa có bằng chứng cho thấy C dự báo chính xác hơn S1. Nhóm vẫn khuyên bệnh viện dùng S1.
 
 | Hạng mục | Tình trạng | Kết quả chính |
 |---|---|---|
@@ -268,7 +268,9 @@ Cả sáu khoảng tin cậy của mức giảm pinball đều chứa 0. Khi b�
 - **Tự động hóa.** GitHub Actions chạy kiểm thử. Quy trình dựng và chạy thử ảnh Docker của ứng dụng và Grafana dùng Trivy để quét lỗ hổng. Có lịch quét hằng tuần. Khi phát hành ứng dụng từ nhánh chính, quy trình tự chép ảnh lên AWS, cập nhật các trang, cập nhật tác vụ đêm rồi kiểm tra. Đổi hạ tầng hoặc nạp lại lịch sử là việc riêng.
 - **Trạng thái lúc chốt.** Bản hỏi tổng thấp và xử lý tuần thiếu chạy trên AWS từ 17:50 giờ Việt Nam ngày 28/12. Dịch vụ và bốn cảnh báo CloudWatch đều bình thường. Bốn cảnh báo theo dõi quá 26 giờ chưa có đêm nào xong, cơ sở dữ liệu còn dưới 2 GB trống, dịch vụ mất tín hiệu 10 phút và lỗi máy chủ EC2. Đợt quét hằng tuần phát hiện cảnh báo mức cao trong ảnh Grafana. Đề nghị cập nhật các gói còn mở, chưa gộp.
 
-**AWS chạy C trên dữ liệu lịch sử.** EventBridge gọi tác vụ Fargate lúc 20:00 giờ Việt Nam, mỗi lượt đi một ngày dữ liệu. AWS dùng PostgreSQL trên RDS, sao lưu lên S3 sau mỗi đêm và báo lỗi qua CloudWatch và SNS. Tại máy, Docker Compose dùng SQLite và Prefect. Trên AWS không chạy Prefect.
+**Nhóm chọn C để trình diễn đầy đủ hệ thống MLOps trên AWS.** C kiểm tra số liệu mỗi đêm, chỉnh khoảng dự báo và học lại theo lịch. Khi có cảnh báo vượt cận trên và đủ điều kiện, C so bảy mô hình, cho ứng viên chạy song song rồi chỉ thay khi ứng viên vẫn có điểm thấp hơn.
+
+**AWS chạy trên dữ liệu lịch sử.** EventBridge gọi tác vụ Fargate lúc 20:00 giờ Việt Nam, mỗi lượt đi một ngày dữ liệu. AWS dùng PostgreSQL trên RDS, sao lưu lên S3 sau mỗi đêm và báo lỗi qua CloudWatch và SNS. Tại máy, Docker Compose dùng SQLite và Prefect. Trên AWS không chạy Prefect.
 
 - **Đã bật lịch ngày 27/12.** Lịch sử dựng đến 30/11/2019, chạy thử ngày 01/12/2019. Chưa có kết quả lượt tự chạy 20:00 ngày 28/12. Lần gọi thứ hai lúc 20:30 có trong mã nhưng chưa bật trên AWS, cần áp dụng cấu hình Terraform. Lượt này bỏ qua khi đêm đang chạy hoặc đã ghi dự báo.
 
