@@ -73,6 +73,7 @@ MONTHS = [
 
 class ZenodoCalendarError(ValueError):
     def __init__(self, first: int, dates: pd.DatetimeIndex):
+        self.first_mismatch = dates[first]  # Reconstructed, for matching injected faults only.
         self.last = dates[-1]
         super().__init__(f"Thứ tự ngày không khớp cột tháng/năm trong file ở dòng {first + 2}. Kiểm tra các dòng thiếu hoặc trùng trong tệp gốc.")
 
