@@ -71,8 +71,8 @@ Nhóm đã xem trọn năm 2019 trước khi khóa giao thức.\par\vspace{.45cm
 \textbf{Kho lưu lịch sử}\qquad SQLite trên Docker Compose\qquad PostgreSQL trên AWS
 \end{frame}
 
-\begin{frame}{Năm cách vận hành khác nhau ở đâu?}\nguon{Báo cáo, bảng 3.2 và mục 3.8, 4.2, 5.6, 5.14.}
-Cả năm cách cùng bắt đầu bằng hồi quy phân vị tuyến tính.\par\vspace{.35cm}
+\begin{frame}{Năm cách vận hành khác nhau ở đâu?}\nguon{Báo cáo, bảng 3.2 và mục 3.8, 4.2, 5.6, 5.14, 6.9.}
+Cả năm cách cùng bắt đầu bằng hồi quy phân vị tuyến tính.\par\vspace{.25cm}
 \centering\large
 \begin{tabular}{@{}lll@{}}\toprule
 Cách & So với & Thay đổi\\\midrule
@@ -83,7 +83,8 @@ B & S2 & Thêm học lại mỗi 90 ngày, kiểm tra độ lệch\\
 C & B & Thêm cảnh báo, so mô hình, chạy thử rồi xét thay\\\bottomrule
 \end{tabular}
 \par\vspace{.35cm}
-{\normalsize\textbf{\color{lam}Đã thử 216 tổ hợp.} Cấu hình đang dùng xếp thứ 10/186 năm 2018 và 81/186 năm 2019.}
+{\normalsize\textbf{\color{lam}Đã thử 216 tổ hợp.} Bộ đang dùng xếp thứ 10/186 (2018) và 81/186 (2019).\par
+Đã thử 8 cách bật, tắt các phần của C và 64 bộ biến cho từng mô hình.}
 \end{frame}
 
 \begin{frame}{Chưa thấy C dự báo chính xác hơn A}\nguon{Báo cáo, bảng 5.14, 5.15, 6.1 và 6.2. Khoảng tin cậy 95\%, khối 14 ngày.}
@@ -165,7 +166,8 @@ Chronos-Bolt Base & 3.936 & 4.696\\\bottomrule
 LSTM dự báo thẳng có điểm cao hơn C \textbf{0.375 túi}.\par\vspace{.25cm}
 {\small C trừ LSTM, khoảng 95\%\\$[-0.679;\,-0.065]$\\$p$ sau Holm là 0.017.}
 \end{columns}\par\vspace{.55cm}\raggedright
-LSTM dự báo phần lệch và Chronos-Bolt đều chưa khác C rõ rệt.
+LSTM dự báo phần lệch và Chronos-Bolt đều chưa khác C rõ rệt.\par\vspace{.12cm}
+{\small Trung bình cùng thứ, ETS và AutoARIMA có điểm cao hơn C cả hai năm.}
 \end{frame}
 
 \begin{frame}{C tốn thêm thời gian máy và công bảo trì}\nguon{Báo cáo, mục 6.4.3, 6.7 và 6.8. Thời gian chạy các đêm năm 2019, đo một lần.}

@@ -52,7 +52,7 @@ A học một lần, có người kiểm tra hằng tuần. Lịch này là gi�
 
 C còn có thể đổi loại mô hình. Khi nhu cầu vượt cận trên ít nhất \so{nc/canh-bao} ngày trong 28 ngày gần nhất có số thật, hệ thống mở cảnh báo. Nếu đủ điều kiện, nó so bảy mô hình trên 28 ngày gần nhất có số thật. Ứng viên có điểm phạt thấp hơn sẽ chạy song song. Sau \so{nc/song-song} ngày có số thật, hệ thống chỉ thay nếu điểm của ứng viên vẫn thấp hơn. Hòa thì giữ bản cũ.
 
-Cả năm cách bắt đầu bằng hồi quy phân vị tuyến tính. Nhóm thử cả 216 tổ hợp của ba thông số vừa nêu. Cấu hình đang dùng xếp thứ 10 năm 2018, xuống thứ 81 năm sau, nhưng điểm chỉ cách mức thấp nhất khoảng một phần trăm năm 2019.
+Cả năm cách bắt đầu bằng hồi quy phân vị tuyến tính. Nhóm thử 64 bộ biến cho từng mô hình và tám cách bật, tắt ba phần của C. Trong 216 tổ hợp thông số, cấu hình đang dùng từ hạng 10 xuống hạng 81, nhưng điểm chỉ cách mức thấp nhất khoảng một phần trăm năm 2019.
 \lam{Chỉ cảnh báo vượt cận trên mới dẫn đến so mô hình. Sai số cao cũng làm đổi nhận xét trên trang. PSI chỉ báo người giám sát.}
 
 \clearpage
@@ -81,7 +81,7 @@ Nhóm thử riêng từng lỗi trên bản sao. Mỗi tháng, nhóm lần lư�
 \lam{Đọc cột 2019 trước. Bảng dùng quy tắc cũ, trước khi thêm kiểm tra tổng thấp ngày 28/12.}
 Năm 2019, với người kiểm tra mỗi tuần, A có \so{vh2019-loi/A/weekly/sai} dự báo bị lệch. Khi có người sửa ngay trong tối, S1 chặn được mọi lỗi đã đưa vào. Nếu A cũng được kiểm tra trước khi dự báo mỗi tối thì lợi thế đó mất đi. Nếu chờ đến thứ Hai mới trả lời, hệ thống có thể để thiếu dự báo trong lúc chờ.
 
-Năm 2018, có một ngày nhu cầu rất nhỏ, nên gõ thừa số 0 vẫn chưa đến ngưỡng hỏi lại. Ở S1, số đó nằm trong trung bình trượt và làm lệch \so{vh2018-chot-loi/S1/sai} dự báo. C học lại từ số sai nên có đến \so{vh2018-chot-loi/C/sai} dự báo bị ảnh hưởng. Dù vậy, cộng độ lệch của trung vị qua các lần thử, C chỉ lệch \so{vh2018-chot-loi/C/lech} túi, còn A lệch \so{vh2018-chot-loi/A/weekly/lech} túi. Cần đọc cả số lần và mức độ.
+Năm 2018, gõ 4 thành 40 vẫn lọt. Ở S1, số sai nằm trong mức nền nên làm lệch \so{vh2018-chot-loi/one zero too many/S1/sai} dự báo. C học lại từ số sai nên lệch \so{vh2018-chot-loi/one zero too many/C/sai} dự báo. Riêng 12 lần thử gõ thừa số 0, cộng độ lệch tuyệt đối của trung vị thì A lệch \so{vh2018-chot-loi/one zero too many/A/lech} túi, S1 lệch \so{vh2018-chot-loi/one zero too many/S1/lech} túi và C lệch \so{vh2018-chot-loi/one zero too many/C/lech} túi.
 
 \trang{9}{Vì sao phải thử lại trên từng chuỗi?}{80 giây}
 Mô hình giữ nguyên hệ số vẫn theo được một phần thay đổi của nhu cầu. Mỗi tối, hệ thống cập nhật trung bình của 90 ngày vừa qua. Mô hình chỉ dự báo phần lệch so với trung bình ấy, rồi cộng trung bình trở lại.
@@ -95,7 +95,7 @@ Trên chuỗi hồng cầu tại bệnh viện, học lại định kỳ làm pi
 \trang{10}{Nếu đổi sang LSTM thì sao?}{50 giây}
 Khi dự báo thẳng nhu cầu, LSTM có điểm phạt cao hơn C năm 2019. Đây là phép so chính của đợt bổ sung. Nhưng khi dự báo phần lệch so với trung bình 90 ngày, LSTM gần C ở cả hai năm và chênh lệch chưa rõ.
 
-Năm 2019, hai bản Chronos-Bolt trên hình, rừng ngẫu nhiên dự báo phần lệch và trung bình bảy mô hình đều có điểm thấp hơn C một chút. Các khoảng tin cậy của chênh lệch đều chứa số không. Riêng với LSTM và rừng ngẫu nhiên, kết quả gợi ý rằng cách dùng mức nền có thể quan trọng hơn việc chọn giữa hai họ mô hình này.
+Cả hai năm, trung bình cùng thứ, san bằng mũ ETS và AutoARIMA đều có điểm cao hơn C. Riêng năm 2019, hai bản Chronos-Bolt trên hình, rừng ngẫu nhiên dự báo phần lệch và trung bình bảy mô hình có điểm thấp hơn C. Cả bốn khoảng chênh lệch đều chứa số không.
 \lam{G15 khóa riêng sau vòng đầu. Với G6, Tiny có điểm cao hơn C năm 2019, chưa rõ sau Holm.}
 
 \trang{11}{Chi phí vận hành}{50 giây}
@@ -170,19 +170,20 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 \hoi{Vì sao phải đo lại lợi ích của học lại?}{Với mức nền tự cập nhật, lợi ích trên tiểu cầu chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Chưa biết nguyên nhân khác biệt. (T5, T10)}
 \hoi{Không có lỗi thì sao?}{Trong kịch bản năm 2019 không đưa lỗi vào, C bớt 51 thao tác so với A kiểm tra hằng tuần. (T7)}
 \hoi{Phản ứng sớm hơn có giúp không?}{Chưa thấy dự báo tiểu cầu cải thiện rõ. (T11)}
-\hoi{Bộ biến có ổn định?}{Kết quả phụ thuộc vào năm chọn. Nhóm không thêm chức năng chọn lại biến theo cảnh báo. (T12)}
+\hoi{Bộ biến có ổn định?}{Thử đủ 64 tổ hợp cho mỗi mô hình. Đổi năm chọn từ 2017 sang 2018, cả bảy mô hình đều đổi bộ. Chọn lại theo lịch còn kém C khi gộp hai năm. (T12)}
+\hoi{Thử bật, tắt riêng từng phần?}{Qua tám tổ hợp, chỉnh khoảng giúp độ phủ trung bình gần mục tiêu hơn. Chưa phần nào giảm pinball rõ. (T2)}
 \hoi{Có lỗi phần mềm nào lọt qua?}{Trong 24 lỗi cài thử, kiểm thử hành vi bắt trước 19 lỗi, đối chiếu cấu hình bắt thêm 4, còn một lỗi đến đêm chạy mới bị chặn. (T8)}
 \hoi{Vì sao không chọn LSTM?}{Bản dự báo thẳng chọn theo điểm năm 2017 kém C năm 2019. Bản dự báo lệch gần C, chưa rõ chênh lệch. Nhóm chỉ thử LSTM một lớp. (G15)}
 \hoi{Còn rừng ngẫu nhiên và Prophet?}{Rừng dự báo lệch có điểm thấp hơn C năm 2019, khoảng chênh lệch chứa 0. Prophet có điểm cao hơn C cả hai năm. Đây là so sánh mô tả. (G15)}
 \hoi{Mô hình học sẵn lớn hơn thì sao?}{Small và Base được thêm sau khi xem Tiny. Chưa phân biệt được với C. Chưa loại trừ việc đã gặp chuỗi này khi học trước. (G6)}
 \hoi{ARIMAX có hội tụ?}{Bản gốc không hội tụ. Khi chuẩn hóa biến và dùng SARIMAX, mọi lượt đều hội tụ, chưa thấy điểm khác rõ với bản cũ hay C. (G15, kiểm tra bổ sung)}
 \hoi{Tệp sai vẫn được nhận?}{Có, 2 trong 20 tệp thử. Bản sửa đã gộp vào \texttt{main} ngày 28/12, hỏi khi tổng dưới $1/5$ mức thường và không đoán tuần thiếu. Tráo D1 và D2 vẫn lọt. (G8)}
-\hoi{Nhóm chưa thử gì?}{Chưa thử SVR, TBATS, CatBoost hay học Transformer từ đầu. Chưa có năm mới để kiểm tra độc lập. Chưa kết luận về tồn kho, khả năng chịu tải hay an toàn truy cập.}
+\hoi{Chưa thử gì?}{SVR, TBATS, CatBoost, học Transformer từ đầu, thử tải và kiểm tra trên năm mới.}
 \hoi{Khởi động tháng 1 có lợi?}{Chưa thấy lợi thế rõ so với trung bình các lịch còn lại. Các lịch dùng chung dữ liệu. (G5)}
 \hoi{Có dùng thông tin tương lai?}{Đổi nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc thử. Phép thử không bao quát bước chọn biến và thông số. (G9)}
 \hoi{Khôi phục có đủ dữ liệu?}{Khi dừng ghi, cả hai bản thử giữ đủ nội dung trong phạm vi sao lưu. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. (G14)}
 \hoi{AWS đã chạy ổn định?}{Chưa kết luận. Kế hoạch thu nhật ký kéo dài đến hết 26/01/2027. (O1)}
 \hoi{Nếu tiến trình bị ngắt thì AWS có tự gọi lại trong tối?}{Lần gọi lúc 20:30 có trong cấu hình nhưng chưa bật trên AWS ngày 28/12. Trong diễn tập, người vận hành gọi lại. (O2)}
-\hoi{Chỉ đọc hướng dẫn cũ có đủ?}{Cả hai tác nhân phải đọc thêm mã nguồn. Cả hai làm lại được năm 2018, chỉ một làm lại được năm 2019 sau khi tự tạo nhãn trên commit khác bản khóa. (O3a)}
+\hoi{Chỉ đọc hướng dẫn cũ có đủ?}{Cả hai tác nhân cần đọc mã để làm lại năm 2018. Chỉ một làm được năm 2019 sau khi tự gắn nhãn trên bản mã khác bản khóa. (O3a)}
 \hoi{Hồ sơ hệ thống giúp trả lời đúng hơn?}{Mỗi bên đúng 14/15 câu. Dùng tệp của A nhanh hơn và ít bước hơn. Hệ thống cung cấp thêm căn cứ về nguồn gốc dự báo. (O3b)}
 \end{document}

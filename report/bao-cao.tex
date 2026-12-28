@@ -1084,7 +1084,7 @@ Cấu hình đang dùng (90, 7, 28) đứng thứ 10/186 năm 2018 và 81/186 n�
 
 Gộp hai năm và hai mô hình, học lại giảm pinball 0.092 túi khi dự báo thẳng. Khi có mức nền, mức giảm là $-0.007$ túi, khoảng 95\% $[-0.026;\,0.005]$. Hiệu tính trước khi làm tròn là 0.100 túi (Bảng~\ref{tab:sauphep}). Như vậy mức nền làm giảm phần lợi của học lại trên hai mô hình này. Trước khi đặt câu hỏi, nhóm đã thấy dự báo năm 2018 của mô hình cây thay đổi nhiều hơn của mô hình tuyến tính khi học lại. Thông số cũng đã được dò cho cách dùng mức nền, nên phép thử không dùng để xếp hạng hai cách dự báo. Bảng~\ref{tab:nen} tách kết quả theo mô hình và năm.
 
-\textbf{Có nên chọn lại biến khi vận hành (T12)?} Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ 8.5\% đến 34.2\% tùy mô hình. Thứ tự cột cũng ảnh hưởng đến việc chọn. Biết trước kết quả của cả năm giúp nhìn lại các lựa chọn, nhưng không cho biết mức lợi khi vận hành. Khi chọn lại theo cảnh báo bằng dữ liệu quá khứ, pinball sau chỉnh khoảng, trung bình qua bảy mô hình khởi đầu, tăng năm 2018 và giảm năm 2019 so với C. Cả hai khoảng tin cậy đều chứa 0. Vì không đạt điều kiện đã đặt ra, nhóm không thêm chức năng này, kể cả ở trạng thái tắt.
+\textbf{Có nên chọn lại biến khi vận hành (T12)?} Với mỗi mô hình trong bảy mô hình, nhóm thử đủ 64 tổ hợp của sáu nhóm biến ngoài hai biến bắt buộc. Nếu vừa chọn vừa chấm trên năm 2019, thêm từng nhóm tìm đúng bộ có điểm thấp nhất ở cả bảy mô hình. Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ 8.5\% đến 34.2\% tùy mô hình. Thứ tự cột cũng ảnh hưởng đến việc chọn. Biết trước kết quả của cả năm giúp nhìn lại các lựa chọn, nhưng không cho biết mức lợi khi vận hành. Khi chọn lại theo cảnh báo bằng dữ liệu quá khứ, pinball sau chỉnh khoảng, trung bình qua bảy mô hình khởi đầu, tăng năm 2018 và giảm năm 2019 so với C. Cả hai khoảng tin cậy đều chứa 0. Vì không đạt điều kiện đã đặt ra, nhóm không thêm chức năng này, kể cả ở trạng thái tắt.
 
 \textbf{Ngày bắt đầu (G5).} Khi khởi động lần lượt vào đầu từng tháng năm 2018 rồi chạy liên tục, C có pinball cao hơn B ở cả 12 lịch trên cùng 364 ngày chấm được năm 2019. Các khoảng riêng đều chứa 0. Chưa thấy C khởi động tháng 1 khác rõ so với trung bình điểm của các lịch còn lại ($p$ sau Holm là 0.991). Các lịch chồng lấn nên không phải các lần lặp độc lập.
 
@@ -1198,7 +1198,7 @@ Lỗi gõ thừa một số 0 cho thấy khác biệt giữa bốn cách này. T
 \coso{vh2018-chot-loi}{%
 \textbf{Một lần gõ sai đủ để ảnh hưởng rất lâu.} Có \so{vh2018-chot-loi/lot} trong 12 lần gõ thừa số 0 không bị chặn: ngày \so{vh2018-chot-loi/lot/ngay}, nhu cầu thật là \so{vh2018-chot-loi/lot/so} túi. Số nhỏ nhân mười vẫn nằm dưới mức hỏi lại. Ở S1, số sai chỉ nằm trong biến đầu vào. Nó làm lệch \so{vh2018-chot-loi/one zero too many/S1/sai} dự báo, đúng bằng thời gian số này còn trong mức nền 90 ngày. B và C huấn luyện lại trên số sai, nên có \so{vh2018-chot-loi/one zero too many/B/sai} dự báo khác đi, kéo dài đến hết năm. Ở A, con số này là \so{vh2018-chot-loi/one zero too many/A/sai}.
 
-Tổng độ lệch lần lượt là \so{vh2018-chot-loi/one zero too many/S1/lech} túi ở S1, \so{vh2018-chot-loi/one zero too many/B/lech} ở B và C, và \so{vh2018-chot-loi/one zero too many/A/lech} ở A. Hai con số này phải đọc cùng nhau, vì đếm số ngày không cho biết mỗi ngày lệch nhiều hay ít.
+Tính riêng 12 lần thử gõ thừa số 0, tổng độ lệch tuyệt đối của trung vị là \so{vh2018-chot-loi/one zero too many/S1/lech} túi ở S1, \so{vh2018-chot-loi/one zero too many/B/lech} ở B và C, và \so{vh2018-chot-loi/one zero too many/A/lech} ở A. Cần đọc cả số lần lẫn mức lệch vì đếm số ngày không cho biết mỗi ngày lệch nhiều hay ít.
 
 \textbf{Sự cố ngắt giữa chừng.} Không cách nào có dự báo cho ngày hôm sau ngay trong buổi tối bị ngắt\so{vh2018-chot-loi/cau/kip}. Lượt chạy theo lịch của tối kế tiếp đưa cả năm cách trở lại bình thường. Phép thử chỉ ngắt ở một điểm, nên không cho biết hệ thống có chịu được mọi kiểu hỏng hay không.
 
@@ -1548,12 +1548,12 @@ Lượt chạy đã khóa cho thấy C có khoảng dự báo sát mục tiêu h
 \textbf{Tách tác dụng của từng phần (T2).} Nhóm thử cả tám cách bật, tắt ba phần của C. Mỗi dòng trong Bảng~\ref{tab:tach-tac-dung} so lúc bật với lúc tắt, lấy trung bình qua bốn cách đặt hai phần còn lại và bảy mô hình khởi đầu. Cả sáu khoảng tin cậy của mức giảm pinball đều chứa 0. Riêng chỉnh khoảng đưa độ phủ trung bình từ 75.4\% lên 79.4\% năm 2018 và từ 72.5\% lên 79.2\% năm 2019.
 
 \begin{table}[H]\small\singlespacing
-\caption{Mức giảm pinball khi bật từng phần, tính bằng túi, kèm khoảng tin cậy 95\%. Số dương có lợi khi bật}\label{tab:tach-tac-dung}
+\caption[Mức giảm pinball khi bật từng phần của C]{Mức giảm pinball khi bật từng phần, tính bằng túi, kèm khoảng tin cậy 95\%. Số dương có lợi khi bật}\label{tab:tach-tac-dung}
 \begin{tabularx}{\linewidth}{@{}Yrr@{}}\toprule
 Phần được bật & 2018 & 2019\\\midrule
-Chỉnh khoảng & "'$-0.012$ [$-0.037$; 0.013] & 0.058 [$-0.030$; 0.217]'"\\
-Học lại theo lịch & "'$-0.001$ [$-0.018$; 0.014] & $-0.014$ [$-0.040$; 0.006]'"\\
-Cảnh báo và xét đổi mô hình & 0.031 ["'$-0.003$; 0.078] & $-0.013$ [$-0.039$; 0.009]'"\\\bottomrule
+Chỉnh khoảng & $-0.012$ [$-0.037$; 0.013] & 0.058 [$-0.030$; 0.217]\\
+Học lại theo lịch & $-0.001$ [$-0.018$; 0.014] & $-0.014$ [$-0.040$; 0.006]\\
+Cảnh báo và xét đổi mô hình & 0.031 [$-0.003$; 0.078] & $-0.013$ [$-0.039$; 0.009]\\\bottomrule
 \end{tabularx}\nguon{\code{robustness/T2/effects.csv} và \code{robustness/T2/scores.csv}}\end{table}
 
 \textbf{Độ phủ (T9).} Với mô hình khởi đầu thật, khi thêm bước chỉnh khoảng, độ phủ năm 2019 tăng từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%. Tuy vậy, ở C, độ phủ là 90\% vào thứ Hai và 73\% vào Chủ nhật. Độ phủ cả năm gần 80\% không bảo đảm từng ngày trong tuần đều đạt mục tiêu.
@@ -1890,7 +1890,7 @@ Nhóm đặt sáu câu hỏi bổ sung sau khi đã biết kết quả các vòn
 Bảng~\ref{tab:nen} cho thấy mức giảm pinball khi học lại có thể đổi dấu giữa hai năm. Ngay trong năm 2019, khi có mức nền, học lại làm LightGBM kém đi trong phép so riêng. Đây là các đối chiếu mô tả, không hiệu chỉnh cho việc so nhiều lần.
 
 \begin{table}[H]\centering\small\singlespacing
-\caption{Mức giảm pinball trước chỉnh khoảng khi học lại mỗi 90 ngày so với học một lần (túi), kèm khoảng 95\%.}\label{tab:nen}
+\caption[Mức giảm pinball trước chỉnh khoảng khi học lại mỗi 90 ngày so với học một lần]{Mức giảm pinball trước chỉnh khoảng khi học lại mỗi 90 ngày so với học một lần (túi), kèm khoảng 95\%.}\label{tab:nen}
 \begin{tabularx}{\linewidth}{@{}Y l r r@{}}\toprule
 Mô hình & Dự báo & 2018 & 2019\\\midrule
 Hồi quy phân vị & Thẳng & $0.039\ [0.004;\,0.072]$ & $0.079\ [0.015;\,0.162]$\\
