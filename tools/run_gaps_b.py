@@ -9,7 +9,7 @@ import run_robustness_study as rob  # isort: split
 
 import numpy as np
 import pandas as pd
-from gaps_b_bolt import MODELS, stem, total
+from gaps_b_bolt import MODELS, TOLERANCE, Q, read_bolt, stem, tiny_error, total
 from run_robustness_study import DAY, nightly, policies, study
 
 from bloodcast import policy
@@ -17,10 +17,10 @@ from bloodcast import policy
 LOCK = "89bd1b04134f420d004d48c82ac248dd0298a04e"
 SOURCE = "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4"
 OUT = study.OUT / "gaps/B"
-Q = [0.1, 0.5, 0.9]
 YEARS = (2018, 2019)
 SCOPE = "fd96ec79ed6c000a87ce988d5c56bc6106227431"
 ADDITION = "fb56645b14ebccbed4e7fccae606b9ac967652c5"
+RETRY = "5118f8688940ba99f4b5de9fafb86f0a6a91c0a5"
 BOLT = {"tiny": "Chronos", "small": "Chronos-Small", "base": "Chronos-Base"}
 COMMAND = 'python tools/run_gaps_b.py --source "$SOURCE" --work "$WORK" --references "$REFS" --workers 5'
 
@@ -30,6 +30,7 @@ def save(name, table):
     if name in ("scores", "descriptive", "baselines"):
         labels = table["reference" if name == "descriptive" else "policy"]
         table["addition_commit"] = np.where(labels.isin([BOLT["small"], BOLT["base"]]), ADDITION, "")
+        table["retry_commit"] = np.where(labels == BOLT["base"], RETRY, "")
     rob.save(OUT, name, table)
 
 
@@ -119,14 +120,6 @@ def benchmarks(r, y, bolts):
     return {m: baseline(r, m, f, y) for m, f in raw.items()}, w + l
 
 
-def read_bolt(work, size):
-    bolt = pd.read_csv(work / f"{stem(size)}.csv", index_col="date", parse_dates=["date"])
-    if not bolt.pop("revision").eq(MODELS[size]["revision"]).all() or not bolt.index.equals(pd.date_range("2017-09-11", "2019-12-31")):
-        raise ValueError("Wrong Chronos revision or forecast dates")
-    bolt.columns = bolt.columns.astype(float)
-    return bolt
-
-
 def collect(run, gap, name, frame):
     year = run.s["year"]
     expected = pd.date_range(f"{year}-01-01", f"{year}-12-31").difference(run.gaps)
@@ -144,9 +137,35 @@ def collect(run, gap, name, frame):
     return scores, daily
 
 
-def evaluate(monthly, runs, work, base_timed_out):
+def bolt_inputs(work):
+    bolts = {label: read_bolt(work, size) for size, label in BOLT.items()}
+    check = pd.read_csv(work / "tiny-check.csv", index_col="date", parse_dates=["date"])
+    device = check.pop("device").unique().tolist()
+    if device not in (["cpu"], ["cuda"]) or not check.pop("revision").eq(MODELS["tiny"]["revision"]).all():
+        raise ValueError("Invalid Tiny check")
+    check.columns = check.columns.astype(float)
+    error = tiny_error(bolts[BOLT["tiny"]], check)
+    info = []
+    for size, label in BOLT.items():
+        command = f'python tools/gaps_b_bolt.py --source "$SOURCE" --work "$WORK" --size {size}'
+        if size == "base":
+            command = f"timeout 10800 {command} --device {device[0]}"
+        info.append({
+            "policy": label, "revision": MODELS[size]["revision"],
+            "weights_sha256": MODELS[size]["model.safetensors"],
+            "device": device[0] if size == "base" else "cpu",
+            "forecast_sha256": study.file_hash(work / f"{stem(size)}.csv"),
+            "bolt_command": command,
+            "tiny_check_days": len(check) if size == "base" else None,
+            "tiny_tolerance": TOLERANCE if size == "base" else None,
+            "tiny_max_error": error if size == "base" else None,
+        })
+    return bolts, info
+
+
+def evaluate(monthly, runs, work):
     y = total(study.DATA)
-    bolts = {label: read_bolt(work, size) for size, label in BOLT.items() if size != "base" or not base_timed_out}
+    bolts, info = bolt_inputs(work)
     scores, daily, baseline_info = [], [], []
     for gap, group in [("G5", monthly), ("G6", runs)]:
         for run in group:
@@ -165,14 +184,7 @@ def evaluate(monthly, runs, work, base_timed_out):
                 frames.update(extra)
                 baseline_info.append({"year": s["year"], "policy": "ETS", "ets_nonconverged": len(failed),
                                       "dates": " ".join(failed)})
-                for size, label in BOLT.items():
-                    baseline_info.append({
-                        "year": s["year"], "policy": label, "revision": MODELS[size]["revision"],
-                        "weights_sha256": MODELS[size]["model.safetensors"],
-                        "status": "complete" if label in bolts else "CPU timeout 600s, unscored",
-                        "forecast_sha256": study.file_hash(work / f"{stem(size)}.csv") if label in bolts else "",
-                        "bolt_command": f'timeout 600 python tools/gaps_b_bolt.py --source "$SOURCE" --work "$WORK" --size {size}',
-                    })
+                baseline_info.extend(dict(row, year=s["year"]) for row in info)
             for name, frame in frames.items():
                 row, days = collect(run, gap, name, frame)
                 scores.append(row)
@@ -200,11 +212,8 @@ def pairs(raw):
     for year in YEARS:
         start = f"{year}-01-01"
         block = loss["G6"][start].loc[str(year)]
-        refs = ["weekday", "ETS", BOLT["tiny"], BOLT["small"]]
-        if BOLT["base"] in block:
-            refs.append(BOLT["base"])
         for name in ["B", "C"]:
-            for ref in refs:
+            for ref in ["weekday", "ETS", *BOLT.values()]:
                 main = year == 2019 and name == "C" and ref == "Chronos"
                 yield "G6", start, name, ref, block[ref] - block[name], main
 
@@ -235,14 +244,7 @@ def main():
     parser.add_argument("--source", type=Path, default=study.DATA)
     parser.add_argument("--workers", type=int, choices=range(1, 6), default=1)
     parser.add_argument("--verify-only", action="store_true")
-    parser.add_argument("--base-timed-out", action="store_true",
-                        help="Record the 600-second CPU timeout instead of scoring Base.")
     args = parser.parse_args()
-    if args.base_timed_out:
-        if (args.work / "bolt-base.csv").exists():
-            parser.error("A Base forecast file exists. Check it before declaring a timeout.")
-        global COMMAND
-        COMMAND += " --base-timed-out"
     settings = inputs(args.source)
     key = hashlib.sha256((LOCK + study.code_version() + nightly.in_order(settings)).encode()).hexdigest()
     cache = args.work / key
@@ -253,7 +255,7 @@ def main():
             return
         monthly = starts(runs[-1], cache, workers)
         save("agreement", agreement)
-        raw = evaluate(monthly, runs, args.work, args.base_timed_out)
+        raw = evaluate(monthly, runs, args.work)
         print("Finished forecasts", flush=True)
         results(list(workers.map(comparison, [(settings[2019]["bootstrap"], pair) for pair in pairs(raw)])))
 
