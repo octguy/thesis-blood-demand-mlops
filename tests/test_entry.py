@@ -702,10 +702,10 @@ def test_snapshot_separates_late_totals_from_issued_forecasts_even_on_a_cache_hi
 
 
 def test_a_slip_of_the_hand_is_asked_about_and_stops_no_night(desk, monkeypatch):
-    """1 bag, or five times too many, was saved without a word: the check of the nights only knows 0 and extreme values."""
+    """One bag breaks the ratio. Ten is below every day in the window but inside the ratio."""
     client = signed_in(page(desk, monkeypatch))
     a, b = usual(desk, "2019-01-01")
-    for units, says in (((0, 1), "Thấp hơn mọi ngày trong"), ((a, 4 * b), "Cao hơn mọi ngày trong")):
+    for units, says in (((0, 1), "Tổng thấp hơn 1/5"), ((0, 10), "Thấp hơn mọi ngày trong"), ((a, 4 * b), "Cao hơn mọi ngày trong")):
         asked = post(client, day="01/01/2019", emergency=units[0], regular=units[1])
         assert asked.status_code == 422 and says in asked.text and log(desk) == []
     key = asked.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
