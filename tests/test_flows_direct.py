@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -54,6 +55,42 @@ def test_cloud_jobs_cannot_import_prefect(promoted, ops_config, monkeypatch, cap
         assert cloud.main(["run", command, "--reason", "test", "--by", "Lan"]) == 0
     assert [r["event"] for r in rows(db, "model_events")[-3:]] == ["pause", "resume", "rollback"]
     assert cloud._state(db)["champion"] == "1"
+
+
+@pytest.mark.parametrize("killed_after_save", [False, True])
+def test_retry_before_forecast_but_never_after(standalone, ops_config, monkeypatch, killed_after_save):  # noqa: F811
+    config, tmp = ops_config
+    db = tmp / "ops/t.db"
+    monkeypatch.setenv("OPS_CONFIG", config)
+    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", "a" * 40)
+    monkeypatch.setattr(cloud, "_prepare", lambda ops: None)
+    monkeypatch.setattr(cloud, "save", lambda: None)
+    standalone.bootstrap_flow(config)
+    standalone.pause_flow(config, reason="maintenance", operator="Lan")
+    paused = cloud._state(db)["automation_paused"]
+
+    # The first container died with its claim intact. Only another tick can recover it.
+    assert cloud._claim(db, datetime.now(UTC) - timedelta(minutes=16))
+
+    def run(*args):
+        standalone.nightly_flow(config)
+        if killed_after_save:
+            raise SystemExit(137)
+        return 0
+
+    monkeypatch.setattr(cloud, "_flows", run)
+    if killed_after_save:
+        with pytest.raises(SystemExit):
+            cloud.main(["night"])
+    else:
+        assert cloud.main(["night"]) == 0
+    issued = rows(db, "forecasts")
+    assert len(issued) == 1 and issued[0]["target_date"] == "2019-01-01"
+    assert paused and cloud._state(db)["automation_paused"] == paused
+    monkeypatch.setattr(cloud, "_flows", lambda *args: pytest.fail("second night"))
+    assert cloud.main(["night"]) == 0
+    assert not cloud._claim(db, datetime.now(UTC) + timedelta(hours=11))
+    assert rows(db, "forecasts") == issued
 
 
 def test_each_attempt_is_recorded_with_the_same_retry_rule(standalone, tmp_path, monkeypatch):

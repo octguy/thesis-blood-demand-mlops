@@ -1,4 +1,95 @@
-# Tái lập lần phát lại 2019 từ gói bằng chứng
+# Tái lập kết quả trên dữ liệu tiểu cầu Zenodo
+
+## Tự tính bảng 4a và 4b cho năm 2018 và 2019
+
+Để xem ngay kết quả, [tải tám tệp CSV của hai năm](https://github.com/octguy/thesis-blood-demand-mlops/releases/download/prod2019-protocol-v2/bloodcast-ket-qua-2018-2019.zip). Chạy lệnh sau trong thư mục vừa tải trước khi giải nén. Gói này chỉ gồm kết quả nghiên cứu và hướng dẫn kiểm tra, không chứa lịch sử Production hay hai dòng “Báo cáo trước” trong bảng 4a.
+
+```bash
+echo "dfb8f6018480fbdf059410bcc5caf42a09246c274732b36e17275db8a9a635b0  bloodcast-ket-qua-2018-2019.zip" | sha256sum -c -
+```
+
+Từ thư mục trống, dùng Bash trên Linux (x86_64 hoặc aarch64, glibc), Git, curl, Python 3.12 có venv và libgomp. Không cần Docker, máy chủ MLflow hay quyền truy cập DVC. Giữ hướng dẫn này ở cửa sổ khác vì bước sau chuyển về mã đã khóa.
+
+Dự trù 4 GB RAM và khoảng một giờ mỗi năm. Trên Core i3-10100F, cả năm cách mất 56 phút cho 2018 và 32 phút cho 2019. Trên ARM, riêng cách A năm 2019 mất 8 phút và dùng khoảng 0,5 GB RAM lúc cao nhất.
+
+```bash
+set -e
+git clone https://github.com/octguy/thesis-blood-demand-mlops.git bloodcast
+cd bloodcast
+git switch --detach 87f873049fdd9eb3d91cd8189fbe1173381d3e32
+python3.12 -m venv .venv
+.venv/bin/pip install --require-hashes --no-deps -r requirements.lock.txt
+.venv/bin/pip install --no-deps -e .
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+d=data/external/zenodo_procurement
+mkdir -p "$d"
+curl -fL --retry 3 'https://zenodo.org/records/14651033/files/data%2Bcode.zip?download=1' -o "$d/data+code.zip"
+echo "020019181ef072f9e0b2547f6c2fefa1bc4ebfa9c3489a7c3ae92916e87b9d97  $d/data+code.zip" | sha256sum -c -
+.venv/bin/python -m zipfile -e "$d/data+code.zip" "$d/extracted"
+ln -s zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv data/external/
+echo "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4  data/external/All16-19_feature+demand.csv" | sha256sum -c -
+```
+
+Dùng đúng bản khóa ở commit trên (NumPy 2.4.6, pandas 3.1.2, scikit-learn 1.9.1, LightGBM 4.7.0, XGBoost CPU 3.4.1, MLflow 3.18.0). Hai năm chạy độc lập, dùng sẵn các lựa chọn trong `reports/thesis_study/`. Giữ cây mã sạch và bỏ các biến `MLFLOW_*`, `BLOODCAST_*` nếu có.
+
+```bash
+.venv/bin/python tools/run_policy_study.py --year 2018 --output ../study-2018
+```
+
+**Riêng 2019** cần tag gốc `prod2019-protocol-v2` trỏ đúng vào HEAD. Giữ nguyên commit đã chọn ở trên và tải tag từ GitHub.
+
+```bash
+git fetch origin tag prod2019-protocol-v2
+.venv/bin/python tools/run_policy_study.py --year 2019 --output ../study-2019
+```
+
+Trong `../study-2018` và `../study-2019`, `differences.csv` chỉ có tiêu đề khi vòng lặp và bản phát lại khớp cả 365 ngày ở từng cách. Năm 2019 chỉ chấm 364 ngày vì thiếu 01/03. Đối chiếu [bảng 4a và 4b](meetings/2026-12-26-bao-cao-tien-do.md) như sau.
+
+**`metrics.csv`** (bảng 4a). Mỗi ô ghi pinball / MAE / độ phủ (`coverage_80` nhân 100).
+
+| Cách | 2018 | 2019 |
+|---|---:|---:|
+| A và S1 | 3,906 / 12,14 / 76,7% | 4,777 / 14,35 / 72,3% |
+| S2 | 3,932 / 12,14 / 79,7% | 4,742 / 14,35 / 79,7% |
+| B | 3,918 / 12,15 / 80,3% | 4,760 / 14,39 / 80,8% |
+| C | 3,918 / 12,15 / 80,3% | 4,772 / 14,37 / 79,7% |
+
+**`comparisons.csv`** (bảng 4b) có sáu cặp. Mức giảm pinball từ A sang C (`gain`) và khoảng tin cậy 95% là −0,013 (từ −0,040 đến 0,014) năm 2018 và 0,005 (từ −0,062 đến 0,132) năm 2019.
+
+**Bạn có thể tự tính cả hai bảng mà không tải tệp ZIP.** Để kiểm tra độc lập lịch sử của chính mình, dùng [demo](van-hanh.md) trong một bản sao riêng của `main`. Chạy `./demo up`, đợi hết năm 2019 rồi chạy [`./demo verify`](nghien-cuu.md#kiểm-tra-một-lịch-sử-production). Gói bằng chứng Production gốc chưa có đường tải công khai nên bạn chưa thể kiểm chứng từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
+
+## Tự dựng lịch sử Production năm 2019 không cần Docker
+
+Sau khi chạy xong nghiên cứu ở trên, giữ thư mục `../study-2019` và tệp Zenodo đã kiểm tra. Trong cùng bản sao sạch, chuyển sang bản công khai đã dùng để tái lập. Bản ở tag nghiên cứu vẫn chạy thiết kế Production cũ. Bản dưới đây chạy cách C với bảy mô hình. Dùng kho vận hành và MLflow mới, không dùng chung với demo.
+
+```bash
+set -e
+git switch --detach 34d65e20f84390c2ada009addd98d017e1d6deaa
+.venv/bin/pip install --require-hashes --no-deps -r requirements.lock.txt
+.venv/bin/pip install --no-deps -e .
+export BLOODCAST_DIRECT=1 BLOODCAST_TRACE_PUBLIC=1
+export BLOODCAST_SOURCE_REVISION="$(git rev-parse HEAD)"
+cfg=configs/public/ops_zenodo_prod2019.yaml
+.venv/bin/python -m bloodcast.flows bootstrap --config "$cfg" --if-empty
+.venv/bin/python -m bloodcast.flows night --config "$cfg" --mode replay --until 2019-12-31
+.venv/bin/python - <<'PYTHON'
+from pathlib import Path
+from bloodcast.ops.store import export_zip
+Path("export.zip").write_bytes(export_zip("data/ops/prod_zenodo_2019.db"))
+PYTHON
+.venv/bin/python tools/verify_production.py --export export.zip \
+  --source data/external/All16-19_feature+demand.csv --config "$cfg" \
+  --mlflow-uri sqlite:///mlflow-prod.db --git-dir .git --refit
+.venv/bin/python tools/compare_with_study.py --store data/ops/prod_zenodo_2019.db --study ../study-2019
+```
+
+`BLOODCAST_SOURCE_REVISION` ghi commit vào hồ sơ phát hành. Nếu bỏ biến này, chương trình coi nguồn là không xác định và từ chối chạy. `export.zip` chứa các bảng, trạng thái và danh mục kiểm tra của kho vừa dựng. Giữ cả cơ sở dữ liệu và tệp của MLflow để kiểm chứng.
+
+Khi đủ năm, tìm `COMPLETE` với 19/19 phép kiểm tra đạt trên 365 đêm, rồi `THE SAME AS THE STUDY` khi so với cách C. Nếu chỉ thử đến `2019-01-03`, chương trình kiểm chứng báo `INCOMPLETE` (mã 3) vì mới có ba đêm. Chỉ so với nghiên cứu khi đã chạy hết năm. Kết quả này kiểm tra lịch sử vừa tạo, không xác nhận lịch sử gốc của nhóm.
+
+## Kiểm tra lịch sử Production khi đã có gói bằng chứng
+
+Phần sau dùng gói của lần chạy cũ. Bảng `fixed`, `scheduled` và phép thử Ridge bên dưới thuộc thiết kế trước.
 
 Chỉ cần gói `bundle-…` (thư mục do `./demo seal` tạo), Linux, Python 3.12 và Git. Không cần máy chủ nào của nhóm. Bước cài thư viện cần mạng; các bước sau không cần.
 
@@ -48,7 +139,7 @@ for f in daily summary pairs; do cmp "$GOI/evaluation/$f.csv" "../danh-gia/$f.cs
 
 Trên cùng loại máy, ba tệp giống hệt từng byte. Nếu khác, so từng số theo bảng dưới.
 
-## Khi nào coi là khớp
+### Khi nào coi là khớp
 
 `a` là số đã lưu, `b` là số tính lại.
 

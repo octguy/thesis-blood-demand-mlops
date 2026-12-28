@@ -18,8 +18,9 @@ Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc
 |---|---|
 | Biết một con số trong cấu hình lấy từ đâu | [so-can-cu.md](so-can-cu.md), [can-cu-tai-lieu.md](can-cu-tai-lieu.md) |
 | Tìm một thí nghiệm trong MLflow | [mlflow-huong-dan.md](mlflow-huong-dan.md); các quyết định: [mlflow-plan.md](mlflow-plan.md) |
+| Đọc kết quả kiểm tra độ bền, thử lỗi phần mềm, phục hồi và truy vết | [ket-qua-kiem-tra-do-ben.md](ket-qua-kiem-tra-do-ben.md) |
 | Chạy lại các nghiên cứu | [nghien-cuu.md](nghien-cuu.md) |
-| Dựng lại kết quả năm 2019 từ gói bằng chứng | [tai-lap.md](tai-lap.md) |
+| Tự tính bảng 4a và 4b, dựng năm Production không cần Docker hoặc kiểm tra gói bằng chứng | [tai-lap.md](tai-lap.md) |
 
 ## Giao thức
 
@@ -31,8 +32,9 @@ Mỗi giao thức được khóa **trước** khi chạy thí nghiệm, để k�
 | [giao-thuc-can-cu.md](giao-thuc-can-cu.md), [phần bổ sung](giao-thuc-can-cu-bo-sung.md) | Tìm căn cứ cho từng giá trị |
 | [giao-thuc-nguong.md](giao-thuc-nguong.md) | Thử các ngưỡng trên năm 2018 |
 | [giao-thuc-phuong-phap.md](giao-thuc-phuong-phap.md) | Rà soát phương pháp trước năm 2019 |
-| [giao-thuc-2019-v2.md](giao-thuc-2019-v2.md) | So ba chính sách trên năm 2019 |
+| [giao-thuc-2019-v2.md](giao-thuc-2019-v2.md) | So A, B, C và hai bước trung gian S1, S2 trên năm 2019 |
 | [giao-thuc-do-tin-cay.md](giao-thuc-do-tin-cay.md) | Trang dự báo, và câu hỏi MLOps có ích gì |
+| [giao-thuc-kiem-tra-do-ben.md](giao-thuc-kiem-tra-do-ben.md) | Kiểm tra độ bền: tổ hợp thiết lập, từng phần của C, mô hình để lâu, sức phát hiện khác biệt |
 | [giao-thuc-2019.md](giao-thuc-2019.md), [phan-tich-bo-sung-2018.md](phan-tich-bo-sung-2018.md) | Lần chạy 2019 đầu tiên; báo cáo khóa luận còn dẫn tới |
 
 ## Viết khóa luận

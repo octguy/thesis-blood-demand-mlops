@@ -1,0 +1,4 @@
+drill,repeat,seconds_first,seconds_full,commands,forecast_first,forecast_next,job_exit,status,seconds_to_later_tick,seconds_later_tick_to_forecast,exact_baseline,historical_forecasts_unchanged
+2,1,908.876,908.876,2,97.31597085812074,,0,measured,886.768,22.108,True,372
+2,2,902.43,902.43,2,97.31597085812074,,0,measured,885.821,16.609,True,372
+2,3,903.537,903.537,2,97.31597085812074,,0,measured,886.41,17.127,True,372
