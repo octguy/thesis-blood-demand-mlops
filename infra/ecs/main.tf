@@ -439,8 +439,9 @@ resource "aws_ecs_service" "app" {
 # --- Mỗi đêm một lượt ---------------------------------------------------------------------------------------------
 
 resource "aws_scheduler_schedule" "nightly" {
+  # 20:30 là lượt dự phòng: đêm đã lưu dự báo hoặc còn đang chạy thì chương trình bỏ qua (cloud.py, _claim).
   name                         = "${var.name}-nightly"
-  schedule_expression          = "cron(0 20 * * ? *)"
+  schedule_expression          = "cron(0,30 20 * * ? *)"
   schedule_expression_timezone = "Asia/Ho_Chi_Minh"
   state                        = var.nightly_enabled ? "ENABLED" : "DISABLED"
 
@@ -460,7 +461,7 @@ resource "aws_scheduler_schedule" "nightly" {
       }
     }
 
-    # Chỉ thử lại việc GỌI task (AWS bận, thiếu chỗ). Một đêm đã chạy mà lỗi thì không tự chạy lại; gọi trùng thì chương trình bỏ qua.
+    # Chỉ thử lại việc GỌI task (AWS bận, thiếu chỗ). Đêm lỗi trước khi lưu dự báo thì lượt 20:30 chạy lại; gọi trùng thì chương trình bỏ qua.
     retry_policy {
       maximum_retry_attempts       = 5
       maximum_event_age_in_seconds = 3600
