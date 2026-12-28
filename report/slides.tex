@@ -46,12 +46,12 @@ Nhóm đã xem năm 2019 trước khi khóa giao thức. Năm này có 364 ngày
 {\large\color{lam}\bfseries Kiểm tra mỗi tối giúp chặn lỗi. Học lại có giúp dự báo sát hơn?}
 \end{frame}
 
-\begin{frame}{Khi nào nên cân nhắc vận động hiến máu?}\nguon{Ảnh dự báo ngày 30/11/2019, Bloodcast f3d6b13. Ví dụ đọc tín hiệu cho điều phối viên.}
-\begin{columns}[c,onlytextwidth]\column{.34\textwidth}
-\textbf{Dự báo có tăng?}\par\vspace{.25cm}
-Trung vị 98 túi, thấp hơn mức trung bình 111 túi của 7 ngày qua.\par\vspace{.4cm}
-\textbf{\color{lam}Nếu dự báo tăng,} điều phối viên cần đối chiếu nguồn cung có thể đến kịp.
-\column{.64\textwidth}\centering\anh[width=.97\linewidth]{web-du-bao}\end{columns}
+\begin{frame}{Khi nào nên cân nhắc vận động hiến máu?}\nguon{Bloodcast, phát lại ngày 12/10/2019. Lượng cung do người trình bày giả định. Hệ thống không gửi lời mời.}
+\begin{columns}[c,onlytextwidth]\column{.39\textwidth}
+\so{68 → 90 túi}{Cùng thứ tuần trước và dự báo ngày mai}\vspace{.42cm}
+\textbf{Nếu có 80 túi dùng kịp,} còn thiếu 10 túi so với trung vị.\par\vspace{.32cm}
+Xác minh tồn kho và lịch nhận trước khi cân nhắc vận động.
+\column{.59\textwidth}\centering\includegraphics[width=.98\linewidth]{web-dieu-phoi}\end{columns}
 \end{frame}
 
 \begin{frame}{Mỗi tối, kiểm tra số liệu trước khi dự báo}\nguon{Bloodcast, quy trình vận hành hằng đêm và nhật ký quyết định.}
@@ -335,18 +335,18 @@ Kho vận hành & SQLite & PostgreSQL trên RDS\\\bottomrule
 \textbf{Giới hạn.} API đọc bản đã lưu. Chưa đo mạng, RDS hoặc lúc ghi. Mỗi chuỗi vẫn phải xử lý từng đêm theo thứ tự.
 \end{frame}
 
-\begin{frame}{Dự báo tăng có đủ để vận động hiến máu?}\hoidap{Tình huống minh họa cho điều phối viên. Nguồn cung cần xác nhận riêng. Chưa đánh giá tác động thực tế.}
-\textbf{Điều phối viên xem mức tăng so với nhu cầu gần đây, rồi kiểm tra nguồn cung trong cùng kỳ.}\par\vspace{.5cm}
-\begin{columns}[T,onlytextwidth]
-\column{.47\textwidth}
-\textbf{\color{lam}Nguồn cung dự kiến đủ}\par\vspace{.2cm}
-Theo dõi biến động và kiểm tra lại lịch tiếp nhận nếu nhu cầu tiến gần cận trên.
-\column{.47\textwidth}
-\textbf{\color{lam}Có nguy cơ thiếu}\par\vspace{.2cm}
-Xác minh lượng có thể dùng kịp. Nếu nguy cơ còn, trình người phụ trách cân nhắc vận động hiến máu.
-\end{columns}\par\vspace{.5cm}
-Nếu chưa biết nguồn cung, cần bổ sung thông tin trước khi kết luận. Dự báo nhu cầu chưa cho biết cần mời bao nhiêu người hiến.
+\begin{frame}{Dự báo tăng có đủ để vận động hiến máu?}\hoidap{Phát lại ngày 12/10/2019 và khảo sát 236 ngày đủ điều kiện. Ngưỡng minh họa, chưa đo hiệu quả vận động.}
+Dự báo 90 túi, khoảng 72--108. Cùng một dự báo dẫn đến ba cách xử lý.\par\vspace{.32cm}
+\centering
+\begin{tabular}{@{}rll@{}}\toprule
+Cung giả định & So với dự báo & Điều phối viên\\\midrule
+80 túi & Thiếu 10 so với trung vị & Xác minh, cân nhắc vận động\\
+100 túi & Còn cách cận trên 8 túi & Tiếp tục theo dõi\\
+108 túi & Bằng cận trên & Chưa đề xuất vận động\\\bottomrule
+\end{tabular}\par\vspace{.45cm}\raggedright
+\textbf{\color{lam}Ngưỡng tăng 20\% chỉ để nhắc kiểm tra.} Trong 46 lần nhắc, có 33 lần nhu cầu thực tăng ít nhất 20\%. Còn 29 ngày tăng bị bỏ sót.
 \end{frame}
+
 \begin{frame}{Quy trình có dùng được cho chuỗi khác?}\hoidap{UCI Bike Sharing, năm 2012. Gradient Boosting học lại mỗi 28 ngày, chỉnh khoảng trên tối đa 56 sai số.}
 Lượt thuê xe trung bình tăng từ 3\,406 lên 5\,600 mỗi ngày.\par\vspace{.4cm}
 \centering

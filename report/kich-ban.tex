@@ -32,10 +32,10 @@ Dữ liệu năm 2016 dùng để học. Nhóm chọn biến và thông số tr�
 \lam{Nếu được hỏi, nêu các lượt ngày 06/12 và 23/12/2026 trước khi khóa ngày 26/12/2026. Xem giao thức 2019 v2 và slide 15.}
 
 \trang{3}{Khi nào cân nhắc vận động hiến máu?}{50 giây}
-\lam{Chỉ vào 98 túi và trung bình 7 ngày. Dùng ảnh này để minh họa một ngày chưa thấy tín hiệu tăng.}
-Đặt mình vào vị trí điều phối viên, em muốn biết có cần vận động hiến máu thêm không. Dự báo ngày 30 tháng 11 là 98 túi ở trung vị, thấp hơn mức trung bình 111 túi của tuần qua. Dù cận trên là 123 túi, em chưa có cơ sở nói nhu cầu dự kiến tăng.
+\lam{Chỉ vào mức tăng 22 túi, sau đó chỉ vào ô 80 túi do người trình bày nhập.}
+Thứ Bảy tuần trước đã dùng 68 túi tiểu cầu. Tối thứ Sáu, mô hình dự báo ngày mai cần 90 túi, tăng khoảng một phần ba. Lúc này trang nhắc em kiểm tra nguồn cung. Em nhập giả định có 80 túi dùng kịp. Như vậy còn thiếu 10 túi so với mức dự kiến.
 
-Nếu dự báo tăng, em sẽ kiểm tra tồn còn dùng được và lịch tiếp nhận trong cùng kỳ. Chỉ khi có nguy cơ thiếu sau đối chiếu, người phụ trách mới cân nhắc vận động. Các ô đỏ trên màn hình chỉ cho biết những ngày đã vượt cận trên.
+Nếu có 100 túi thì đã đủ ở mức dự kiến, nhưng vẫn có thể thiếu nếu nhu cầu lên tới 108 túi. Khi đó trang chỉ gợi ý theo dõi. Việc vận động do người phụ trách quyết định sau khi kiểm tra tồn kho, lịch nhận và thời gian xử lý. Hệ thống không gửi lời mời.
 
 \clearpage
 \trang{4}{Một đêm với đầy đủ chức năng MLOps}{65 giây}
@@ -193,9 +193,9 @@ T5 đổi cả đầu vào và đích dự báo. Trước chỉnh khoảng, mứ
 \hoi{Có chạy nhiều đêm song song được không?}{Trong cùng một kho, đêm sau cần sai số, trạng thái mô hình và quyết định của đêm trước. Chạy đồng thời có thể làm sai thứ tự. Với nhiều chuỗi độc lập, có thể thử tách kho và đo lại tài nguyên dùng chung. Cấu hình triển khai chưa chứng minh khả năng chịu tải hay độ ổn định dài hạn.}
 
 \trang{24}{Khi nào điều phối viên cân nhắc vận động?}{Tình huống minh họa}
-\hoi{Nếu nhu cầu tăng, vì sao chưa gửi lời mời?}{Trước hết phải biết tăng so với kỳ nào và tăng bao nhiêu. Đối chiếu lượng còn sử dụng được và lịch tiếp nhận đã xác nhận trong cùng kỳ. Nếu nguồn cung đã đủ thì theo dõi. Nếu vẫn có nguy cơ thiếu, điều phối viên kiểm tra thời gian chuẩn bị và trình người phụ trách cân nhắc vận động. Thiếu dữ liệu nguồn cung thì phải hỏi lại.}
+\hoi{Thử trực tiếp thế nào?}{Chọn ngày 12/10/2019 ở mục Xem ngày khác. Mở phần mô phỏng, nhập 80 rồi xác nhận. Bỏ xác nhận và lần lượt thử 100 và 108. Nguồn cung bằng cận trên vẫn có thể thiếu nếu nhu cầu vượt khoảng. Đổi sang 19/10, dự báo 80 thấp hơn mức 108 của tuần trước nên ô nhập không hiện.}
 
-\hoi{Có thể suy ra số người cần mời không?}{Không. Dự báo chỉ cho biết nhu cầu theo đơn vị của tệp. Chưa có dữ liệu về tỷ lệ hưởng ứng, khả năng tiếp nhận và lượng chế phẩm có thể sử dụng kịp. Tình huống này chưa đo hiệu quả vận động thực tế.}
+\hoi{Vì sao chọn 20\%?}{Đây là ngưỡng minh họa. Trong 236 ngày đủ điều kiện, có 62 ngày nhu cầu thực tăng ít nhất 20\% so với cùng thứ tuần trước. Trang nhận ra 33 ngày, nhắc không trúng 13 lần và bỏ sót 29 ngày. Hạ ngưỡng dự báo xuống 10\% bắt thêm 15 ngày nhưng nhắc không trúng thêm 9 lần. Chưa có số liệu nguồn cung thực để quy mức tăng thành số người cần mời.}
 
 \trang{25}{Quy trình dùng lại được ở đâu?}{UCI Bike Sharing}
 Nhóm dùng lại các hàm tạo biến, dự báo, hiệu chỉnh, chấm điểm và cảnh báo cho lượt thuê xe. Năm 2012 có 278 ngày vượt cận trên nếu giữ nguyên mô hình học năm 2011. Chỉ chỉnh khoảng thì độ phủ tăng nhờ khoảng rộng hơn nhiều. Khi học lại mỗi 28 ngày, sai số trung vị giảm từ khoảng 1.726 còn 858 lượt. Đây là ví dụ cần đo lại hiệu quả từng phần trên chuỗi mới. Chưa thử triển khai ứng dụng cho ngành khác.
