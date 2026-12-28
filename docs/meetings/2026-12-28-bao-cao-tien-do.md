@@ -94,13 +94,13 @@ Nhóm em đặt toàn bộ các cách dự báo vào một bảng để nhìn ch
 | Chronos-Bolt Base | 3,936 | 4,696 | 0,075 [−0,073; 0,232] |
 | LSTM, dự báo thẳng | 4,241 | 5,146 | −0,375 [−0,679; −0,065] |
 | LSTM, dự báo phần lệch | 3,956 | 4,796 | −0,025 [−0,213; 0,180] |
-| Rừng ngẫu nhiên, dự báo thẳng | 4,208 | 4,908 | −0,136 [−0,348; 0,084] |
-| Rừng ngẫu nhiên, dự báo phần lệch | 4,015 | 4,765 | 0,007 [−0,136; 0,192] |
+| Random Forest, dự báo thẳng | 4,208 | 4,908 | −0,136 [−0,348; 0,084] |
+| Random Forest, dự báo phần lệch | 4,015 | 4,765 | 0,007 [−0,136; 0,192] |
 | Prophet | 4,588 | 5,317 | −0,545 [−0,934; −0,110] |
 | ARIMA có biến ngoài | 4,024 | 4,949 | −0,177 [−0,340; 0,046] |
 
 Nhìn bảng này có vài điểm rất đáng nhớ:
-- Năm 2019, ba mô hình học lại đơn lẻ (HistGBDT, LightGBM, hồi quy phân vị), trung bình bảy mô hình, Chronos-Bolt Small/Base và rừng ngẫu nhiên dự báo phần lệch đều thấp điểm hơn bản đầy đủ, nhưng mọi khoảng tin cậy tính được đều chứa 0 nên chưa phân biệt được.
+- Năm 2019, ba mô hình học lại đơn lẻ (HistGBDT, LightGBM, hồi quy phân vị), trung bình bảy mô hình, Chronos-Bolt Small/Base và Random Forest dự báo phần lệch đều thấp điểm hơn bản đầy đủ, nhưng mọi khoảng tin cậy tính được đều chứa 0 nên chưa phân biệt được.
 - **Chronos-Bolt** chỉ cần lịch sử nhu cầu, không dùng biến lịch hay thời tiết. Phép so chính với Tiny (hiệu chỉnh Holm chung với phép đổi tháng bắt đầu) cho p = 0,921, chưa phân biệt được với bản đầy đủ. Small và Base được thử thêm sau khi xem Tiny, và nhóm em chưa loại trừ khả năng các mô hình huấn luyện sẵn này từng thấy bộ Zenodo khi huấn luyện trước.
 - **Chi tiết dự báo phần lệch lặp lại ở mô hình ngoài:** LSTM dự báo thẳng (phép chính chọn theo 2017) kém bản đầy đủ rõ ràng năm 2019 (p = 0,017), nhưng chuyển sang dự báo phần lệch thì lại sát nút (−0,025). Khoảng của Prophet nằm hẳn dưới 0 nhưng chỉ là đối chiếu mô tả.
 - **ARIMA có biến ngoài** ban đầu gặp lỗi không hội tụ ở cả 60 lượt dò và 14 lượt học nhưng vẫn trả số. Sau khi xem kết quả, nhóm em giữ nguyên bậc, chuẩn hóa biến và chạy lại bằng SARIMAX: cả 14 lượt đều hội tụ, và điểm vẫn chưa thấy khác rõ so với cách ước lượng trong bảng hay với bản đầy đủ.
