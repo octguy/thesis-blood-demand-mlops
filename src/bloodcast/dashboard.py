@@ -14,7 +14,7 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from bloodcast import hospital, months, tour
+from bloodcast import donation, hospital, months, tour
 from bloodcast import reliability as rel
 from bloodcast.ops.outlook import HORIZONS, WEEKS
 from bloodcast.ops.store import SNAPSHOT_DAYS
@@ -456,6 +456,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     if (plan := snap.get("outlook")) and plan["first"] == str(seen.target.date()) and seen.missing != "forecast":
         _outlook(plan, seen.target)
     if overlay_on():
+        donation.show(seen, snap, env)
         _definitions(seen, state)
     with st.container(key="bc_month"):
         _monthly(snap, seen.target)
