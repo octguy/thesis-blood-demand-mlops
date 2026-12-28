@@ -45,15 +45,14 @@ Nhóm đã xem trọn năm 2019 trước khi khóa giao thức.\par\vspace{.45cm
 {\large\color{lam}\bfseries Khi đã có mô hình dự báo, MLOps giúp thêm điều gì?}
 \end{frame}
 
-\begin{frame}{Nhân viên xem được dự báo đã sai bao nhiêu}\nguon{Báo cáo, mục 4.3, 5.18 và 6.6. Ảnh cũ ngày 23/12/2026.}
+\begin{frame}{Nhân viên xem được dự báo đã sai bao nhiêu}\nguon{Báo cáo, mục 4.3, 5.18 và 6.6. Trang dự báo Production, ngày 30/11/2019.}
 \begin{columns}[c,onlytextwidth]\column{.34\textwidth}
-\textbf{Trang hiện nay}
+\textbf{Dự báo ngày 30/11}
 \begin{itemize}\setlength{\itemsep}{6pt}
 \item Số dự kiến và khoảng~80\%
 \item Sai số 28 ngày và lý do cần kiểm tra
-\item Đối chiếu theo tháng
-\end{itemize}\vspace{.25cm}
-{\small\todo{thay ảnh phiên bản cũ}}
+\item Ngày vượt mức cao
+\end{itemize}
 \column{.64\textwidth}\centering\anh[width=.97\linewidth]{web-du-bao}\end{columns}
 \end{frame}
 
@@ -85,7 +84,7 @@ C & B & Thêm cảnh báo, so mô hình, chạy thử rồi xét thay\\\bottomru
 \end{tabular}
 \end{frame}
 
-\begin{frame}{Chưa thấy C dự báo chính xác hơn A}\nguon{Báo cáo, bảng 5.13, 5.14, 6.1 và 6.2. Khoảng tin cậy 95\%, khối 14 ngày.}
+\begin{frame}{Chưa thấy C dự báo chính xác hơn A}\nguon{Báo cáo, bảng 5.14, 5.15, 6.1 và 6.2. Khoảng tin cậy 95\%, khối 14 ngày.}
 \begin{columns}[c,onlytextwidth]
 \column{.49\textwidth}\centering
 Pinball của dự báo đã phát hành\par\vspace{.2cm}
@@ -106,7 +105,7 @@ C & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\\bottomrule
 Pinball càng thấp càng tốt. Chỉ so các cách trong cùng một năm.
 \end{frame}
 
-\begin{frame}{Khoảng 80\% của S1 còn hẹp trong năm 2019}\nguon{Báo cáo, hình 6.1 (phần độ phủ), bảng 6.1, 6.4 và 5.21.}
+\begin{frame}{Khoảng 80\% của S1 còn hẹp trong năm 2019}\nguon{Báo cáo, hình 6.1 (phần độ phủ), bảng 6.1, 6.4 và 5.22.}
 \begin{columns}[c,onlytextwidth]
 \column{.68\textwidth}
 \includegraphics[width=\linewidth,trim=0 0 0 133bp,clip]{generated/vh2019-28-ngay.pdf}
@@ -118,7 +117,7 @@ Pinball càng thấp càng tốt. Chỉ so các cách trong cùng một năm.
 \textbf{Đổi lại, khoảng rộng hơn.} Khi gộp 2017 và 2018, chỉnh khoảng làm pinball tăng rõ.
 \end{frame}
 
-\begin{frame}{S1 giảm số dự báo bị lệch khi có người sửa ngay}\nguon{Báo cáo, bảng 5.17 và 6.8, mục 6.5.2. Cộng trên các lần đưa lỗi số liệu vào.}
+\begin{frame}{S1 giảm số dự báo bị lệch khi có người sửa ngay}\nguon{Báo cáo, bảng 5.18 và 6.8, mục 6.5.2. Cộng trên các lần đưa lỗi số liệu vào.}
 \centering
 Số dự báo bị lệch so với lượt không lỗi, qua năm loại lỗi giả lập\par\vspace{.3cm}
 {\large\begin{tabular}{@{}lrr@{}}\toprule
@@ -147,18 +146,24 @@ Phần lệch so với nền & $-0.007$ túi\\\bottomrule
 {\small Phép thử trên hồi quy phân vị và LightGBM, đặt ra sau khi biết kết quả chính.}
 \end{frame}
 
-\begin{frame}{Chưa phân biệt được C với hai mô hình học sẵn}\nguon{Báo cáo, mục 5.14. Phép G6, bảng scores.csv và các phép so tại 8b2245e.}
+\begin{frame}{LSTM gần C hơn khi dự báo phần lệch}\nguon{Báo cáo, bảng 5.13. G6 và G15, pinball sau chỉnh khoảng (túi). Chênh lệch tính trước khi làm tròn.}
 \centering
-Pinball sau khi chỉnh khoảng theo cùng một quy tắc\par\vspace{.35cm}
-{\large\begin{tabular}{@{}lrr@{}}\toprule
-Mô hình hoặc cách vận hành & 2018 & 2019\\\midrule
+\begin{columns}[c,onlytextwidth]
+\column{.58\textwidth}
+\begin{tabular}{@{}lrr@{}}\toprule
+Pinball $\downarrow$ & 2018 & 2019\\\midrule
 C & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\
-Chronos-Bolt Tiny & 3.963 & 4.824\\
-Chronos-Bolt Small & 3.962 & 4.734\\\bottomrule
-\end{tabular}}\par\vspace{.55cm}\raggedright
-Năm 2019, Small có điểm thấp hơn C, Tiny cao hơn C.\par\vspace{.2cm}
-Cả hai khoảng tin cậy của chênh lệch đều chứa 0.\par\vspace{.25cm}
-{\small\todo{Chờ kết quả Chronos-Bolt Base (G6) và bốn mô hình bổ sung (G15) gồm LSTM, rừng ngẫu nhiên, Prophet và ARIMA có biến đầu vào.}}
+LSTM, dự báo thẳng & 4.241 & 5.146\\
+LSTM, phần lệch & 3.956 & 4.796\\\midrule
+Chronos-Bolt Small & 3.962 & 4.734\\
+Chronos-Bolt Base & 3.936 & 4.696\\\bottomrule
+\end{tabular}
+\column{.39\textwidth}
+{\color{lam}\bfseries Phép chính G15, năm 2019}\par\vspace{.2cm}
+LSTM dự báo thẳng có điểm cao hơn C \textbf{0.375 túi}.\par\vspace{.25cm}
+{\small C trừ LSTM, khoảng 95\%\\$[-0.679;\,-0.065]$\\$p$ sau Holm là 0.017.}
+\end{columns}\par\vspace{.55cm}\raggedright
+LSTM dự báo phần lệch và Chronos-Bolt đều chưa khác C rõ rệt.
 \end{frame}
 
 \begin{frame}{C tốn thêm thời gian máy và công bảo trì}\nguon{Báo cáo, mục 6.4.3, 6.7 và 6.8. Thời gian chạy các đêm năm 2019, đo một lần.}

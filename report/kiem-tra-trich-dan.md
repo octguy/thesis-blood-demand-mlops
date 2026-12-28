@@ -8,7 +8,10 @@ Cột "Đã đọc 23/12":
 - **Tóm tắt**: chỉ đọc được tóm tắt.
 - **Trang tài liệu**: đã mở trang chính thức và đọc đoạn liên quan.
 
-Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại.
+Đợt kiểm tra ngày 23/12 có 44 nguồn, đánh số theo bản lúc đó. Ngày 28/12/2026 bổ sung nguồn 46 và đối chiếu đoạn về các mốc ngoài hệ thống ở Chương 2.
+
+- [Motamedi và cộng sự, mục 3.2–3.4](https://doi.org/10.1371/journal.pone.0297391) mô tả rừng ngẫu nhiên, LSTM và Prophet. Các biến đầu vào của khóa luận được ghi riêng trong G15.
+- [Amazon, Chronos-Bolt Base](https://huggingface.co/amazon/chronos-bolt-base) mô tả mô hình học sẵn dự báo trực tiếp các phân vị.
 
 **Kiểm tra lần cuối, 23/12/2026, trên bản báo cáo đã hoàn chỉnh:** mở lại cả 44 nguồn và so từng câu có trích dẫn (54 lượt trích trong báo cáo; slide và kịch bản không trích nguồn) với đoạn văn tương ứng của nguồn. Không có câu nào nói quá nguồn, nên không phải sửa câu nào. Ghi chú của lần này:
 

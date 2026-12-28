@@ -101,7 +101,7 @@ A, S1, S2, B, C & Năm cách vận hành được so sánh. Mỗi cách thêm đ
 \quad C & B, thêm cảnh báo, so bảy mô hình và đổi mô hình. Production chạy cách này\\
 Adaptive 6 & Chính sách của phiên bản trước, dùng với Ridge (Phụ lục~\ref{app:cu})\\
 API & Giao diện lập trình ứng dụng\\
-ARIMA & Phương pháp dự báo chuỗi thời gian cổ điển, chỉ dùng nhu cầu quá khứ. Dùng làm mốc so sánh\\
+ARIMA & Mô hình chuỗi thời gian. Mốc gốc chỉ dùng nhu cầu quá khứ, còn ARIMAX dùng thêm biến ngoài\\
 Bootstrap & Phép lấy mẫu lại có hoàn lại, dùng để tính khoảng tin cậy\\
 Champion & Phiên bản mô hình đang phục vụ dự báo\\
 Challenger & Phiên bản mô hình đang chạy song song để so với champion\\
@@ -140,7 +140,7 @@ So với một mô hình huấn luyện một lần và được người kiểm
 
 Năm 2019, năm loại lỗi giả lập làm sai \so{vh2019-loi/A/weekly/sai} dự báo của A và \so{vh2019-loi/S1/sai} dự báo của S1 khi có người sửa ngay trong tối. Lợi ích này mất đi nếu người của A cũng kiểm tra mỗi tối. Chưa rõ tần suất lỗi thực tế. Chỉnh khoảng đưa độ phủ từ \so{vh2019/S1/phu}\% ở S1 lên \so{vh2019/S2/phu}\% ở S2. Hệ thống còn lưu bằng chứng để truy lại dữ liệu, mã nguồn và mô hình từng đêm, đổi lại tốn thêm thời gian máy.
 
-Nhóm lập kế hoạch kiểm tra độ bền sau khi biết kết quả chính. Trong sáu phép so chính trên tiểu cầu, chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình đã thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ. Trong đối chiếu riêng trên chuỗi hồng cầu tại bệnh viện, huấn luyện lại giảm rõ pinball. Vì vậy cần đánh giá lại bước này trên từng chuỗi.
+Nhóm lập kế hoạch kiểm tra độ bền sau khi biết kết quả chính. Trong sáu phép so chính ban đầu trên tiểu cầu, chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình đã thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ. Trong đối chiếu riêng trên chuỗi hồng cầu tại bệnh viện, huấn luyện lại giảm rõ pinball. Vì vậy cần đánh giá lại bước này trên từng chuỗi.
 
 Khuyến nghị đã khóa cho tiểu cầu vẫn là S1 dù khoảng dự báo còn hẹp. Bản trình diễn chạy C theo quyết định riêng sau khi biết kết quả. Chưa có đánh giá với người dùng để kết luận hệ thống sẵn sàng cho bệnh viện.
 
@@ -153,7 +153,7 @@ What does MLOps add to a model trained once with weekly manual data checks (A)? 
 
 In 2019, five types of injected error affected \so{vh2019-loi/A/weekly/sai} forecasts under A and \so{vh2019-loi/S1/sai} under S1 with same-evening corrections. This advantage disappeared when A also included nightly checks. Actual error frequencies remain unknown. Interval adjustment brought coverage from \so{vh2019/S1/phu}\% under S1 to \so{vh2019/S2/phu}\% under S2. The system also records the data, code and model behind each forecast. These capabilities cost additional computing time.
 
-We planned the robustness checks after seeing the main results. Of six primary platelet comparisons, only the effect of the moving baseline on the gain from retraining remained significant after Holm correction. Across the two models tested, retraining helped more when forecasting demand directly. Its additional benefit was unclear when forecasting deviations from the rolling 90-day mean. In a separate hospital red cell series, retraining clearly reduced pinball loss. Its value therefore needs to be assessed for each series.
+We planned the robustness checks after seeing the main results. Of the six initial primary platelet comparisons, only the effect of the moving baseline on the gain from retraining remained significant after Holm correction. Across the two models tested, retraining helped more when forecasting demand directly. Its additional benefit was unclear when forecasting deviations from the rolling 90-day mean. In a separate hospital red cell series, retraining clearly reduced pinball loss. Its value therefore needs to be assessed for each series.
 
 The original recommendation for platelets remains S1 despite its narrow intervals. The demonstration runs C by a separate decision made after the results were known. Readiness for hospital use remains uncertain without a user evaluation.
 
@@ -275,7 +275,7 @@ Trung vị của dự báo cũng được cộng trung vị phần dư. Vì vậ
 
 Mốc thứ hai là ARIMA có mùa vụ theo tuần, một phương pháp cổ điển chỉ dùng nhu cầu quá khứ. Nó không nằm trong bảy mô hình mà hệ thống có thể chọn (Mục~\ref{sec:moc}).
 
-Cộng phân vị phần dư cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}. Nhóm suy ra rằng khoảng dựng từ phần dư có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây không dùng cách này.
+Cộng phân vị phần dư cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}. Nhóm suy ra rằng khoảng dựng từ phần dư có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây trong Bảng~\ref{tab:baymohinh} không dùng cách này.
 
 \subsection{Dự báo phần lệch so với mức nền}\label{sec:mucnen}
 Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo của cây quyết định là hằng số trên từng vùng, nên cây ngoại suy kém \cite{sktree}. Để cả bảy mô hình theo được mức mới, hệ thống không dự báo thẳng nhu cầu mà dự báo phần lệch so với \emph{mức nền}. Mức nền $m_t$ là trung bình nhu cầu của 90 ngày trước ngày $t$. Mô hình học $d_t=y_t-m_t$, sau đó cộng mức nền trở lại:
@@ -283,6 +283,8 @@ Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo c�
 \hat q_{\tau,t}=\max\bigl(0,\ m_t+\hat d_{\tau,t}\bigr).
 \end{equation}
 Các biến lấy từ nhu cầu quá khứ cũng được tính theo phần lệch này. Độ dài 90 ngày được so với các độ dài khác ở Bảng~\ref{tab:nc-so-bo-sung}.
+
+\textbf{Các mốc ngoài hệ thống.} Nhóm thử thêm LSTM, rừng ngẫu nhiên và Prophet như trong nghiên cứu ở Canada \cite{motamedi2024}. Mạng nơ-ron hồi tiếp LSTM dùng các cổng để giữ hay quên thông tin từ các ngày trước. Rừng ngẫu nhiên lấy trung bình dự báo của nhiều cây. Prophet tách xu hướng và mùa vụ. Trong khóa luận, cả ba và ARIMA có biến ngoài (ARIMAX) dùng thêm lịch và thời tiết, không có biến lâm sàng. Nhóm cũng thử Chronos-Bolt, mô hình đã học sẵn để dự báo trực tiếp các phân vị \cite{chronosbolt}. Các mốc này chỉ dùng để đối chiếu, C không thể chuyển sang chúng.
 
 \section{Đánh giá cuốn chiếu theo thời gian}\label{sec:danhgia}
 Với chuỗi thời gian, dữ liệu kiểm tra phải đứng sau dữ liệu huấn luyện. Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc \cite{fpp3}. Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất \cite{tashman2000}. Ông cũng khuyên dùng nhiều giai đoạn kiểm tra. Khóa luận chưa làm được điều này (Mục~\ref{sec:gioihan2018}).
@@ -853,7 +855,7 @@ Gọi lượt chạy đêm & Prefect, theo khoảng thời gian cố định ho�
 Mỗi lần được gọi & Phát lại: một ngày dữ liệu. Live: mọi đêm còn thiếu & Một ngày dữ liệu; không chạy bù lần bị lỡ\\[3pt]
 Khi mất kết nối & Thử lại tối đa hai lần, cách nhau 10 giây & Như bên trái, không cần Prefect\\[3pt]
 Báo lỗi dịch vụ & Trên màn hình & CloudWatch và SNS gửi email khi lượt chạy lỗi, hoặc khi hơn 26 giờ không có đêm nào xong\\[3pt]
-Vào các trang & Địa chỉ nội bộ, không đăng nhập & Địa chỉ công khai, phải đăng nhập\\[3pt]
+Vào các trang & Nội bộ, chỉ trang nhập liệu cần đăng nhập & Địa chỉ công khai, phải đăng nhập\\[3pt]
 Trang nhập số liệu & Có, mặc định tắt & Chưa triển khai; trả lời bằng lệnh\\[3pt]
 MLflow bàn làm việc, chương trình kiểm chứng & Có & Không có\\[3pt]
 Sao lưu & Lệnh \code{./demo backup} & Tự sao lưu lên S3 sau mỗi đêm\\\bottomrule
@@ -907,7 +909,7 @@ Cách chia này theo nguyên tắc ở Mục~\ref{sec:danhgia}: dữ liệu dùn
 \section{Cách chấm và quy tắc quyết định}\label{sec:quytac}
 \textbf{Cách chấm.} Hệ thống đi tới từng ngày. Mỗi dự báo chỉ dùng số liệu có trước ngày đó. Điểm chính là pinball trung bình của ba phân vị 0.1, 0.5 và 0.9; thấp hơn là tốt hơn.
 
-\textbf{Hai loại điểm.} Khi so các mô hình với nhau, pinball được tính trên khoảng \emph{trước khi chỉnh}, để thấy chất lượng của chính mô hình. Khi so các mức cảnh báo và năm cách vận hành, pinball được tính trên khoảng \emph{người dùng nhìn thấy}, trừ những chỗ ghi là chấm trước khi chỉnh. Hai loại số này không so trực tiếp với nhau được.
+\textbf{Hai loại điểm.} Khi chọn mô hình cho hệ thống, pinball được tính trên khoảng \emph{trước khi chỉnh}, để thấy chất lượng của chính mô hình. Khi so các mức cảnh báo, năm cách vận hành và các mốc bổ sung ở G6, G15, pinball được tính trên khoảng \emph{người dùng nhìn thấy}, trừ những chỗ ghi là chấm trước khi chỉnh. Hai loại số này không so trực tiếp với nhau được.
 
 \textbf{Thế nào là ``rõ''.} Trong nghiên cứu gốc, một cách được gọi là tốt hơn rõ khi điểm trung bình tốt hơn và toàn bộ khoảng tin cậy 95\% nằm về phía tốt hơn. Nếu khoảng này chứa 0 thì báo cáo viết ``chưa phân biệt được''. Cách viết này không có nghĩa là hai cách đã được chứng minh ngang nhau. ``Không có khác biệt nào xảy ra'' chỉ dùng khi hai cách cho cùng một dự báo ở mọi ngày. Hai kết luận ``chưa đủ bằng chứng'' và ``đạt'' là của các quy tắc viết trước, và được giải thích tại chỗ. Khoảng tin cậy được tính như ở Mục~\ref{sec:bootstrap}, với \so{nc/mau} lần lấy mẫu.
 
@@ -933,6 +935,10 @@ T12 & Bộ biến chọn năm 2017 so với hai biến đầu, chấm năm 2019 
 \end{table}
 
 \textbf{Chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ.} Kết luận giữ nguyên khi cho phép khối nối cuối năm với đầu năm. Với T12, dù khoảng riêng nằm trên 0, $p$ tăng từ 0.03392 lên 0.16960 sau hiệu chỉnh. Chưa đủ bằng chứng để kết luận bộ biến đã chọn giúp giảm pinball.
+
+\textbf{Các phép bổ sung.} Sau vòng trên, nhóm khóa riêng hai phép chính G5 và G6 (hiệu chỉnh Holm chung), rồi khóa một phép chính G15 (Holm không đổi $p$). Cả ba dùng lại năm 2019, lấy mẫu lại theo cặp như trên. Các đối chiếu khác trong ba phép thử chỉ để mô tả. Trong bản phát lại thống kê, B và C bắt đầu bằng hồi quy phân vị, học lại mỗi 90 ngày, giả định xác nhận số thật ngay và không chặn lần học lại.
+
+G6 và G15 khởi động lại mỗi đầu năm, dự báo trước một ngày, chỉnh hai cận theo 56 sai số thật gần nhất, kể cả với AutoARIMA. Với G15, nhóm thử 12 cấu hình cho mỗi họ trong bốn họ bổ sung, chọn theo pinball trước chỉnh trên năm 2017. Riêng LSTM và rừng ngẫu nhiên chia đều số cấu hình cho dự báo thẳng và dự báo phần lệch so với trung bình trượt 90 ngày. Nhóm giữ cả hai đích để đối chiếu. LSTM một lớp lấy trung bình từng phân vị qua 10 lần khởi tạo trước khi chỉnh. Rừng dùng phân vị sai số của các dự báo từ những cây chưa học dòng đang xét.
 
 \textbf{Nghiên cứu có thể bỏ sót lợi ích nhỏ đến đâu (T6)?} Với mô hình khởi đầu là hồi quy phân vị năm 2019, để có xác suất phát hiện 80\%, mức giảm ước tính cần đạt 3.0\% khi so C với A, 3.7\% khi so B với A, 1.7\% khi so C với B và 0.8\% khi so B với S2. Đây là ước lượng sau khi có dữ liệu. Chẳng hạn, khoảng 95\% của C so với A vẫn cho phép C kém tới 1.30\% hoặc tốt hơn tới 2.77\%.
 
@@ -976,7 +982,7 @@ Trong các nhịp có huấn luyện lại, nhịp \so{nc/nhip} ngày có pinbal
 
 Kết quả chỉ cho biết phần lợi tăng thêm khi mức nền vẫn cập nhật mỗi đêm. Phép thử T5 ở Mục~\ref{sec:dobenchon} xét điều gì thay đổi nếu bỏ mức nền.
 
-Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn \cite{motamedi2024}. Trong bài đó (cửa sổ học hai năm), MAE trung bình của Lasso gần như không đổi giữa nhịp 7, 30 và 90 ngày (5.15; 5.12; 5.13). Với rừng ngẫu nhiên, MAE trung bình tăng (5.17; 5.42; 5.84) nhưng RMSE lại giảm (6.30; 6.13; 6.06). Các khác biệt giữa các nhịp không được kiểm định. Dữ liệu của khóa luận không cho thấy lợi ích của việc huấn luyện lại thường xuyên hơn. Hai kết quả dùng dữ liệu và mô hình khác nhau, nên không mâu thuẫn trực tiếp.
+Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn \cite{motamedi2024}. Trong bài đó (cửa sổ học hai năm), MAE trung bình của Lasso gần như không đổi giữa nhịp 7, 30 và 90 ngày (5.15; 5.12; 5.13). Với rừng ngẫu nhiên, MAE trung bình tăng (5.17; 5.42; 5.84) nhưng RMSE lại giảm (6.30; 6.13; 6.06). Các khác biệt giữa các nhịp không được kiểm định. Dữ liệu của khóa luận không cho thấy lợi ích của việc huấn luyện lại thường xuyên hơn. Hai phép so nhịp huấn luyện dùng dữ liệu và mô hình khác nhau, nên không mâu thuẫn trực tiếp.
 
 \section{Cảnh báo, so mô hình và chạy song song}\label{sec:nguong}
 \subsection{Mức mở cảnh báo}
@@ -1078,13 +1084,36 @@ Gộp hai năm và hai mô hình, học lại giảm pinball 0.092 túi khi dự
 
 \textbf{Có nên chọn lại biến khi vận hành (T12)?} Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ 8.5\% đến 34.2\% tùy mô hình. Thứ tự cột cũng ảnh hưởng đến việc chọn. Biết trước kết quả của cả năm giúp nhìn lại các lựa chọn, nhưng không cho biết mức lợi khi vận hành. Khi chọn lại theo cảnh báo bằng dữ liệu quá khứ, pinball sau chỉnh khoảng, trung bình qua bảy mô hình khởi đầu, tăng năm 2018 và giảm năm 2019 so với C. Cả hai khoảng tin cậy đều chứa 0. Vì không đạt điều kiện đã đặt ra, nhóm không thêm chức năng này, kể cả ở trạng thái tắt.
 
-\textbf{Ngày bắt đầu và mốc so sánh (G5, G6).} Sau khi biết kết quả vòng kiểm tra độ bền, nhóm lập kế hoạch cho các phép bổ sung (Phụ lục~\ref{app:doben}). G5 và G6 bắt đầu bằng hồi quy phân vị. Nhóm hiệu chỉnh Holm riêng cho cặp phép so này.
+\textbf{Ngày bắt đầu (G5).} Khi khởi động lần lượt vào đầu từng tháng năm 2018 rồi chạy liên tục, C có pinball cao hơn B ở cả 12 lịch trên cùng 364 ngày chấm được năm 2019. Các khoảng riêng đều chứa 0. Chưa thấy C khởi động tháng 1 khác rõ so với trung bình điểm của các lịch còn lại ($p$ sau Holm là 0.991). Các lịch chồng lấn nên không phải các lần lặp độc lập.
 
-Khi khởi động lần lượt vào đầu từng tháng năm 2018 rồi chạy liên tục, C có pinball cao hơn B ở cả 12 lịch trên cùng 364 ngày chấm được năm 2019. Các khoảng riêng đều chứa 0. Chưa thấy C khởi động tháng 1 khác rõ so với trung bình điểm của các lịch khởi động trong những tháng còn lại ($p$ sau Holm là 0.991). Các lịch chồng lấn nên không phải các lần lặp độc lập.
+\textbf{Các mốc chỉ dùng lịch sử nhu cầu (G6).} B và C giữ bộ biến đã chọn và có pinball thấp hơn trung bình cùng thứ và ETS trong cả hai năm (Bảng~\ref{tab:mocbosung}). Năm 2019, C thấp hơn Chronos-Bolt Tiny 0.052 túi, chưa rõ sau Holm ($p=0.921$). Nhóm dùng nguyên mô hình học sẵn, chỉ thêm Small và Base sau khi thấy điểm Tiny. Cả hai có điểm cao hơn C năm 2018 và thấp hơn C năm 2019. Cả bốn khoảng tin cậy của chênh lệch đều chứa 0.
 
-Khi khởi động lại mỗi đầu năm và chỉnh khoảng như nhau, B và C có pinball thấp hơn trung bình cùng thứ của bốn tuần trước và phương pháp san bằng mũ theo mùa (ETS) trong cả hai năm. Đây là so sánh mô tả. So với mô hình học sẵn Chronos-Bolt Tiny, C giảm 0.052 túi năm 2019, chưa rõ sau hiệu chỉnh ($p=0.921$).
+\begin{table}[H]\caption{Pinball sau chỉnh khoảng trên cùng ngày của G6 và G15 (túi)}\label{tab:mocbosung}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}l Y rr@{}}\toprule
+Cách dự báo & Đặc điểm & 2018 & 2019\\\midrule
+C & Có xét đổi mô hình & 3.918 & 4.772\\
+B & Giữ loại mô hình & 3.918 & 4.760\\
+Trung bình bảy mô hình & Trung bình từng phân vị & 3.957 & 4.725\\
+\midrule
+Trung bình cùng thứ & Bốn tuần trước & 4.896 & 5.862\\
+San bằng mũ (ETS) & Mùa tuần & 4.083 & 5.026\\
+Chronos-Bolt Tiny & Học sẵn & 3.963 & 4.824\\
+Chronos-Bolt Small & Học sẵn & 3.962 & 4.734\\
+Chronos-Bolt Base & Học sẵn & 3.936 & 4.696\\
+\midrule
+AutoARIMA & Chọn lại bậc mỗi lần học & 3.989 & 4.853\\
+ARIMAX & Giữ bậc chọn năm 2017 & 4.024 & 4.949\\
+Prophet & Xu hướng từng đoạn, mùa tuần & 4.588 & 5.317\\
+Rừng ngẫu nhiên & Dự báo thẳng & 4.208 & 4.908\\
+Rừng ngẫu nhiên & Dự báo phần lệch & 4.015 & 4.765\\
+LSTM & Dự báo thẳng & 4.241 & 5.146\\
+LSTM & Dự báo phần lệch & 3.956 & 4.796\\
+\bottomrule
+\end{tabularx}
+\nguon{\code{scores.csv} trong \code{gaps/B} và \code{gaps/E} (Phụ lục~\ref{app:doben}). Chấm 365 ngày năm 2018 và 364 ngày năm 2019. Điểm thấp hơn là tốt hơn.}
+\end{table}
 
-Sau khi biết điểm của Tiny, nhóm bổ sung hai bản lớn hơn. Trong phép so mô tả, điểm của Small cao hơn B và C năm 2018 nhưng thấp hơn cả hai năm 2019, trong đó thấp hơn C 0.037 túi. Cả bốn khoảng tin cậy đều chứa 0. Chưa loại trừ khả năng các mô hình học sẵn từng gặp cùng chuỗi từ nguồn khác. \cho{Chronos-Bolt Base hết thời gian ở lần chạy đầu. Bổ sung khi có bảng điểm của lần chạy lại.}
+\textbf{Đổi mô hình hay đổi đại lượng cần dự báo (G15)?} Theo điểm năm 2017, nhóm chọn LSTM dự báo thẳng và rừng ngẫu nhiên dự báo phần lệch. Trong phép so chính đã khóa cho năm 2019, \textbf{LSTM dự báo thẳng nhu cầu có pinball cao hơn C}. Lấy C trừ LSTM được $-0.375$ túi, khoảng 95\% $[-0.679;\,-0.065]$, $p$ sau Holm là 0.017. LSTM dự báo phần lệch gần C ở cả hai năm, chưa rõ chênh lệch. Năm 2019, rừng dự báo phần lệch và trung bình bảy mô hình có điểm thấp hơn C nhưng cả hai khoảng đều chứa 0. Prophet có điểm cao hơn C ở cả hai năm. Riêng với LSTM và rừng ngẫu nhiên, kết quả mô tả gợi ý rằng cách dùng mức nền có thể quan trọng hơn việc chọn giữa hai họ này. Bộ tối ưu ARIMAX trả dự báo hữu hạn nhưng báo không hội tụ ở cả 60 lượt dò và 14 lượt học của cấu hình giữ lại. Khi giữ nguyên bậc, chuẩn hóa biến và dùng SARIMAX trong phép thử ngoài giao thức, cả 14 lượt đều hội tụ, song chưa thấy điểm khác rõ với bản cũ hay C ở cả hai năm.
 
 \section{Chạy năm cách vận hành trên năm 2018}\label{sec:dientap}
 \subsection{Cách chạy}
@@ -1511,7 +1540,7 @@ Production chạy C, nên cần nói rõ C thêm gì so với S1. Bảng~\ref{ta
 \textbf{Điều chưa được chứng minh:} dự báo của C chính xác hơn A, S1 hay B. Thiếu bằng chứng không có nghĩa là các phần của C vô ích. Dữ liệu chỉ có một bệnh viện và hai lần đổi mô hình. Với các kết quả này, khuyến nghị vẫn là S1.
 
 \section{Kiểm tra độ bền của phương pháp}\label{sec:doben}
-Lượt chạy đã khóa cho thấy C có khoảng dự báo sát mục tiêu hơn A, còn lợi ích về pinball chưa rõ. Phần nào của C tạo ra kết quả này, và nếu ít khi nhập sai thì hệ thống còn giúp gì? Các phép thử dưới đây thuộc vòng kiểm tra sau nghiên cứu chính (Mục~\ref{sec:sauphep}). Ngoài sáu phép ở Bảng~\ref{tab:sauphep}, các đối chiếu mới trong vòng này chỉ để mô tả.
+Lượt chạy đã khóa cho thấy C có khoảng dự báo sát mục tiêu hơn A, còn lợi ích về pinball chưa rõ. Phần nào của C tạo ra kết quả này, và nếu ít khi nhập sai thì hệ thống còn giúp gì? Các phép thử dưới đây thuộc vòng kiểm tra sau nghiên cứu chính (Mục~\ref{sec:sauphep}). Các đối chiếu trong mục này ngoài sáu phép ở Bảng~\ref{tab:sauphep} chỉ để mô tả.
 
 \subsection{Tách tác dụng của từng bước vận hành}
 \textbf{Chỉnh khoảng (T2, T9).} Nhóm lần lượt bật và tắt ba phần của C gồm chỉnh khoảng, học lại và cảnh báo kèm đổi mô hình. Khi lấy trung bình qua bảy mô hình khởi đầu và các cách đặt hai phần còn lại, chưa phần nào giảm pinball rõ. Riêng chỉnh khoảng đưa độ phủ trung bình năm 2019 từ 72.5\% lên 79.2\%.
@@ -1525,16 +1554,16 @@ Với mô hình khởi đầu thật, khi thêm bước chỉnh khoảng, độ 
 \textbf{Khi lỗi hiếm (T7).} Nếu không có lỗi giả lập trong năm 2019, C bớt 51 thao tác so với A kiểm tra hằng tuần. Giả sử công sửa từng lỗi cộng dồn, với lỗi thiếu ngày thì hai cách cần số thao tác như nhau ở mức 51 lỗi mỗi năm. Đây là kịch bản tính công, chưa đo tần suất lỗi thực tế, thời gian hay chi phí ở bệnh viện.
 
 \subsection{Kiểm tra dữ liệu trước khi dự báo}
-\textbf{Tệp sai có lọt qua không (G8)?} Với 20 tệp giả lập ở một ngày nhận, phiên bản bộ đọc Zenodo được thử đã đọc đúng 2 tệp và chặn 16 tệp, trong đó một thông báo chỉ sai tuần. Hai tệp sai vẫn được nhận. Mất chữ số cuối làm sai tổng, còn tráo nhãn hai thành phần giữ nguyên tổng.
+\textbf{Tệp sai có lọt qua không (G8)?} Nhóm sửa tệp Zenodo theo 20 cách và thử từng tệp cho cùng một ngày với sổ trống. Bộ đọc xử lý đúng 2 tệp, chặn 16 tệp (một lần báo sai tuần) và nhận nhầm 2 tệp. Khi D2 từ 60 còn 6, tổng hụt 54 túi. Bản sửa để chặn tổng thấp còn chờ hợp nhất. Khi tráo nhãn D1 và D2, tổng không đổi nên kiểm tra tổng vẫn bỏ lọt lỗi.
 
-\textbf{Dự báo có dùng thông tin tương lai không (G9)?} Nhóm chọn 17 ngày sau khi biết lịch học và đổi mô hình. Tại các mốc này, thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi dự báo của bảy mô hình, năm cách vận hành hay lượt chạy đêm của C. Phép thử không loại trừ ảnh hưởng của việc chọn biến sau khi đã xem kết quả.
+\textbf{Dự báo có dùng thông tin tương lai không (G9)?} Nhóm chọn 17 ngày sau khi biết lịch học và đổi mô hình. Tại các mốc này, thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi dự báo của bảy mô hình, năm cách vận hành hay lượt chạy đêm của C. Chỉ C được thử qua quy trình chạy đêm. Phép thử không bao quát bước chọn biến và thông số.
 
 \subsection{Kiểm soát lỗi phần mềm và phục hồi}
 \textbf{Lỗi nào lọt qua trước phát hành (T8)?} Nhóm cài riêng từng lỗi trong danh sách 24 lỗi vào bản sao của đợt phát hành tháng 7/2019. Kiểm thử hành vi phát hiện trước tiên 19 lỗi. Đối chiếu cấu hình phát hiện thêm 4 trường hợp lệch giá trị đã khóa, chưa cho biết dự báo có sai hay không. Lỗi còn lại ghi nhiệt độ cao nhất vào cột thấp nhất. Đêm đầu tiên bị chặn vì dữ liệu cũ thay đổi. Phép thử này có chạy cổng kiểm tra bản học lại, còn T3 và T4 chỉ đếm số lần cổng sẽ chặn. Kết quả chỉ áp dụng cho danh sách và đợt phát hành đã thử.
 
 \textbf{Sau khi bị ngắt, phải chờ bao lâu (O2)?} Trên bản sao dùng PostgreSQL và kho mô phỏng S3, nhóm ngắt tiến trình ngay trước khi ghi dự báo. Gọi lại ngay không tạo dự báo. Sau khi sửa mã, người vận hành đợi đủ 15 phút từ lúc nhận lượt rồi gọi lại khi khóa đã được nhả. Cả ba lần đều cho dự báo khớp sau 16.609--22.108 giây \emph{từ lúc gọi lại}. Thời gian này chưa tính thời gian chờ, phát hiện và chẩn đoán sự cố. Ở lần cuối, bản sao lưu mới thiếu tệp truy vết riêng của mô hình chạy thử dù PostgreSQL có bản ghi của cả hai mô hình.
 
-\textbf{Nội dung khôi phục (G14).} Sau khi dừng ghi và khôi phục vào nơi trống, cả bản trình diễn và bản PostgreSQL dùng kho đối tượng mô phỏng đều khớp từng dòng dữ liệu, đường dẫn và nội dung từng tệp thường trong phạm vi sao lưu. Hai lần dùng chung lịch sử có thêm một lần sửa số liệu mô phỏng. Nhóm không thử ghi đồng thời, khởi động lại dịch vụ hay khôi phục trên AWS.
+\textbf{Nội dung khôi phục (G14).} Sau khi dừng ghi và khôi phục vào nơi trống, cả bản trình diễn và bản PostgreSQL dùng kho đối tượng mô phỏng đều khớp từng dòng dữ liệu, đường dẫn và nội dung từng tệp thường trong phạm vi sao lưu. Hai bản dùng chung lịch sử có một lần sửa số liệu mô phỏng. Cấu hình bên ngoài phải cấp lại. Nhóm không thử ghi đồng thời, khởi động lại dịch vụ hay khôi phục trên AWS.
 
 \textbf{Theo dõi trên AWS (O1).} Diễn tập trên bản sao không đo thời gian phục hồi trên AWS. Lịch gọi bổ sung chưa áp dụng (Mục~\ref{sec:hatang}). Nhóm còn thu thập nhật ký đến hết 26/01/2027 nên chưa kết luận về độ ổn định.
 
@@ -1589,7 +1618,7 @@ Lợi ích trên đã có ở S1. Nó không cần đến chỉnh khoảng, hu�
 
 \textbf{Trong các lượt gốc trên tiểu cầu, lợi ích về độ chính xác của học lại hay đổi mô hình chưa rõ.} Mức giảm pinball của C so với A là \so{vh2018-chot/C-A/dau} năm 2018, khoảng tin cậy \so{vh2018-chot/C-A/khoang}, và \so{vh2019/C-A/dau} năm 2019, khoảng tin cậy \so{vh2019/C-A/khoang}. Cả hai đều chưa phân biệt được. Lần đổi mô hình duy nhất có đủ \so{nc-ket-qua/2019/doi/2019-09-20/theo-doi} ngày theo dõi cho kết quả kém hơn một chút, chưa có khoảng tin cậy (Mục~\ref{sec:hoatdong2019}).
 
-\textbf{Lợi ích của huấn luyện lại phụ thuộc vào chuỗi.} Trong sáu phép so chính đặt ra sau khi biết kết quả của cả hai năm, chỉ ảnh hưởng của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình tiểu cầu, học lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi đã có trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ (Bảng~\ref{tab:sauphep}).
+\textbf{Lợi ích của huấn luyện lại phụ thuộc vào chuỗi.} Trong sáu phép so chính của vòng kiểm tra độ bền đầu tiên, chỉ ảnh hưởng của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình tiểu cầu, học lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi đã có trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ (Bảng~\ref{tab:sauphep}).
 
 Trên chuỗi hồng cầu tại bệnh viện, huấn luyện lại định kỳ giảm rõ pinball ngay cả khi đã chỉnh khoảng. Tác động riêng lên độ phủ chưa rõ. Không có lần đổi mô hình nào nên chưa đánh giá được tác dụng của việc đổi. Chưa biết nguyên nhân khác biệt giữa các chuỗi. Vì vậy cần đo lại lợi ích của từng bước ở nơi áp dụng.
 
@@ -1616,7 +1645,7 @@ Mục~\ref{sec:gioihan2018} và~\ref{sec:gioihan2019} nêu giới hạn của t�
 
 \subsection{Mô hình và thiết lập}
 \begin{itemize}
-\item Mô hình chưa tốt hơn rõ ARIMA ở cả hai năm, nên chưa cho thấy cần đến học máy để đạt độ chính xác này.
+\item Trước chỉnh khoảng, mô hình học một lần chưa tốt hơn rõ ARIMA chỉ dùng nhu cầu ở cả hai năm. Chưa thấy cần đến học máy để đạt độ chính xác này. G15 chỉ thử một lưới nhỏ với LSTM một lớp. Chưa loại trừ khả năng Chronos-Bolt từng gặp chuỗi này khi học trước. Bản ARIMAX ban đầu chưa hội tụ và khác AutoARIMA cả cách chọn bậc, nên chưa tách được tác dụng của biến ngoài.
 \item Mô hình không biết nguyên nhân của các đợt tăng. Trong tháng 2 và tháng 12/2019, A và S1 chỉ phủ \so{vh2019/A/thang2/phu}\% và \so{vh2019/A/thang12/phu}\% số ngày.
 \item Mức cảnh báo \so{nc/canh-bao} trong 28 ngày dựa trên một đợt của năm 2018. Nhóm chỉ thử chéo ba thiết lập trên dữ liệu đúng và với tập mô hình cố định. Chưa đủ căn cứ để chọn duy nhất một tổ hợp (Mục~\ref{sec:dobenchon}).
 \end{itemize}
@@ -1695,8 +1724,9 @@ Truy lại và làm lại được một dự báo chỉ cho biết con số đ�
 \bibitem{fastapi} FastAPI, trang tài liệu chính thức. \url{https://fastapi.tiangolo.com/}.
 \bibitem{streamlit} Streamlit, ``Basic concepts of Streamlit,'' tài liệu chính thức. \url{https://docs.streamlit.io/get-started/fundamentals/main-concepts}.
 \bibitem{dvc} DVC, ``.dvc files,'' tài liệu chính thức. \url{https://doc.dvc.org/user-guide/project-structure/dvc-files}.
+\bibitem{chronosbolt} Amazon, \textit{Chronos-Bolt (Base)}, \url{https://huggingface.co/amazon/chronos-bolt-base}. Truy cập ngày 28/12/2026.
 \end{thebibliography}
-\noindent Các trang tài liệu trực tuyến được mở ngày 22 và 23/12/2026. \todo{kiểu trích dẫn theo mẫu của khoa.}
+\noindent Các trang trực tuyến khác được mở ngày 22 và 23/12/2026. \todo{kiểu trích dẫn theo mẫu của khoa.}
 
 \appendix
 \titleformat{\chapter}{\bfseries\fontsize{14}{18}\selectfont\centering}{Phụ lục \thechapter.}{0.4em}{\MakeUppercase}
@@ -1843,7 +1873,7 @@ Bốn phân tích sau được làm trên năm 2018 với Ridge. Phương pháp 
 \chapter{Chi tiết kiểm tra độ bền}\label{app:doben}
 Nhóm ghi cách làm trong \nolinkurl{docs/giao-thuc-kiem-tra-do-ben.md} và tổng hợp kết quả trong \nolinkurl{docs/ket-qua-kiem-tra-do-ben.md}. Các đường dẫn bảng dưới đây tính từ \code{reports/thesis\_study/robustness/}. Từng phép thử được ký hiệu như trong giao thức. Các phép so ở Bảng~\ref{tab:sauphep} chỉ xét chuỗi tiểu cầu công khai.
 
-Nhóm giữ lại năm câu hỏi bổ sung sau khi đã biết kết quả các vòng trước. Các bảng ở bản \code{8b2245e} nằm trong \code{reports/thesis\_study/gaps/}, theo nhóm B (G5, G6), C (G8, G9) và D (G14). G5 và G6 dùng lại năm đã xem. G8 và G9 chỉ xét tình huống giả lập đã chọn, không ước lượng được tần suất lỗi thực tế. G14 chỉ xét nội dung trong phạm vi sao lưu. Nhóm chưa kết luận về tồn kho, khả năng chịu tải hay an toàn truy cập.
+Nhóm đặt sáu câu hỏi bổ sung sau khi đã biết kết quả các vòng trước. Các bảng ở bản \code{d3259fa} nằm trong \code{reports/thesis\_study/gaps/}, theo nhóm B (G5, G6), C (G8, G9), D (G14) và E (G15). Cách làm và kết quả nằm trong các tệp \nolinkurl{docs/ket-qua-bo-sung-B.md} đến \nolinkurl{docs/ket-qua-bo-sung-E.md}. G5, G6 và G15 dùng lại năm đã xem. G8 và G9 chỉ xét tình huống giả lập đã chọn, không ước lượng được tần suất lỗi thực tế. G14 chỉ xét nội dung trong phạm vi sao lưu. Nhóm chưa kết luận về tồn kho, khả năng chịu tải hay an toàn truy cập.
 
 \section{Lợi ích của huấn luyện lại và độ bất định}
 Bảng~\ref{tab:nen} cho thấy mức giảm pinball khi học lại có thể đổi dấu giữa hai năm. Ngay trong năm 2019, khi có mức nền, học lại làm LightGBM kém đi trong phép so riêng. Đây là các đối chiếu mô tả, không hiệu chỉnh cho việc so nhiều lần.

@@ -19,7 +19,7 @@
 {\LARGE\bfseries Kịch bản thuyết trình Bloodcast}\par
 Đi kèm \texttt{slides.pdf}, 14 slide, dự kiến 15 phút, chưa đọc thử. Không đọc phần chữ nghiêng và phần chuẩn bị hỏi đáp. \todo{Xác nhận thời lượng hội đồng cho phép.}
 
-\textbf{Chuẩn bị.} Kiểm tra bằng \texttt{./demo status}. Có thể mở sẵn trang dự báo, Grafana, MLflow và Prefect của bản Docker Compose. Khi trình bày chỉ xem. \todo{Thay ảnh cũ ở slide 3 và sửa chú thích khi có ảnh mới. Xác nhận tên đề tài, thông tin trang đầu và phân công.}
+\textbf{Chuẩn bị.} Kiểm tra bằng \texttt{./demo status}. Có thể mở sẵn trang dự báo, Grafana, MLflow và Prefect của bản Docker Compose. Khi trình bày chỉ xem. \todo{Xác nhận tên đề tài, thông tin trang đầu và phân công.}
 
 \trang{1}{Mở đầu}{30 giây}
 Kính chào hội đồng. Em là \todo{họ tên}. Em xin trình bày Bloodcast, hệ thống dự báo nhu cầu tiểu cầu cho ngày kế tiếp. Nếu đã có một mô hình dự báo thì vận hành nó bằng MLOps giúp thêm được gì? Đó là câu hỏi chính của khóa luận.
@@ -33,8 +33,8 @@ Dữ liệu năm 2016 dùng để học. Nhóm chọn biến và thông số tr�
 \lam{Nếu được hỏi, nêu các lượt ngày 06/12 và 23/12/2026 trước khi khóa ngày 26/12/2026. Xem mục 6.1.}
 
 \trang{3}{Người dùng xem được gì?}{50 giây}
-\lam{Khi còn ảnh cũ, nói rõ ảnh minh họa phiên bản trước. Mô tả dưới đây theo mục 4.3.}
-Trên trang hiện nay, số dự kiến là trung vị. Mức thấp và mức cao tạo thành khoảng mà nhóm kỳ vọng sẽ chứa nhu cầu thật trong tám trên mười ngày. Nhân viên có thể xem sai số trung bình của 28 ngày có số thật gần nhất, xem ngày nào vượt mức cao và đối chiếu từng ngày theo tháng.
+\lam{Chỉ vào dự báo ngày 30/11/2019, sau đó chỉ các ô đỏ ở hàng dưới.}
+Số dự kiến trên hình là trung vị. Mức thấp và mức cao tạo thành khoảng mà nhóm kỳ vọng sẽ chứa nhu cầu thật trong tám trên mười ngày. Nhân viên có thể xem sai số trung bình của 28 ngày có số thật gần nhất, xem ngày nào vượt mức cao và đối chiếu từng ngày theo tháng.
 
 Khi trang ghi “Cần kiểm tra thêm”, trang cũng nêu lý do, chẳng hạn gần đây nhu cầu thường cao hơn mức đã báo. Câu này mô tả những gì đã xảy ra. Nó chưa cho biết ngày mai có vượt cận trên hay không.
 
@@ -86,16 +86,17 @@ Năm 2018, có một ngày nhu cầu rất nhỏ, nên gõ thừa số 0 vẫn c
 \trang{9}{Vì sao phải thử lại trên từng chuỗi?}{80 giây}
 Mô hình giữ nguyên hệ số vẫn theo được một phần thay đổi của nhu cầu. Mỗi tối, hệ thống cập nhật trung bình của 90 ngày vừa qua. Mô hình chỉ dự báo phần lệch so với trung bình ấy, rồi cộng trung bình trở lại.
 
-Nhóm thử bỏ mức nền, dự báo thẳng nhu cầu, rồi đo lại lợi ích của học lại định kỳ. Gộp hai năm và hai mô hình, học lại giúp nhiều hơn khi dự báo thẳng. Lấy hai mức giảm pinball trừ nhau rồi mới làm tròn, ta được 0.100 túi. Đây là kết quả duy nhất còn rõ sau khi hiệu chỉnh Holm cho sáu phép so chính về độ bền. Các câu hỏi này được đặt ra sau khi nhóm đã biết kết quả ban đầu.
+Nhóm thử bỏ mức nền, dự báo thẳng nhu cầu, rồi đo lại lợi ích của học lại định kỳ. Gộp hai năm và hai mô hình, học lại giúp nhiều hơn khi dự báo thẳng. Lấy hai mức giảm pinball trừ nhau rồi mới làm tròn, ta được 0.100 túi. Đây là kết quả duy nhất còn rõ sau khi hiệu chỉnh Holm cho sáu phép so chính của vòng đầu. Các câu hỏi này được đặt ra sau khi nhóm đã biết kết quả ban đầu.
 
 Trên chuỗi hồng cầu tại bệnh viện, học lại định kỳ làm pinball giảm rõ ngay cả khi đã chỉnh khoảng. Nhóm chưa biết vì sao hai chuỗi khác nhau. Cần đo lại ở nơi áp dụng.
 \lam{Chỉ đối chiếu hồng cầu bằng lời. Không suy rộng sang bệnh viện khác.}
 
 \clearpage
-\trang{10}{So với mô hình học sẵn}{50 giây}
-Nhóm cũng thử Chronos-Bolt, dùng thẳng mô hình học sẵn. Các mô hình này chỉ nhận lịch sử nhu cầu, còn C giữ các biến đã chọn. Tất cả dùng cùng quy tắc chỉnh khoảng.
+\trang{10}{Nếu đổi sang LSTM thì sao?}{50 giây}
+Khi dự báo thẳng nhu cầu, LSTM có điểm phạt cao hơn C năm 2019. Đây là phép so chính của đợt bổ sung. Nhưng khi dự báo phần lệch so với trung bình 90 ngày, LSTM gần C ở cả hai năm và chênh lệch chưa rõ.
 
-Năm 2019, Tiny có điểm phạt cao hơn C, còn Small thấp hơn C. Với Small, thứ tự đảo lại so với năm 2018. Cả hai phép so với C năm 2019 đều chưa phân biệt được. Nhóm chỉ thêm Small sau khi đã biết kết quả của Tiny, nên phép so với Small chỉ để mô tả. Nhóm cũng chưa loại trừ khả năng mô hình đã gặp chuỗi này khi học trước.
+Năm 2019, hai bản Chronos-Bolt trên hình, rừng ngẫu nhiên dự báo phần lệch và trung bình bảy mô hình đều có điểm thấp hơn C một chút. Các khoảng tin cậy của chênh lệch đều chứa số không. Riêng với LSTM và rừng ngẫu nhiên, kết quả gợi ý rằng cách dùng mức nền có thể quan trọng hơn việc chọn giữa hai họ mô hình này.
+\lam{G15 khóa riêng sau vòng đầu. Với G6, Tiny có điểm cao hơn C năm 2019, chưa rõ sau Holm.}
 
 \trang{11}{Chi phí vận hành}{50 giây}
 Nhóm xét chín khía cạnh riêng, không cộng điểm. Về công của người, kiểm tra tự động bớt việc định kỳ nhưng mỗi lần dừng lại cần có người xem, sửa và chạy lại. Chưa biết tổng thời gian nhân viên sẽ bỏ ra ở bệnh viện.
@@ -159,11 +160,11 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 
 \clearpage
 {\Large\bfseries Hỏi nhanh về độ bền của kết quả}\par
-{\small Theo mục 4 của \texttt{docs/ket-qua-kiem-tra-do-ben.md} tại \texttt{8b2245e}. Mã trong ngoặc chỉ phép thử.}\par
-\small\setlength{\parskip}{5pt}
+{\small Theo \texttt{docs/ket-qua-kiem-tra-do-ben.md} tại \texttt{d3259fa}. Mã trong ngoặc chỉ phép thử.}\par
+\small\setlength{\parskip}{3pt}
 \hoi{Có bỏ sót thiết lập tốt hơn?}{Tổ hợp đứng đầu năm 2018 chưa cho thấy lợi ích rõ năm sau. (T1)}
 \hoi{Có thể bỏ sót chênh lệch nhỏ?}{Có. Năm 2019, để có xác suất phát hiện 80\%, mức giảm ước tính cần tới 3.0\% khi so C với A. (T6)}
-\hoi{Đã xét việc so nhiều lần?}{Sau Holm chỉ tác động của mức nền còn rõ trong sáu phép chính. Hai phép bổ sung về ngày bắt đầu và Tiny được chỉnh chung, đều chưa rõ. (T5, G5, G6)}
+\hoi{Đã xét việc so nhiều lần?}{Trong sáu phép đầu, chỉ tác động của mức nền còn rõ sau Holm. G5 và G6 chỉnh chung, đều chưa rõ. G15 chỉ có một phép chính riêng nên Holm giữ nguyên $p$.}
 \hoi{Mức cảnh báo có bền?}{Bỏ đợt tháng 4/2018 thì các lượt thử với những mô hình khởi đầu khác nhau không còn lần đổi nào trong năm. (T3)}
 \hoi{Lấy trung bình các mô hình được không?}{Chưa phân biệt được với C khởi đầu bằng hồi quy phân vị. Đổi lại, phải chạy cả bảy mô hình mỗi tối. (T3)}
 \hoi{Vì sao phải đo lại lợi ích của học lại?}{Với mức nền tự cập nhật, lợi ích trên tiểu cầu chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Chưa biết nguyên nhân khác biệt. (T5, T10)}
@@ -171,7 +172,12 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 \hoi{Phản ứng sớm hơn có giúp không?}{Chưa thấy dự báo tiểu cầu cải thiện rõ. (T11)}
 \hoi{Bộ biến có ổn định?}{Kết quả phụ thuộc vào năm chọn. Nhóm không thêm chức năng chọn lại biến theo cảnh báo. (T12)}
 \hoi{Có lỗi phần mềm nào lọt qua?}{Trong 24 lỗi cài thử, kiểm thử hành vi bắt trước 19 lỗi, đối chiếu cấu hình bắt thêm 4, còn một lỗi đến đêm chạy mới bị chặn. (T8)}
-\hoi{Đã thử mô hình học sẵn?}{Năm 2019, Small có điểm thấp hơn C, Tiny cao hơn C. Chưa rõ chênh lệch. Small được thêm sau khi xem Tiny. (G6)}
+\hoi{Vì sao không chọn LSTM?}{Bản dự báo thẳng chọn theo điểm năm 2017 kém C năm 2019. Bản dự báo lệch gần C, chưa rõ chênh lệch. Nhóm chỉ thử LSTM một lớp. (G15)}
+\hoi{Còn rừng ngẫu nhiên và Prophet?}{Rừng dự báo lệch có điểm thấp hơn C năm 2019, khoảng chênh lệch chứa 0. Prophet có điểm cao hơn C cả hai năm. Đây là so sánh mô tả. (G15)}
+\hoi{Mô hình học sẵn lớn hơn thì sao?}{Small và Base được thêm sau khi xem Tiny. Chưa phân biệt được với C. Chưa loại trừ việc đã gặp chuỗi này khi học trước. (G6)}
+\hoi{ARIMAX có hội tụ?}{Bản gốc không hội tụ. Khi chuẩn hóa biến và dùng SARIMAX, mọi lượt đều hội tụ, chưa thấy điểm khác rõ với bản cũ hay C. (G15, kiểm tra bổ sung)}
+\hoi{Tệp sai vẫn được nhận?}{Có, 2 trong 20 tệp thử. Bản sửa lỗi tổng thấp còn chờ hợp nhất. Tráo nhãn D1 và D2 giữ nguyên tổng nên vẫn lọt. (G8)}
+\hoi{Nhóm chưa thử gì?}{Chưa thử SVR, TBATS, CatBoost hay học Transformer từ đầu. Chưa có năm mới để kiểm tra độc lập. Chưa kết luận về tồn kho, khả năng chịu tải hay an toàn truy cập.}
 \hoi{Khởi động tháng 1 có lợi?}{Chưa thấy lợi thế rõ so với trung bình các lịch còn lại. Các lịch dùng chung dữ liệu. (G5)}
 \hoi{Có dùng thông tin tương lai?}{Đổi nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc thử. Phép thử không bao quát bước chọn biến và thông số. (G9)}
 \hoi{Khôi phục có đủ dữ liệu?}{Khi dừng ghi, cả hai bản thử giữ đủ nội dung trong phạm vi sao lưu. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. (G14)}
