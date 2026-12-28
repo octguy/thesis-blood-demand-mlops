@@ -227,8 +227,8 @@ def test_the_database_is_encrypted_protected_and_its_password_stays_out_of_the_s
     assert re.search(r'engine_version\s+= "(\d+)"', block)[1] == re.search(r"postgres:(\d+)-", ci)[1]
 
 
-def test_the_night_starts_at_eight_and_its_failure_or_absence_is_reported():
-    assert 'schedule_expression          = "cron(0 20 * * ? *)"' in MAIN and '"Asia/Ho_Chi_Minh"' in MAIN
+def test_the_night_starts_at_eight_with_a_spare_start_and_its_failure_or_absence_is_reported():
+    assert 'schedule_expression          = "cron(0,30 20 * * ? *)"' in MAIN and '"Asia/Ho_Chi_Minh"' in MAIN
     source = (ROOT / "src/bloodcast/cloud.py").read_text(encoding="utf-8")
     assert re.search(r'pattern\s+= "\\"NIGHT OK\\""', MAIN) and 'f"NIGHT OK' in source
     alarm = MAIN[MAIN.index('"night_missing"'):]

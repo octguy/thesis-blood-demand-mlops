@@ -63,6 +63,7 @@ Lịch chạy mỗi đêm một ngày kế tiếp của năm 2019. Hết 31/12/2
 
 Nếu đã lưu dự báo thì lần gọi trùng trong 12 giờ sẽ tự bỏ qua để không nhảy ngày.
 Nếu task bị dừng đột ngột trước khi lưu dự báo, có thể gọi lại sau 15 phút tính từ lúc nhận lượt chạy, khi không còn tiến trình giữ khóa đêm.
+Lịch gọi thêm một lần lúc 20:30 để làm việc này mà không cần người. Đêm bình thường thì lượt 20:30 chỉ bỏ qua rồi thoát. Đêm lỗi vì nguyên nhân chưa sửa thì lượt 20:30 lỗi lại và có thêm một thư.
 
 ## Mạng
 
