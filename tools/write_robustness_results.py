@@ -1300,6 +1300,8 @@ def extra_restore():
 
 def extra_models():
     primary = csv("../gaps/E/primary.csv").iloc[0]
+    check = csv("../gaps/E/arimax_check.csv").set_index("year")
+    assert check.converged.to_dict() == {2018: 7, 2019: 7} and check.new_minus_old.abs().max() < 0.0001
     scores = csv("../gaps/E/scores.csv")
     points = scores.pivot(index="policy", columns="year", values="pinball")
     chosen = scores[scores.year.eq(2019) & scores.selected.eq(True)].policy.tolist()
@@ -1315,6 +1317,7 @@ def extra_models():
                                        for key in ["B", "C", *chosen]]),
         f"**Câu có thể dùng.** Năm 2019, lấy điểm C trừ điểm LSTM được {ci(primary)} túi (p Holm = {n(primary.p_holm, 5)}). " + g15_status,
         "**Giới hạn.** Ít ngày học là bất lợi cho LSTM. Chuỗi này không có biến lâm sàng như trong nghiên cứu của Motamedi và cộng sự. ARIMA có biến ngoài cho dự báo hữu hạn nhưng trình tối ưu không xác nhận hội tụ ở cả 14 lượt học hai năm, kể cả khởi động. Ngoài phép chính, các đối chiếu chỉ để mô tả.",
+        "**Kiểm tra bổ sung sau khi xem kết quả.** Giữ nguyên bậc và biến ngoài, chuẩn hóa trên tập học và dùng SARIMAX với L-BFGS cho 14/14 lượt hội tụ. Pinball mỗi năm thay đổi dưới 0,0001 túi. Giữ nguyên kết quả G15 đã khóa.",
         "*Tệp* [Cả hai đích, từng hạt và đối chiếu với bốn mốc](ket-qua-bo-sung-E.md), [bảng G15](../reports/thesis_study/gaps/E/).",
     )
 

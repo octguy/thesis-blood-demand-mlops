@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import gaps_e_convergence as convergence
 import run_gaps_e as gap
 from gaps_e_models import GRID, OUTSIDE, SEEDS, predict, sequences
 
@@ -37,7 +38,7 @@ def test_sequences_end_at_current_features_and_average_precedes_adjustment():
 
 
 @pytest.mark.parametrize("family,trial", [("RF", 0), ("RF", 6), ("LSTM", 0), ("LSTM", 6),
-                                         ("Prophet", 1), ("ARIMAX", 0)])
+                                         ("Prophet", 1), ("ARIMAX", 0), ("SARIMAX", 4)])
 def test_future_values_cannot_change_forecast(family, trial):
     if family in ("Prophet", "LSTM"):
         pytest.importorskip("prophet" if family == "Prophet" else "torch")
@@ -51,7 +52,11 @@ def test_future_values_cannot_change_forecast(family, trial):
     origin, t = dates[-6], dates[-3]
 
     def make():
-        return predict(build_features(y, weather, cfg), dates[[123]], origin, family, GRID[family][trial])
+        frame = build_features(y, weather, cfg)
+        if family == "SARIMAX":
+            assert (convergence.ORDER, convergence.SEASON) == GRID["ARIMAX"][trial]
+            return convergence.predict(frame, dates[[123]], origin)
+        return predict(frame, dates[[123]], origin, family, GRID[family][trial])
 
     first, detail = make()
     y.loc[t:] *= 3

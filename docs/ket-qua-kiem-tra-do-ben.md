@@ -896,6 +896,8 @@ Small và Base có điểm cao hơn C năm 2018 và thấp hơn C năm 2019. Bas
 
 **Giới hạn.** Ít ngày học là bất lợi cho LSTM. Chuỗi này không có biến lâm sàng như trong nghiên cứu của Motamedi và cộng sự. ARIMA có biến ngoài cho dự báo hữu hạn nhưng trình tối ưu không xác nhận hội tụ ở cả 14 lượt học hai năm, kể cả khởi động. Ngoài phép chính, các đối chiếu chỉ để mô tả.
 
+**Kiểm tra bổ sung sau khi xem kết quả.** Giữ nguyên bậc và biến ngoài, chuẩn hóa trên tập học và dùng SARIMAX với L-BFGS cho 14/14 lượt hội tụ. Pinball mỗi năm thay đổi dưới 0,0001 túi. Giữ nguyên kết quả G15 đã khóa.
+
 *Tệp* [Cả hai đích, từng hạt và đối chiếu với bốn mốc](ket-qua-bo-sung-E.md), [bảng G15](../reports/thesis_study/gaps/E/).
 
 ## 4. Trả lời ngắn cho hội đồng
