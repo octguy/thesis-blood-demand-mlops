@@ -26,6 +26,7 @@ ENV GF_DATE_FORMATS_USE_BROWSER_LOCALE=false \
     GF_DATE_FORMATS_INTERVAL_MONTH="MMM YYYY" \
     GF_DATE_FORMATS_INTERVAL_YEAR="YYYY"
 USER root
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 COPY entrypoint.sh /bloodcast-entrypoint.sh
 RUN chmod 0755 /bloodcast-entrypoint.sh
 USER 472
