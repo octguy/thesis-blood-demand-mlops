@@ -1,0 +1,5 @@
+year,ensemble,count,mean,std,min,max,protocol_commit,command
+2018,LSTM-deviation,10,4.076700308531347,0.08504622040896812,3.9767732214082283,4.2258530977016715,f87b5428d591e0850657f2c5017539b672b894c5,"nice -n 15 python tools/run_gaps_e.py --source ""$SOURCE"" --work ""$WORK"" --references ""$REFS"""
+2018,LSTM-direct,10,4.363760961677434,0.1346099158775167,4.220137932556377,4.574428043819587,f87b5428d591e0850657f2c5017539b672b894c5,"nice -n 15 python tools/run_gaps_e.py --source ""$SOURCE"" --work ""$WORK"" --references ""$REFS"""
+2019,LSTM-deviation,10,4.891716422148071,0.07264615537863277,4.7680500372863355,4.990194113488614,f87b5428d591e0850657f2c5017539b672b894c5,"nice -n 15 python tools/run_gaps_e.py --source ""$SOURCE"" --work ""$WORK"" --references ""$REFS"""
+2019,LSTM-direct,10,5.246286966381371,0.1117606486386752,5.071205871560552,5.432012230268707,f87b5428d591e0850657f2c5017539b672b894c5,"nice -n 15 python tools/run_gaps_e.py --source ""$SOURCE"" --work ""$WORK"" --references ""$REFS"""
