@@ -192,8 +192,7 @@ class Desk:
             raise _trouble("the data file cannot take the entries") from exc
 
     def unusual(self, content: bytes, days: list, typed: bool = False) -> dict[pd.Timestamp, str]:
-        """{day: why} for the values of `days` that are unusual by the check of the nights. A night looks at the newest day
-        only; a value typed for an earlier day can be just as wrong, so that is asked about too.
+        """{day: why} for the values of `days` that are unusual by the check of the nights. This includes corrections to older days.
         `typed`: somebody is typing them now, so also ask about a value below or above every day of the window before it. The
         nights never stop on that: it only catches slips of the hand. On the public data that is about eleven questions a year."""
         if not days:
@@ -216,14 +215,14 @@ class Desk:
         data = received.read(self.source, content)
         total, _, frame = daily._demand_frame(data, self.ops["target_series"], pcfg["features"])
         # The first days of the data have no usual level: there only 0 is unusual.
-        seen = SimpleNamespace(ops={"policy": {"extreme_value_ratio": ratio}}, pcfg=pcfg, total=total, frame=frame.reindex(total.index))
+        seen = SimpleNamespace(ops={"policy": {"extreme_value_ratio": ratio}}, pcfg=pcfg, total=total, frame=frame)
         units = received.both_numbers(self.source, data.demand)
         found = {}
         for day in days:
             before = total[total.index < day].iloc[-pcfg["features"]["level_window"]:]
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
-                why = "Tổng bằng 0 túi." if odd[0] == 0 else f"Tổng cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày."
+                why = policies.unusual_reason(*odd, ratio)
                 if math.isfinite(odd[1]):
                     window = min(pcfg["features"]["level_window"], (day - total.index[0]).days)
                     why += f" Trung bình {window} ngày trước đó: {_comma(f'{odd[1]:.1f}')} túi/ngày."
@@ -243,7 +242,10 @@ class Desk:
         entries, reading = self.entries(log)
         known, usable = self.values(entries), self.usable(reading)
         try:
-            found = self.unusual(self.file(entries), [d for d in known.index if d + pd.Timedelta(days=1) >= usable])
+            content = self.file(entries)
+            now = received.day_digests(received.read(self.source, content)) if self.used else {}
+            found = self.unusual(content, [d for d in known.index if d + pd.Timedelta(days=1) >= usable
+                                           or now.get(str(d.date())) != self.used.get(str(d.date()))])
         except Refused:  # the file has to be repaired first
             return []
         out = []
@@ -276,6 +278,11 @@ class Desk:
         marked = [d for d in absent if entries.get(str(d.date())) == (None, None)]
         left = [d for d in absent if d not in marked]
         if self.asks and left:
+            if self.source["name"] == "zenodo_platelet" and cells:
+                try:
+                    received.check_weeks(max(cells), self.today)
+                except received.MissingWeeks as exc:
+                    return [], [], str(exc)
             return left, marked, f"Còn {len(left)} ngày chưa nhập. Nhập số hoặc chọn “Chưa biết” cho từng ngày."
         if self.allowed_gaps is not None:
             # validate() starts at the first row in the file, including a row with a blank number.
@@ -520,19 +527,25 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
     return {**row, "in_time": not late, "needs_release": needs_release, "waits": waits, "receipt": receipt, "message": " ".join(said)}
 
 
-def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -> dict:
+def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None, expected_sha256: str | None = None) -> dict:
     """Say that the value of one day is right although it is unusual. Counts only for the value that is there now: if the
     number of that day changes later, the night asks again. `confirmed` as in `save`: anything but the key of what is
-    there now asks. None is for a program that answers a night it has just seen stop, with nobody in between."""
+    there now asks. None is for a program answering a stop. A scripted replay must still match its public file under the lock."""
     by, day = _name(by), pd.to_datetime(day, errors="coerce")
     if pd.isna(day):
         raise Refused("Ngày không hợp lệ.")
     with _saving(config) as (desk, log):
         entries, reading = desk.entries(log)
-        known = desk.values(entries)
+        content = desk.file(entries)
+        if expected_sha256 is not None and (
+            desk.source["name"] != "zenodo_platelet" or desk.ops["target_series"] != "platelet_total"
+            or hashlib.sha256(content).hexdigest() != expected_sha256
+        ):
+            raise Refused("Tệp khác bản phát lại công khai. Hãy kiểm tra lại số liệu.")
+        known = received.both_numbers(desk.source, received.read(desk.source, content).demand).dropna()
         if day not in known.index:
             raise Refused(f"{_vn(day)} chưa có số liệu nên không có gì để xác nhận.")
-        value, content, usable = tuple(int(v) for v in known.loc[day]), desk.file(entries), desk.usable(reading)
+        value, usable = tuple(int(v) for v in known.loc[day]), desk.usable(reading)
         why = desk.unusual(content, [day]).get(day, f"{_vn(day)}: {_said(value)}.")
         key = _key(log, by, [(day, value, received.CONFIRMED, value)], [why])
         if confirmed not in (None, key):

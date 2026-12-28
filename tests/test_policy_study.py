@@ -847,3 +847,17 @@ def test_the_packages_do_not_depend_on_the_order_they_are_found_in(monkeypatch):
         monkeypatch.setattr(tool, "distributions", lambda order=order: order)
         assert tool.installed()["packages"] == {"numpy": "1.10, 1.9", "typing-extensions": "2"}
         assert list(tool.installed()["packages"]) == ["numpy", "typing-extensions"]
+
+
+def test_study_keeps_the_original_confirmation_count_for_a_low_day(small):
+    out, s = small
+    y = demand(16)
+    y.loc[day(0)] = 6
+    write(s["source"]["path"], y, missing=[day(3)])
+    cfg = tool.write_config(out / "runs" / "S1", "S1", s)
+    tool.evening(cfg.parent, s, day(0))
+    tool.begin(cfg)
+    for d in (day(0), day(1)):
+        tool.evening(cfg.parent, s, d)
+        tool.one_night(cfg, d)
+    assert not tool.query(cfg, "SELECT * FROM model_events WHERE event = 'value_confirmed'")

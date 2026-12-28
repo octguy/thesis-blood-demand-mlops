@@ -368,7 +368,7 @@ def test_the_live_flow_says_which_day_can_have_arrived(monkeypatch):
     from bloodcast import flows
 
     seen = []
-    monkeypatch.setattr(received, "refuse_later", lambda source, last: seen.append(last))
+    monkeypatch.setattr(received, "refuse_later", lambda source, last, store: seen.append(last))
     monkeypatch.setattr(received, "receive", lambda *a, **k: None)
     monkeypatch.setattr(flows, "load_context", lambda *a, **k: "ctx")
     for policy, arrived in (({"kind": "pool"}, day(4)), ({"kind": "once"}, day(4)), (None, day(4)), ({"kind": "scheduled"}, None)):
@@ -472,3 +472,50 @@ def test_a_validation_error_names_each_failed_check_with_its_days():
     with pytest.raises(DataValidationError) as stop:
         validate(data, ["s"])
     assert set(stop.value.failed) == {"non_negative", "exog_no_missing"}
+
+
+def test_public_lows_and_strict_limits():
+    # Real Zenodo totals and sums of the preceding 90 days (including the filled day in March).
+    for value, preceding in [(12, 5686), (4, 5611), (3, 5542), (2, 5954), (4, 6091), (6, 6032),
+                             (9, 7694), (5, 7628), (4, 7511)]:
+        assert policies.unusual(value, preceding / 90, 5)
+    assert [policies.unusual(v, 60, 5) for v in (0, 11, 12, 300, 301)] == [True, True, False, False, True]
+    assert not policies.unusual(1, float("nan"), 5)
+    assert policies.unusual(0, float("nan"), 5)
+
+
+def test_lost_digit_and_late_correction_stop_until_confirmed(evenings):
+    y = demand(LAST)
+    y.loc[day(1)] = 12  # G8: 6 + 60 read as 6 + 6
+    run = evenings("pool", y, "low")
+    run(0), run(1)
+    with pytest.raises(policies.UnusualValue, match="thấp hơn"):
+        run(2)
+    entry.confirm(run.path, day(1), by="lan")
+    run(2)
+    y.loc[day(1)] = 11
+    write(run.csv, y)
+    with pytest.raises(policies.UnusualValue, match="11 túi"):
+        run(3)
+    with received.log_for(run.db) as log:
+        assert [d for d, _, _ in entry.Desk(run.path).waiting(log, "lan")] == [day(1)]
+    entry.confirm(run.path, day(1), by="lan")
+    run(3), run(4)
+
+
+@pytest.mark.parametrize("count,end", [(7, 19), (14, 19), (7, 35)])
+def test_missing_whole_weeks_do_not_name_guessed_dates(tmp_path, count, end):
+    path = tmp_path / "short.csv"
+    write(path, demand(end), missing=pd.date_range(day(4), periods=count))
+    source = {"name": "zenodo_platelet", "path": path, "start_date": str(FIRST.date())}
+    with pytest.raises(DataValidationError, match=f"thiếu {count} dòng.*không xác định.*[Kk]iểm tra") as stop:
+        received.refuse_later(source, day(end))
+    assert "2018" not in str(stop.value)
+
+
+def test_a_week_supplied_by_hand_is_not_a_missing_week(arriving):
+    run = arriving("pool", {day(i): 0 for i in range(7)})
+    run(0)
+    for i in range(7):
+        entry.save(run.path, day(i).date(), 0, 70, by="lan")
+        run(i + 1)

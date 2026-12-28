@@ -20,8 +20,8 @@ A missing number is an error, never a default.
 Before anything else, a night of every policy but `once` looks at the data the way the person's checklist does (changes 1, 2,
 6 and 11 to 13 at the end of the protocol). A day without a number stops the night, however old it is, until the number
 arrives or a person marks the day as unknown (ops/entry.py); only then is it filled. A row for a day that cannot have
-arrived yet stops it too (received.refuse_later). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
-before it, stops the night until a person corrects the number or confirms it (ops/entry.py). The usual level is the
+arrived yet stops it too (received.refuse_later). A total of zero or outside [level / ratio, level * ratio] on the newest or a corrected day
+stops the night until a person corrects the number or confirms it (ops/entry.py). The usual level is the
 `level_window` of the features. Weather that a day lacks is taken from the last day that has it, and recorded.
 
 Every decision for day T uses days before T. Days without real demand (`ctx.imputed`) are in no training set and in no
@@ -128,12 +128,24 @@ def check_features(ops: dict, pcfg: dict) -> None:
         raise ValueError("Missing in the pipeline configuration: features.level_window, the usual level the newest day is held against")
 
 
+def unusual_reason(value: float, level: float, ratio: float) -> str:
+    if value == 0:
+        return "Tổng bằng 0 túi."
+    factor = f"{ratio:g}".replace(".", ",")
+    if value < level / ratio:
+        return f"Tổng thấp hơn 1/{factor} mức thường ngày."
+    return f"Tổng cao hơn {factor} lần mức thường ngày."
+
+
 class UnusualValue(DataValidationError):
-    """The newest day has a value that a person has to look at. No forecast was made."""
+    """A newly received day has a value that a person has to look at. No forecast was made."""
 
     def __init__(self, day: pd.Timestamp, value: float, level: float, ratio: float):
         self.day, self.value, self.level, self.ratio = day, value, level, ratio
-        super().__init__(f"{day.date()}: {value:g} túi là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
+        why = unusual_reason(value, level, ratio)
+        if math.isfinite(level):
+            why += f" Mức nền {level:.1f} túi."
+        super().__init__(f"{day.date()}: {value:g} túi là bất thường. {why} Sửa số nếu sai; "
                          f"nếu đúng thì xác nhận trên trang nhập số liệu, hoặc: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
 
 
@@ -150,21 +162,41 @@ class UnknownDays(DataValidationError):
                          "\"chưa biết\" cho từng ngày: python -m bloodcast.ops.entry add --config CONFIG --day NGÀY --unknown --by NAME")
 
 
-def unusual(value: float, level: float, ratio: float) -> bool:
+def study_unusual(value: float, level: float, ratio: float) -> bool:
+    """The published protocol checked only zero and the upper bound."""
     return value == 0 or value > ratio * level
+
+
+def unusual(value: float, level: float, ratio: float) -> bool:
+    return study_unusual(value, level, ratio) or value < level / ratio
 
 
 def beyond(ctx, day) -> tuple[float, float] | None:
     """The value of `day` and the usual level before it, if a person has to look at it. The entry page asks with it too."""
-    value, level = float(ctx.total[day]), float(ctx.frame.at[day, f"level_{ctx.pcfg['features']['level_window']}"])
-    return (value, level) if unusual(value, level, ctx.ops["policy"]["extreme_value_ratio"]) else None
+    features = ctx.pcfg["features"]
+    window = features["level_window"]
+    value, level = float(ctx.total[day]), float(ctx.frame[f"level_{window}"].get(day, math.nan))
+    if math.isnan(level):  # Other predictors can discard a row that already has enough history for this check.
+        before = ctx.total[ctx.total.index < day].iloc[-window:]
+        if len(before) >= features.get("level_min_periods", min(window, 28)):
+            level = before.mean()
+    check_value = study_unusual if getattr(ctx, "study_protocol", False) else unusual
+    return (value, level) if check_value(value, level, ctx.ops["policy"]["extreme_value_ratio"]) else None
 
 
-def look_at_data(ctx, T) -> list[dict]:
+def look_at_data(ctx, T, news=None) -> list[dict]:
     """Stop the night if a person has to look at the data first. Returns what they have confirmed for this night."""
     if not received.asks(ctx.ops):
         return []
-    return [*look_for_gaps(ctx, T), *filter(None, [look_at_newest(ctx, T)])]
+    confirmed = look_for_gaps(ctx, T)
+    yesterday = T - pd.Timedelta(days=1)
+    days = [yesterday]
+    if news and not getattr(ctx, "study_protocol", False):
+        days.extend(d for d in map(pd.Timestamp, news["late"] + news["changed"]) if d < yesterday)
+    for day in days:
+        if said := look_at_newest(ctx, T, day):
+            confirmed.append(said)
+    return confirmed
 
 
 def look_for_gaps(ctx, T) -> list[dict]:
@@ -177,15 +209,19 @@ def look_for_gaps(ctx, T) -> list[dict]:
         return []
     marks = received.marked_unknown(ctx.store.path, T)
     if unmarked := [d for d in absent if str(d.date()) not in marks]:
+        if ctx.pcfg["source"]["name"] == "zenodo_platelet":
+            received.check_weeks(demand["date"].max(), T - pd.Timedelta(days=1))
         raise UnknownDays(unmarked)
     used = {(e["day"], e["at"]) for e in (json.loads(r["details"]) for r in ctx.store.query("SELECT details FROM model_events WHERE event = 'value_confirmed'"))}
     said = [marks[str(d.date())] for d in absent]
     return [{"day": m["day"], "value": None, "level": None, "ratio": None, "by": m["entered_by"], "at": m["entered_at"]} for m in said if (m["day"], m["entered_at"]) not in used]
 
 
-def look_at_newest(ctx, T) -> dict | None:
-    """Stop if yesterday's value is unusual and nobody confirmed it. Returns what the confirmation was about."""
-    day, ratio = T - pd.Timedelta(days=1), ctx.ops["policy"]["extreme_value_ratio"]
+def look_at_newest(ctx, T, day=None) -> dict | None:
+    """Check a newly received value against confirmations available by night T."""
+    if day is None:
+        day = T - pd.Timedelta(days=1)
+    ratio = ctx.ops["policy"]["extreme_value_ratio"]
     if day in ctx.imputed:
         return None  # no value came, and look_for_gaps has asked about that
     if not (found := beyond(ctx, day)):

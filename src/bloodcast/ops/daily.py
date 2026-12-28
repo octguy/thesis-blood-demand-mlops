@@ -81,6 +81,7 @@ class Context:
     store: Store
     registry: Registry
     defer_outcomes: bool = False
+    study_protocol: bool = False  # run_policy_study reproduces the checks before G8
     # HEAD đầy đủ, cờ dirty, SHA-256 của code, của cấu hình và của dữ liệu; ghi vào mọi lần train và gate.
     identity: dict | None = None
     save_bundles: bool = True  # False: chỉ ghi tham số và điểm, không ghi tệp có số liệu theo ngày
@@ -1038,10 +1039,13 @@ def _run_day(ctx: Context, T) -> dict:
         _wait_no_longer(ctx, T)
     if T not in ctx.frame.index:
         raise ValueError(f"Missing history or predictors for forecast on {T.date()}")
+    y_day = T - pd.Timedelta(days=1)
+    digests = received.day_digests(ctx.data)
+    news = received.changes(ctx.store, digests, expected=y_day)
     if ctx.ops.get("policy"):  # before anything is scored, fitted or forecast
         from . import policies
 
-        confirmed = policies.look_at_data(ctx, T)
+        confirmed = policies.look_at_data(ctx, T, news)
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
     mon, rt = ctx.ops["monitoring"], ctx.ops.get("retraining")
     if ctx.ops.get("policy"):  # steps 3 and 4 below stay idle, policies.step decides instead
@@ -1081,7 +1085,6 @@ def _run_day(ctx: Context, T) -> dict:
         cal_state["challenger"] = (target_alpha, [])
     events_before = store.query("SELECT COALESCE(MAX(rowid), 0) AS n FROM model_events")[0]["n"]
 
-    y_day = T - pd.Timedelta(days=1)
     todays_alerts, new_incidents = [], []
     evaluated = False  # True only on a night with a fresh evaluation of yesterday's forecast
     shadow_decided = False
@@ -1090,8 +1093,6 @@ def _run_day(ctx: Context, T) -> dict:
     step = StepTimer(T.date())
     step("ingest")
     inputs = _night_inputs(ctx, T, y_day)
-    digests = received.day_digests(ctx.data)
-    news = received.changes(store, digests, expected=y_day)
     received.remember(store, digests, news)
     if ctx.ops.get("policy"):
         policies.record_inputs(ctx, T, news, confirmed)

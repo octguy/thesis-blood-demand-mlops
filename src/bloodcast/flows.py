@@ -78,8 +78,8 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
     """`before`: with `daily_feed: true`, first bring in every day before this one. Without it, use what is there.
     `recover`, only for the one who holds the store (received.owned): settle the nights that died first, then bring in
     every day before the next forecast, so that what was repaired since a night stopped counts at once.
-    `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
-    replay, whose file already holds the whole year."""
+    `arrived`: the newest day that can be in the file by now. For a bounded public replay this is the end of the file,
+    even if the night may only use the rows before its forecast date."""
     ops, source, store = received.upstream(config)
     if not reset:
         design.check(store, ops)  # before anything is written, also in the log of the nights
@@ -89,7 +89,7 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
         return load_context(config, reset=reset)
     path = received.folder(store) / "received.csv"
     if arrived is not None and received.asks(ops):
-        received.refuse_later(source, arrived)
+        received.refuse_later(source, arrived, store)
     if before is not None:
         received.receive(source, path, before, night=not reset, restart=reset, store_path=store)
     elif recover and (following := received.next_night(store)) is not None:
@@ -392,12 +392,29 @@ def nightly_flow(
         return _nights(config, _mode(mode), until, schedule)  # a deployment stored in Prefect can still carry the old name
 
 
+# Exact SHA-256 of each public replay file through the low day, including both components and all earlier rows.
+ZENODO_LOW_DAYS = {
+    "2018-02-15": "18a4430bf10de20c9a390f773e2bd9d7f4c0e7829680d01637df4ba8fc8bfff6",
+    "2018-02-16": "a83e5558a220136dec3f175171be2d60b4151ee0450a893bce1f60c0c6267744",
+    "2019-02-04": "39ffd0b1c42d4971f4ba1adb4973c5743177a09c708d5955e8b5d0cb2a0ca089",
+    "2019-02-05": "f9017fc1c040180ae0f9cde4c1325f29ca3ed082407eed6aa38d5effab26f26d",
+    "2019-03-09": "02b6792f59cf66200a8c88d7dbdf04095b9650b0c76eca7d46384793657ef718",
+}
+
+
 def _answer(config: str, ops: dict, stop: Exception) -> bool:
-    """In a replay nobody is there to answer a night that asks about its data, so the configuration may hold what the operator says
-    (`simulation.answers`). It is said only after the night has stopped and that stop is recorded, the way every person says
-    it (entry.save), and stays in the entry log under the name given there. Returns whether every question was answered."""
+    """After a replay stops, record a scripted answer for an exact public file or a configured unknown day."""
     from .ops import entry, policies
 
+    if isinstance(stop, policies.UnusualValue):
+        digest = ZENODO_LOW_DAYS.get(str(stop.day.date()))
+        if not digest or stop.value <= 0 or stop.value >= stop.level / stop.ratio:
+            return False
+        try:
+            entry.confirm(config, stop.day, by="scripted-operator", expected_sha256=digest)
+        except entry.Refused:
+            return False
+        return True
     if not isinstance(stop, policies.UnknownDays):
         return False
     given = {str(a["day"]): a["by"] for a in (ops.get("simulation") or {}).get("answers") or []}
@@ -503,6 +520,8 @@ def _nights(config: str, mode: str, until: str | None, schedule: dict | None) ->
         if fed:
             ctx.store.close()
             arrived = pd.Timestamp(until) - pd.Timedelta(days=1) if mode == "live" else None
+            if mode == "replay" and ctx.ops.get("source_nrows") and sim_end:
+                arrived = pd.Timestamp(sim_end)  # The bounded public replay already holds the whole year.
             try:
                 ctx, result = _fed_night(config, ctx.store.path, d, arrived)
             except DataValidationError as stop:
