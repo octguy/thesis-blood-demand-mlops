@@ -100,7 +100,7 @@ fixed = csv("o2_drill2_fixed.csv").sort_values("repeat")
 retry = fixed.seconds_later_tick_to_forecast
 drill_status = (
     f"Trên bản sao, sau khi sửa và đợi đủ 15 phút từ lúc nhận lượt, {fixed.exact_baseline.sum()}/{len(fixed)} lần thử "
-    f"cho dự báo khớp sau {n(retry.min())}–{n(retry.max())} giây kể từ lúc gọi lại. Trên AWS vẫn cần người gọi lại trong đêm."
+    f"cho dự báo khớp sau {n(retry.min())}–{n(retry.max())} giây kể từ lúc gọi lại. Trong diễn tập, người vận hành gọi lại thủ công."
 )
 repro_status = "Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag."
 traces = csv("o3_tracing.csv")
@@ -116,8 +116,9 @@ def introduction():
     add(
         "# Kết quả kiểm tra độ bền của phương pháp",
         "Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằng ngày của Zenodo 14651033. Nhóm đã biết kết quả chính của tiểu cầu năm 2018 và 2019 trước khi viết [giao thức kiểm tra độ bền](giao-thuc-kiem-tra-do-ben.md). Nhóm giữ nguyên các lựa chọn dự báo. Sau diễn tập O2, nhóm đã sửa cách xử lý lượt chạy bị ngắt.",
+        "Nhóm lập kế hoạch cho vòng bổ sung sau khi đã biết kết quả của các phép thử trước đó. G5 và G6 dùng nhu cầu thực. G8 và G9 giả lập thay đổi dữ liệu đầu vào. G14 thêm một lần sửa số liệu mô phỏng vào lịch sử đã lưu.",
         "## 1. Tóm tắt",
-        "**Trong sáu phép chính ★, chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.",
+        "**Trong sáu phép chính ★ của vòng đầu, chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.",
         table(
             ["Câu hỏi", "Kết quả"],
             [
@@ -168,6 +169,11 @@ def introduction():
                 ["O2. Mất bao lâu để phục hồi?", drill_status],
                 ["O3. Chỉ đọc hướng dẫn có đủ để tái lập?", repro_status],
                 ["O3. Hồ sơ nào giúp truy vết tốt hơn?", trace_status],
+                ["G5. Có lợi khi bắt đầu vào tháng 1?", "Chưa thấy lợi thế rõ so với trung bình các tháng còn lại. C có điểm phạt cao hơn B ở cả 12 lịch."],
+                ["G6. So với mô hình học sẵn thì sao?", "Năm 2019, C có điểm phạt thấp hơn Chronos-Bolt Tiny nhưng chênh lệch chưa rõ sau hiệu chỉnh Holm."],
+                ["G8. Có tệp sai nào lọt qua?", "Trong 20 tệp giả lập, hệ thống nhận hai tệp sai mà không cảnh báo. Một tệp làm sai tổng, một tệp làm sai thành phần."],
+                ["G9. Dự báo có đổi khi thay dữ liệu tương lai?", "Không đổi tại 17 mốc giả lập, kể cả khi chạy quy trình hằng đêm của C."],
+                ["G14. Khôi phục có giữ đủ nội dung?", "Cả hai bản thử có điều chỉnh mô phỏng đều khớp từng dòng và từng tệp trong phạm vi sao lưu."],
             ],
         ),
         "**Kết luận chung có thể bảo vệ.** Lợi ích của huấn luyện lại phụ thuộc vào chuỗi. Trên tiểu cầu, khi đã có mức nền tự cập nhật thì lợi ích tăng thêm chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Hệ thống cần đo liên tục hiệu quả từng bước.",
@@ -1052,9 +1058,10 @@ def recovery():
         table(["Thao tác", "Đến dự báo đầu", "Đến dự báo kế tiếp", "Lượt khớp"], rows),
         "**Cách đọc.** Khớp nghĩa là đúng theo mô hình cần dùng. Khi quay về mô hình 4, nhóm đối chiếu với phép tính riêng của mô hình này nên dự báo khác lần chạy bình thường của mô hình 5. Phép thử không đo sai số so với nhu cầu thật.",
         f"**Ngắt ngay trước khi ghi dự báo.** Gọi lại ngay trả mã thành công nhưng không làm gì. Trước sửa, muốn chạy lại ngay phải kiểm tra kho rồi xóa dấu nhận lượt bằng SQL. Sau sửa, khi đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa, người vận hành có thể gọi lại mà không cần SQL. Tính riêng từ lần gọi lại đó đến khi có dự báo mất {times(retry)} giây. Thời gian từ lúc ngắt trong bảng bao gồm cả thời gian chờ thực.",
-        "Bản sửa [PR #43](https://github.com/octguy/thesis-blood-demand-mlops/pull/43) đã được hợp nhất và triển khai trên AWS. Lịch chỉ khởi chạy tác vụ một lần mỗi ngày lúc 20 giờ Việt Nam. Nếu tiến trình bị ngắt, muốn có lại dự báo trong đêm đó, người vận hành vẫn phải gọi lại.",
+        "Bản sửa [PR #43](https://github.com/octguy/thesis-blood-demand-mlops/pull/43) đã được hợp nhất và triển khai trên AWS. Khi diễn tập, lịch chỉ gọi tác vụ một lần mỗi ngày. [Cấu hình sau đó](../infra/ecs/README.md) thêm lần gọi lúc 20 giờ 30. O2 chưa đo hiệu quả của lịch mới trên AWS.",
         f"**Câu có thể dùng.** Trên bản sao, cả {len(history)} lượt đều cho dự báo khớp theo mô hình cần dùng và giữ nguyên {history.iloc[0]} dự báo cũ. Phép đo không bao gồm thời gian phát hiện và chẩn đoán sự cố bất ngờ, cũng không đợi sao lưu xong.",
         "**Không được viết.** “AWS tự khôi phục sau 15 phút” hoặc “Mọi bản sao lưu đều nguyên vẹn”. Chỉ thử ngắt trước lúc ghi. Ở lần cuối sau sửa, PostgreSQL có đủ dấu vết của cả hai mô hình nhưng thiếu tệp truy vết riêng của mô hình chạy thử trong bản sao lưu mới.",
+        "**Đối chiếu bổ sung.** O2 kiểm tra dự báo sau phục hồi. [G14](ket-qua-bo-sung-D.md) đã đối chiếu toàn bộ dòng và tệp thuộc phạm vi sao lưu trên hai bản thử. Cả hai đều khớp với nguồn.",
         "*Tệp:* `o2_drills.csv`, `o2_drill2_fixed.csv`.",
     )
 
@@ -1154,6 +1161,126 @@ def tracing():
     )
 
 
+def extra_forecasts():
+    main = csv("../gaps/B/primary.csv").set_index("gap")
+    assert main.verdict.to_dict() == {"G5": "inconclusive", "G6": "inconclusive"}
+    scores = csv("../gaps/B/scores.csv")
+    starts = scores.query("gap == 'G5' and policy == 'C'").sort_values("start").pinball
+    gains = csv("../gaps/B/descriptive.csv").query("gap == 'G5' and candidate == 'C' and reference == 'B'")
+    assert len(starts) == len(gains) == 12 and gains.gain.lt(0).all()
+    assert gains.gain_low.lt(0).all() and gains.gain_high.gt(0).all()
+    g5, g6 = main.loc["G5"], main.loc["G6"]
+    add(
+        "### Vòng bổ sung sau T1–T12 và O1–O3",
+        "Khi lập kế hoạch bổ sung, nhóm đã biết toàn bộ kết quả trước đó. Nhóm đã dùng năm 2018 để chọn thiết lập và đã xem kết quả năm 2019. Nhóm khóa riêng [G5 và G6](giao-thuc-bo-sung-B.md), [G8 và G9](giao-thuc-bo-sung-C.md) và [G14](giao-thuc-bo-sung-D.md). Không thay đổi thiết lập hay khuyến nghị đang dùng.",
+        "Mỗi nhóm phép thử bắt đầu bằng việc đối chiếu dự báo của cả năm cách vận hành trong hai năm với nghiên cứu gốc. Mô hình và ngày đều khớp, sai lệch dự báo dưới ngưỡng $10^{-8}$ túi. G5 và G6 khởi đầu bằng hồi quy phân vị. Với hai phép so chính G5 và G6, nhóm lấy mẫu lại theo cặp bằng khối 14 ngày và hiệu chỉnh Holm chung ở mức 5%, tách khỏi sáu phép ★ trước đó. G8, G9 và G14 kiểm tra từng trường hợp, không kiểm định chênh lệch trung bình.",
+        "### G5. Ngày bắt đầu có làm thay đổi kết quả của C?",
+        f"**Cách làm.** Cho cả năm cách vận hành bắt đầu vào ngày đầu từng tháng năm 2018 và chạy liên tục qua năm mới. Chấm cùng {g5.days} ngày năm 2019. Với C, lấy trung bình điểm từng ngày của các lịch từ tháng 2 đến tháng 12 rồi so với lịch tháng 1.",
+        "**Bảng G5. Pinball của C năm 2019** (túi). Chênh lệch bằng điểm của lịch bắt đầu vào tháng 1 trừ điểm trung bình của các lịch còn lại.",
+        table(
+            ["Bắt đầu tháng 1", "Trung bình tháng 2–12", "Chênh lệch [95%]", "p Holm"],
+            [[n(starts.iloc[0], 5), n(starts.iloc[1:].mean(), 5), ci(g5, 5), n(g5.p_holm)]],
+        ),
+        f"**Câu có thể dùng.** Chưa thấy lợi thế hay bất lợi rõ của tháng 1 so với trung bình các tháng còn lại. Ở cả 12 lịch, C có điểm phạt cao hơn B từ {n(-gains.gain.max())} đến {n(-gains.gain.min())} túi. Khoảng tin cậy của từng phép so với B đều chứa 0.",
+        "**Giới hạn.** Các lịch dùng chung một năm để chấm nên không độc lập. Đổi ngày bắt đầu cũng đổi lượng dữ liệu học và lịch huấn luyện lại. Lấy trung bình có thể che khuất thay đổi trái chiều.",
+        "*Tệp:* [Bảng từng tháng](ket-qua-bo-sung-B.md) và [dữ liệu G5](../reports/thesis_study/gaps/B/) trong `scores.csv`, `primary.csv`, `descriptive.csv`.",
+    )
+    points = scores.query("gap == 'G6'").pivot(index="policy", columns="year", values="pinball")
+    labels = {"B": "B", "C": "C", "weekday": "Trung bình cùng thứ", "ETS": "ETS", "Chronos": "Chronos-Bolt Tiny"}
+    add(
+        "### G6. C so với các mốc đơn giản và mô hình học sẵn ra sao?",
+        "**Cách làm.** Khởi động lại đầu mỗi năm, nên điểm năm 2019 khác G5. So B và C với trung bình bốn ngày cùng thứ gần nhất, san bằng mũ theo tuần (ETS) và Chronos-Bolt Tiny không học thêm. Tất cả cùng chỉnh khoảng bằng 56 sai số gần nhất. Phép chính so C với Tiny năm 2019.",
+        "**Bảng G6. Pinball sau chỉnh khoảng** (túi, thấp hơn là tốt hơn)",
+        table(
+            ["Cách dự báo", *YEARS],
+            [[label, *(n(points.at[key, year]) for year in YEARS)] for key, label in labels.items()],
+        ),
+        f"**Câu có thể dùng.** Trong các đối chiếu mô tả, B và C có điểm phạt thấp hơn trung bình cùng thứ và ETS ở cả hai năm. Năm 2019, mức giảm của C so với Tiny là {ci(g6)} túi (p Holm = {n(g6.p_holm)}). Chưa đủ bằng chứng để chọn giữa hai cách dựa vào chênh lệch này.",
+        "**Giới hạn.** Các mốc mới chỉ nhận lịch sử nhu cầu. B và C giữ bộ biến đã chọn. Chưa loại trừ khả năng một bản khác của chuỗi đã có trong dữ liệu học trước của Chronos.",
+        "*Tệp:* [Phương pháp và khoảng tin cậy](ket-qua-bo-sung-B.md), [bảng G6](../reports/thesis_study/gaps/B/) trong `baselines.csv`, `scores.csv`, `primary.csv`, `descriptive.csv`.",
+    )
+
+
+def extra_inputs():
+    files = csv("../gaps/C/G8_files.csv").set_index("case")
+    cases = files.query("scenario == 'simulated'")
+    counts = cases.outcome.value_counts()
+    cut, swap = cases.loc["cut_digit"], cases.loc["swapped_labels"]
+    assert files.at["clean", "outcome"] == "correct" and len(cases) == 20
+    assert set(cases.query("outcome == 'silent_wrong'").index) == {"cut_digit", "swapped_labels"}
+    assert cut.wrong_total == 1 and swap.wrong_total == 0 and cases.at["missing_7", "outcome"] == "refused_wrong_dates"
+    add(
+        "### G8. Bộ đọc có chặn tệp sai trước khi dự báo?",
+        "**Cách làm.** Đưa tệp Zenodo gốc và 20 biến thể giả lập qua các bước nhận và kiểm tra dữ liệu của cùng một đêm. Đối chiếu từng ngày, từng thành phần nhu cầu, tổng và thời tiết với bản gốc. Tệp gốc được đọc đúng.",
+        "**Bảng G8. Kết quả trên các tệp giả lập**",
+        table(
+            ["Kết quả", "Số tệp"],
+            [
+                ["Đọc đúng", counts.correct],
+                ["Từ chối và nêu đúng chi tiết lỗi", counts.refused_clear],
+                ["Từ chối nhưng báo sai tuần bị thiếu", counts.refused_wrong_dates],
+                ["Nhận số sai mà không cảnh báo", counts.silent_wrong],
+            ],
+        ),
+        f"**Câu có thể dùng.** Hệ thống chặn {counts.refused_clear + counts.refused_wrong_dates} tệp, trong đó có một lần báo sai tuần. Hai tệp sai lọt qua mà không có cảnh báo. Khi mất chữ số cuối, D2 từ 60 thành 6, làm tổng một ngày giảm {cut.max_total_error:.0f} túi. Tráo nhãn D1 và D2 làm sai thành phần của cả {swap.wrong_days:.0f} ngày nhưng giữ nguyên tổng.",
+        "**Giới hạn.** Chỉ thử bộ đọc Zenodo với nhật ký nhập trống. Các trường hợp này không cho biết tỷ lệ lỗi thực tế. Bản sửa trên nhánh khác nằm ngoài kết quả này.",
+        "*Tệp:* [Từng tình huống](ket-qua-bo-sung-C.md) và [G8_files.csv](../reports/thesis_study/gaps/C/G8_files.csv).",
+    )
+    replay = pd.concat([csv(f"../gaps/C/G9_replay_{year}.csv") for year in YEARS]).set_index("date")
+    nights = csv("../gaps/C/G9_nights.csv").set_index("date")
+    assert replay.index.equals(nights.index) and nights.index.nunique() == len(nights) == 17
+    assert replay[["features", "weather", "training"]].eq(True).all().all()
+    assert nights.events.eq("promote").sum() == 2 and nights.reference_error.eq(0).all()
+    assert replay.filter(regex="_(decisions|events)$").eq(True).all().all()
+    assert nights.filter(like="same_").eq(True).all().all()
+    rows = []
+    for name, columns in [
+        ("Bảy mô hình học lại theo lịch", [f"{model}_90" for model in MODELS]),
+        ("Hồi quy phân vị cố định", [f"{QR}_0"]),
+        ("Năm cách vận hành", ["A", "S1", "S2", "B", "C"]),
+    ]:
+        values = replay[columns]
+        assert values.eq(0).all().all()
+        rows.append([name, f"{values.size}/{values.size}"])
+    rows.append(["Quy trình hằng đêm của C", f"{len(nights)}/{len(nights)}"])
+    add(
+        "### G9. Dự báo có dùng thông tin tương lai?",
+        "**Cách làm.** Tại 17 ngày T quanh các lần học lại, ngày thiếu số thật, cảnh báo và đổi mô hình, nhóm giả lập thay đổi nhu cầu và thời tiết từ chính T đến cuối năm. Giữ nguyên phần trước T. So dự báo với bản gốc và chạy riêng quy trình hằng đêm của C ở chế độ phát lại.",
+        "**Bảng G9. Số cặp khớp sau khi thay dữ liệu từ T**. Mỗi cặp ứng với một ngày và một mô hình, cách vận hành hoặc đêm thử.",
+        table(["Phần kiểm tra", "Cặp khớp / tổng"], rows),
+        "**Câu có thể dùng.** Tại các mốc đã thử, thay dữ liệu từ ngày dự báo trở đi không làm thay đổi các biến đầu vào, giá trị dự báo hay quyết định vận hành. Hai lần đổi mô hình của C vẫn diễn ra đúng ngày.",
+        "**Giới hạn.** Các mốc được chọn sau khi biết lịch sự kiện. Chỉ C được thử qua quy trình hằng đêm. Phép thử không loại trừ rò rỉ khi chọn biến hoặc thông số sau khi xem kết quả cả năm.",
+        "*Tệp:* [Các mốc và cách đối chiếu](ket-qua-bo-sung-C.md), [bảng G9](../reports/thesis_study/gaps/C/) trong `G9_replay_2018.csv`, `G9_replay_2019.csv`, `G9_nights.csv`.",
+    )
+
+
+def extra_restore():
+    rows = []
+    for store, label in [("demo", "Demo"), ("postgres", "PostgreSQL")]:
+        prefix = f"../gaps/D/g14_{store}_"
+        tables, files, links = [csv(prefix + kind + ".csv") for kind in ("tables", "files", "links")]
+        assert tables.same_columns.eq(True).all()
+        for frame in (tables, files):
+            assert frame.source.equals(frame.restored) and frame.source_sha256.equals(frame.restored_sha256)
+            assert frame[["missing", "extra"]].eq(0).all().all()
+        assert links.source_present.equals(links.restored_present) and links.source_total.equals(links.restored_total)
+        linked = links.set_index("check")
+        assert linked.at["database_spans", "source_present"] == linked.at["separate_json", "source_total"] == 372
+        assert linked.at["separate_json", "source_present"] == 136
+        complete = linked.drop(index="separate_json")
+        assert complete.source_total.equals(complete.source_present)
+        rows.append([label, len(tables), *(f"{df.source.sum():,}".replace(",", ".") for df in (tables, files))])
+    add(
+        "### G14. Khôi phục vào nơi trống có giữ đủ nội dung đã sao lưu?",
+        "**Cách làm.** Dùng chung lịch sử O2 đến hết 30/11/2019, thêm một lần sửa số liệu mô phỏng trên mỗi bản rồi dừng ghi. Khôi phục bản demo và bản PostgreSQL vào hai môi trường trống riêng. Với PostgreSQL, dùng thư mục cục bộ thay S3. So hai chiều cấu trúc bảng, từng dòng, đường dẫn và mã băm từng tệp thường, rồi kiểm tra liên kết đến mô hình và dấu vết dự báo.",
+        "**Bảng G14. Số lượng đối chiếu khớp ở nguồn và đích**",
+        table(["Bản sao", "Bảng", "Dòng", "Tệp thường"], rows),
+        "**Câu có thể dùng.** Cả hai lần khôi phục đều giữ đủ các dòng và tệp thuộc phạm vi sao lưu. Ở mỗi bản, cả 372 mã truy vết đều có bản ghi trong cơ sở dữ liệu. Chỉ 136 mã có tệp JSON riêng ngay từ nguồn và số này giữ nguyên sau khôi phục.",
+        "**Giới hạn.** Hai lần thử dùng chung lịch sử. Kết quả không giải thích vì sao thiếu tệp ở một đêm khác của O2. Chưa thử khi đang ghi, nạp lại mô hình để dự báo hay khôi phục trên AWS. Bản demo không chứa tệp nguồn gắn ngoài. Cả hai bản đều không chứa cấu hình triển khai bên ngoài.",
+        "*Tệp:* [Phạm vi và liên kết đã kiểm tra](ket-qua-bo-sung-D.md), [bảng G14](../reports/thesis_study/gaps/D/) trong hai nhóm `g14_demo_*.csv` và `g14_postgres_*.csv`.",
+    )
+
+
 def closing():
     add(
         "## 4. Trả lời ngắn cho hội đồng",
@@ -1168,8 +1295,8 @@ def closing():
                 ["Nhóm có đủ dữ liệu để kết luận không có khác biệt?", "Không. " + power, "T6"],
                 [
                     "Nhóm đã hiệu chỉnh khi so nhiều lần chưa?",
-                    "Có. Chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ sau Holm trong sáu phép chính.",
-                    "★",
+                    "Có. Trong sáu phép chính ban đầu, chỉ T5 còn rõ sau Holm. Hai phép chính G5 và G6 được hiệu chỉnh chung trong vòng bổ sung và đều chưa rõ.",
+                    "★, G5, G6",
                 ],
                 [
                     "Bằng chứng cho mức cảnh báo đang dùng có bền không?",
@@ -1194,8 +1321,12 @@ def closing():
                 ["Cảnh báo sớm hơn có giúp không?", "Chưa thấy lợi ích rõ trên chuỗi tiểu cầu.", "T11"],
                 ["Bộ biến có ổn định không?", selection + " " + verdict, "T12"],
                 ["Có lỗi nào qua hết kiểm thử trước phát hành?", fault_status, "T8"],
+                ["Vì sao không dùng AI hiện đại?", "Nhóm đã thử Chronos-Bolt Tiny không học thêm. Điểm năm 2019 chưa cho thấy lợi ích rõ khi thay C bằng Tiny. Kết quả chỉ áp dụng cho cách thử trên chuỗi này.", "G6"],
+                ["Ngày bắt đầu có phải do may mắn?", "Trên cùng các ngày năm 2019, chưa thấy lợi thế rõ của tháng 1 so với trung bình các tháng khác. Các lịch dùng chung dữ liệu.", "G5"],
+                ["Có rò rỉ tương lai không?", "Thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc giả lập. Phép thử không bao quát việc chọn biến và thông số.", "G9"],
+                ["Bản sao lưu có đủ không?", "Hai bản thử có điều chỉnh mô phỏng giữ đủ nội dung thuộc phạm vi sao lưu khi dừng ghi. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS.", "O2, G14"],
                 ["Đã đo độ ổn định trên AWS chưa?", log_status, "O1"],
-                ["Đêm bị ngắt có tự chạy lại không?", "Không. " + drill_status, "O2"],
+                ["Đêm bị ngắt có tự chạy lại không?", "Cấu hình đã thêm lần gọi thứ hai. O2 chưa kiểm tra lịch mới trên AWS. " + drill_status, "O2"],
                 ["Hướng dẫn cũ có đủ để tái lập?", repro_status, "O3a"],
                 ["Hệ thống có giúp trả lời đúng nhiều câu hơn?", trace_status, "O3b"],
             ],
@@ -1210,6 +1341,14 @@ def closing():
         + log_status
         + "\n"
         "- O3 chỉ có hai lượt tái lập, đều cần đọc mã nguồn. Điểm truy vết chấp nhận câu trả lời có căn cứ về thiếu bằng chứng. Các phiên của cùng mô hình không cho biết người dùng sẽ làm nhanh hay chính xác đến đâu.",
+        "**Phạm vi vòng bổ sung.** Trong 14 câu hỏi ban đầu, chủ đề tài giữ G5, G6, G8, G9 và G14. Đây là quyết định sau khi đã biết kết quả các vòng trước. Các mục còn lại được xử lý như sau.",
+        "- **Tạm hoãn G1** về biến động nhu cầu để hỏi ý kiến giảng viên hướng dẫn.\n"
+        "- **Bỏ G2, G3 và G7.** Theo nhận định của chủ đề tài, số liệu đến muộn (G2) và lỗi khó nhận biết (G7) ít có khả năng xảy ra, nhu cầu dự báo thêm các chuỗi khác (G3) cũng ít có khả năng phát sinh. Nhóm chưa đo các khả năng này.\n"
+        "- **Bỏ G4** vì dự báo trước từ 2 đến 7 ngày nằm ngoài phạm vi khóa luận.\n"
+        f"- **Bỏ G11** vì chủ đề tài coi T8 đã đáp ứng nhu cầu kiểm tra phần mềm. T8 chỉ thử {len(bugs)} lỗi cài trước. Nhóm chưa đo khả năng phát hiện lỗi nói chung của bộ kiểm thử.\n"
+        "- **Bỏ G10, G12 và G13** theo quyết định của chủ đề tài. Nhóm không kết luận về tác động lên tồn kho (G10), khả năng chịu tải (G12) hay quyền truy cập và điểm yếu bảo mật (G13).",
+        "Khi thu hẹp phạm vi, G3 đã có một phần dự báo, G4 mới đối chiếu ở tầm một ngày, G10 đã chạy mô phỏng tồn kho, G11 đã bắt đầu chạy đối chứng và G13 đã quét thư viện. Các phần này dừng trước khi dùng kết quả. G7 và G12 chưa chạy.",
+        "G5 và G6 dùng lại năm đã xem. G8 và G9 chỉ xét các tình huống giả lập đã chọn. G14 chỉ đối chiếu khi đã dừng ghi trên hai bản dùng chung lịch sử. Các kết quả này không cho biết tần suất lỗi trong vận hành.",
         "## 6. Đưa vào khóa luận ở đâu?",
         table(
             ["Nội dung", "Vị trí đề xuất"],
@@ -1223,9 +1362,11 @@ def closing():
                     "Thành phần của C, cách lấy trung bình, tuổi mô hình, thao tác, độ phủ và phản ứng nhanh (T2–T4, T7, T9, T11)",
                     "Chương 6, phần vận hành",
                 ],
+                ["Ngày bắt đầu và các mốc dự báo mới (G5, G6)", "Chương 5, phần kiểm tra độ bền và so sánh mô hình"],
+                ["Tệp đầu vào và nguy cơ rò rỉ dữ liệu tương lai (G8, G9)", "Chương 6, phần kiểm tra dữ liệu trước dự báo"],
                 ["Đối chiếu bằng lời với hồng cầu tại bệnh viện", "Phần thảo luận và hạn chế"],
                 [
-                    "Lỗi phần mềm và diễn tập phục hồi (T8, O2)",
+                    "Lỗi phần mềm, diễn tập phục hồi và đối chiếu bản sao (T8, O2, G14)",
                     "Chương 6, phần kiểm soát lỗi và khôi phục",
                 ],
                 [
@@ -1237,8 +1378,15 @@ def closing():
         ),
         "## 7. Chạy lại",
         "Để dựng lại tài liệu từ các bảng công khai đã lưu, chạy `python tools/write_robustness_results.py` ở thư mục gốc. Phần T10 chỉ chứa lời kết luận đã được phép công bố.",
-        "Các lệnh dưới đây ghi lại cách nhóm tính các bảng thống kê. Ngoài dữ liệu Zenodo, chúng cần tag khóa giao thức độ bền không công khai, dự báo và bằng chứng của nghiên cứu gốc. Phần tập tin cậy mô hình và đối chiếu biến đã dò thông số cần dự báo của T3 và T12. Các lệnh này không cài lại lỗi T8, diễn tập O2 hay chạy các phiên O3.",
-        "```bash\npython tools/run_robustness_study.py --stage all --workers 5 --references ~/thesis-runs\npython tools/robustness_statistics.py\npython tools/robustness_statistics.py --stage mcs\npython tools/check_robustness_predictors.py\npython tools/write_robustness_results.py\n```",
+        "### Vòng bổ sung",
+        "Dùng [hướng dẫn tái lập](tai-lap.md) để chuẩn bị môi trường, tệp Zenodo và kết quả từng ngày của hai năm. Trở về phiên bản chứa các chương trình bổ sung. Dùng thư mục làm việc riêng ngoài kho mã. Trong [các bảng công khai](../reports/thesis_study/gaps/), mỗi nhóm có `agreement.csv` để kiểm tra phát lại trước khi đọc kết quả.",
+        "- [G5 và G6](ket-qua-bo-sung-B.md) dùng `tools/run_gaps_b.py` và môi trường riêng cho Chronos. Chạy bước `--verify-only` trước khi tải trọng số.\n"
+        "- [G8 và G9](ket-qua-bo-sung-C.md) dùng `tools/run_gaps_c.py`. Ba kiểm thử đánh dấu `xfail` ghi nhận hai tệp lọt qua và một lần báo sai tuần.\n"
+        "- [G14](ket-qua-bo-sung-D.md) dùng `tools/gaps_d.py`, rồi `tools/gaps_d_restore.py` cho demo và PostgreSQL. Có thể đối chiếu các bảng công khai. Muốn chạy lại đúng mẫu cần thêm gói lịch sử O2 chưa công bố.",
+        "Để kiểm tra các chương trình bằng dữ liệu nhân tạo, chạy `python -m pytest -q tests/test_gaps_b.py tests/test_gaps_c.py tests/test_gaps_d_restore.py`.",
+        "### Vòng đầu",
+        "Các lệnh dưới đây ghi lại cách nhóm tính các bảng thống kê. Ngoài dữ liệu Zenodo, chúng cần tag khóa giao thức độ bền không công khai, dự báo và bằng chứng của nghiên cứu gốc. Phần tập tin cậy mô hình và đối chiếu biến đã dò thông số cần dự báo của T3 và T12. Đặt `REFS` trỏ đến thư mục chứa các kết quả gốc. Các lệnh này không cài lại lỗi T8, diễn tập O2 hay chạy các phiên O3.",
+        "```bash\npython tools/run_robustness_study.py --stage all --workers 5 --references \"$REFS\"\npython tools/robustness_statistics.py\npython tools/robustness_statistics.py --stage mcs\npython tools/check_robustness_predictors.py\npython tools/write_robustness_results.py\n```",
         "Các bảng nằm trong [thư mục kết quả](../reports/thesis_study/robustness/). Tệp `result.yaml` của từng bước phát lại ghi phiên bản mã, giao thức, dữ liệu và lệnh chạy. Tệp `result_statistics.yaml` ghi lệnh tạo các bảng thống kê.",
     )
 
@@ -1261,5 +1409,8 @@ if __name__ == "__main__":
     recovery()
     reproduction()
     tracing()
+    extra_forecasts()
+    extra_inputs()
+    extra_restore()
     closing()
     OUT.write_text("\n\n".join(doc) + "\n")
