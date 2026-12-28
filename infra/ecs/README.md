@@ -1,6 +1,6 @@
 # Bloodcast trên AWS
 
-**Trạng thái (27/12/2026): đang chạy.** Trang công khai có đăng nhập, và bản mới tự lên sau mỗi lần merge ([CD.md](CD.md)). Lịch mỗi đêm **bật từ 27/12/2026**; dữ liệu đủ cho 30 đêm, đến hết 25/01/2027.
+**Trạng thái (28/12/2026): đang chạy.** Trang công khai có đăng nhập, và bản mới tự lên sau mỗi lần merge ([CD.md](CD.md)). Lịch mỗi đêm **bật từ 27/12/2026**, có thêm lượt dự phòng 20:30 từ 28/12/2026. Đêm đầu tiên ra dự báo theo lịch là 28/12/2026; tính từ đêm đó, dữ liệu đủ cho 30 đêm, đến hết 26/01/2027.
 
 Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Tự triển khai bản mới: [CD.md](CD.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
 
