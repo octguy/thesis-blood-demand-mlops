@@ -2,11 +2,11 @@
 
 **Mỗi tối, hệ thống dự báo số túi tiểu cầu cần cho ngày mai và khoảng từ mức thấp đến mức cao.** Nhóm đặt mục tiêu số thật nằm trong khoảng này ở 80% số ngày. Tỷ lệ ngày nằm trong khoảng gọi là độ phủ.
 
-**Với dữ liệu tiểu cầu công khai, nhóm khuyên dùng cách S1.** S1 học một lần và tự động kiểm tra số liệu mỗi tối. Nếu có người xử lý ngay, kiểm tra sớm giúp giảm số dự báo bị ảnh hưởng bởi lỗi nhập liệu. Năm 2019, S1 chỉ đạt độ phủ 72,3%. Chỉnh hai cận theo sai số gần đây (S2) đưa độ phủ lên 79,7%. Nhóm chưa khuyên dùng S2 vì bước này làm tăng điểm phạt khi gộp hai năm chọn cách vận hành (2017 và 2018).
+**Với dữ liệu tiểu cầu công khai, nhóm khuyên giữ nguyên mô hình và tự động kiểm tra số liệu mỗi tối.** Nếu có người sửa ngay, kiểm tra sớm giúp giảm số dự báo bị ảnh hưởng bởi lỗi nhập liệu. Năm 2019, độ phủ chỉ đạt 72,3%. Hiệu chỉnh hai cận theo sai số gần đây đưa độ phủ lên 79,7%. Nhóm chưa khuyên thêm bước này vì điểm phạt tăng khi gộp hai năm chọn cách vận hành (2017 và 2018).
 
 **Lợi ích của học lại tùy chuỗi.** Trên tiểu cầu, chưa thấy học lại định kỳ giúp dự báo sát hơn một cách rõ ràng. Trên chuỗi nhu cầu hồng cầu nội bộ của một bệnh viện, học lại giúp giảm sai số rõ ràng. Nhóm chỉ nêu kết luận bằng lời. Chưa biết vì sao hai chuỗi khác nhau.
 
-**Vì sao nhóm chọn C cho bản trình diễn trên dịch vụ đám mây AWS?** Mục tiêu của khóa luận là trình diễn một hệ thống vận hành mô hình học máy (MLOps). Trong năm cách, chỉ C dùng đủ các phần của hệ thống. Chưa có bằng chứng cho thấy C dự báo chính xác hơn S1. Nhóm vẫn khuyên bệnh viện dùng S1.
+**Vì sao nhóm bật đủ chức năng trên dịch vụ đám mây AWS?** Mục tiêu của khóa luận là trình diễn một hệ thống vận hành mô hình học máy (MLOps). Chỉ một trong năm cách dùng đủ các chức năng. Chưa thấy bản này dự báo sát hơn cách chỉ kiểm tra mỗi tối mà nhóm khuyên bệnh viện dùng.
 
 | Hạng mục | Tình trạng | Kết quả chính |
 |---|---|---|
@@ -39,19 +39,25 @@
 
 **Năm cách vận hành** cùng bắt đầu từ hồi quy phân vị tuyến tính. Trong phép so chính, mỗi năm 2018 và 2019 bắt đầu bằng mô hình học đến hết năm liền trước.
 
-| Cách | Việc thực hiện |
-|---|---|
-| A | Học một lần. Giả định có người kiểm tra số liệu mỗi thứ Hai. |
-| S1 | Như A, thay việc kiểm tra hằng tuần bằng kiểm tra tự động mỗi tối. |
-| S2 | Như S1, chỉnh hai cận theo 56 sai số gần nhất. |
-| B | Như S2, học lại mỗi 90 ngày. Giữ bản đang dùng nếu hai bản dự báo quá khác nhau. |
-| C | Như B, khi nhiều ngày vượt cận trên thì so bảy mô hình, chạy thử ứng viên song song rồi xét thay. |
+**Các chức năng MLOps.** Mỗi dòng thêm một chức năng. Ở dòng đầu, nhóm giả định có người kiểm tra mỗi thứ Hai.
+
+| Cách vận hành | Tự kiểm tra mỗi tối | Hiệu chỉnh khoảng | Học lại mỗi 90 ngày | So và thay mô hình |
+|---|:---:|:---:|:---:|:---:|
+| Kiểm tra mỗi tuần | – | – | – | – |
+| **Kiểm tra mỗi tối** | Có | – | – | – |
+| Chỉnh khoảng | Có | Có | – | – |
+| Học lại | Có | Có | Có | – |
+| Đầy đủ | Có | Có | Có | Có |
+
+Hệ thống chỉnh hai cận theo 56 sai số gần nhất. Khi học lại, hệ thống giữ bản cũ nếu hai bản dự báo quá khác nhau. Bản đầy đủ còn so bảy mô hình khi có cảnh báo và chạy thử ứng viên song song trước khi xét thay.
+
+Để đối chiếu với tệp kết quả, các phần sau dùng mã A (kiểm tra mỗi tuần), S1 (kiểm tra mỗi tối), S2 (chỉnh khoảng), B (học lại) và C (đầy đủ).
 
 <!-- report/bao-cao.tex mục 4.2, 5.1–5.8. BC/nc-bien.tex, nc-mo-hinh.tex, nc-so-lieu.tex. docs/giao-thuc-2019-v2.md -->
 
 ## 2. Trên số liệu đúng, cách nào dự báo sát hơn?
 
-**Ở từng năm, chưa phân biệt được C với A.** Nhóm chọn cách vận hành trên năm 2018, rà lại trên 2017 và 2018. Nhóm giữ quyết định khi chấm năm 2019. Nhóm đã xem dữ liệu năm đó trước khi khóa giao thức nên chưa có năm kiểm tra độc lập.
+**Cả hai năm đều chưa cho thấy bản đầy đủ dự báo sát hơn cách kiểm tra mỗi tuần.** Nhóm chọn trên năm 2018, rà lại trên 2017 và 2018 rồi giữ quyết định khi chấm năm 2019. Do nhóm đã xem năm 2019 trước khi khóa giao thức, năm này chưa phải phép thử độc lập.
 
 **Cách đọc các phép so.** Nhóm lấy điểm cách sau trừ điểm cách trước trên cùng ngày, trước khi làm tròn. **Số dương có lợi cho cách nêu trước.** Nhóm lấy mẫu lại theo cặp, từng khối 14 ngày để giữ liên hệ giữa các ngày gần nhau. Ngoặc vuông ghi khoảng tin cậy 95%. Nếu khoảng nằm hẳn về một phía của 0 thì ghi “rõ ràng”, nếu chứa 0 thì “chưa phân biệt được”. “Trùng” nghĩa là cùng dự báo từng ngày.
 
@@ -59,21 +65,22 @@
 
 | Cách | Pinball 2018 | MAE 2018 | Độ phủ 2018 | Pinball 2019 | MAE 2019 | Độ phủ 2019 |
 |---|---:|---:|---:|---:|---:|---:|
-| A và S1 | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
-| S2 | 3,932 | 12,14 | 79,7% | 4,742 | 14,35 | 79,7% |
-| B | 3,918 | 12,15 | 80,3% | 4,760 | 14,39 | 80,8% |
-| C | 3,918 | 12,15 | 80,3% | 4,772 | 14,37 | 79,7% |
+| Mỗi tuần | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
+| Mỗi tối | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
+| Chỉnh khoảng | 3,932 | 12,14 | 79,7% | 4,742 | 14,35 | 79,7% |
+| Học lại | 3,918 | 12,15 | 80,3% | 4,760 | 14,39 | 80,8% |
+| Đầy đủ | 3,918 | 12,15 | 80,3% | 4,772 | 14,37 | 79,7% |
 
 **Bảng 2. Mức giảm pinball trong các phép so đặt trước, tính bằng túi.**
 
 | Cách đem so | Năm 2018 | Năm 2019 |
 |---|---:|---:|
-| C so với A | −0,013 [−0,040; 0,014] | 0,005 [−0,062; 0,132] |
-| B so với A | −0,013 [−0,040; 0,014] | 0,016 [−0,064; 0,167] |
-| C so với B | Trùng | −0,011 [−0,077; 0,046] |
-| S1 so với A | Trùng | Trùng |
-| S2 so với S1 | −0,026 [−0,046; −0,002] | 0,035 [−0,039; 0,177] |
-| B so với S2 | 0,013 [−0,006; 0,028] | −0,018 [−0,042; 0,008] |
+| Đầy đủ so với mỗi tuần | −0,013 [−0,040; 0,014] | 0,005 [−0,062; 0,132] |
+| Học lại so với mỗi tuần | −0,013 [−0,040; 0,014] | 0,016 [−0,064; 0,167] |
+| Đầy đủ so với học lại | Trùng | −0,011 [−0,077; 0,046] |
+| Mỗi tối so với mỗi tuần | Trùng | Trùng |
+| Chỉnh khoảng so với mỗi tối | −0,026 [−0,046; −0,002] | 0,035 [−0,039; 0,177] |
+| Học lại so với chỉnh khoảng | 0,013 [−0,006; 0,028] | −0,018 [−0,042; 0,008] |
 
 - **Có thể bỏ sót khác biệt nhỏ.** Khoảng năm 2019 cho phép C kém A đến 1,30% hoặc hơn đến 2,77%. Ước tính sau khi có kết quả, muốn có 80% khả năng phát hiện thì mức giảm cần tới 3,0%.
 - **So nhiều lần có thể tình cờ thấy chênh lệch.** Nhóm đặt các câu hỏi về độ bền sau khi biết kết quả hai năm. Với các phép chính trong cùng nhóm, nhóm hiệu chỉnh bằng phương pháp Holm. Nếu chưa đạt mức 5% sau hiệu chỉnh thì ghi “chưa đủ bằng chứng”. Sáu phép chính xét B so với S2 và C so với B khi chạy liền ba năm, vai trò của mức nền (mục 3.3), C so với B từ bảy mô hình khởi đầu (3.4), tổ hợp đứng đầu năm 2018 và bộ biến chọn năm 2017 (3.5). Các đối chiếu riêng chỉ để mô tả.

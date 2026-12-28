@@ -56,7 +56,7 @@ Nhóm đã xem trọn năm 2019 trước khi khóa giao thức.\par\vspace{.45cm
 \column{.64\textwidth}\centering\anh[width=.97\linewidth]{web-du-bao}\end{columns}
 \end{frame}
 
-\begin{frame}{Mỗi tối, kiểm tra số liệu trước khi dự báo}\nguon{Báo cáo, mục 3.6--3.9 và bảng 4.4. Quy trình của cách C.}
+\begin{frame}{Mỗi tối, kiểm tra số liệu trước khi dự báo}\nguon{Báo cáo, mục 3.6--3.9 và bảng 4.4. Quy trình MLOps đầy đủ.}
 \centering
 \begin{tikzpicture}[node distance=.42cm,b/.style={draw=black!25,rounded corners=2pt,align=center,minimum height=1.55cm,text width=2.7cm,fill=lam!7},>={Latex}]
 \node[b](a){Kiểm tra\\số liệu mới};
@@ -71,36 +71,40 @@ Nhóm đã xem trọn năm 2019 trước khi khóa giao thức.\par\vspace{.45cm
 \textbf{Kho lưu lịch sử}\qquad SQLite trên Docker Compose\qquad PostgreSQL trên AWS
 \end{frame}
 
-\begin{frame}{Năm cách vận hành khác nhau ở đâu?}\nguon{Báo cáo, bảng 3.2 và mục 3.8, 4.2, 5.6, 5.14, 6.9.}
-Cả năm cách cùng bắt đầu bằng hồi quy phân vị tuyến tính.\par\vspace{.25cm}
-\centering\large
-\begin{tabular}{@{}lll@{}}\toprule
-Cách & So với & Thay đổi\\\midrule
-A & -- & Học một lần, người kiểm tra hằng tuần\\
-\textbf{\color{lam}S1} & A & \textbf{\color{lam}Thay kiểm tra tuần bằng kiểm tra tự động mỗi tối}\\
-S2 & S1 & Thêm chỉnh khoảng theo sai số gần đây\\
-B & S2 & Thêm học lại mỗi 90 ngày, kiểm tra độ lệch\\
-C & B & Thêm cảnh báo, so mô hình, chạy thử rồi xét thay\\\bottomrule
-\end{tabular}
-\par\vspace{.35cm}
-{\normalsize\textbf{\color{lam}Đã thử 216 tổ hợp.} Bộ đang dùng xếp thứ 10/186 (2018) và 81/186 (2019).\par
-Đã thử 8 cách bật, tắt các phần của C và 64 bộ biến cho từng mô hình.}
+\begin{frame}{Mỗi cách bật thêm một chức năng MLOps}\nguon{Báo cáo, bảng 3.2 và mục 3.8. Dấu tích chỉ chức năng được bật.}
+Cả năm cách cùng bắt đầu bằng hồi quy phân vị tuyến tính.\par\vspace{.35cm}
+\centering
+\newcommand{\bat}{{\color{lam}\large$\checkmark$}}
+\newcommand{\tat}{{\color{xam}--}}
+\setlength{\tabcolsep}{9pt}
+\begin{tabular}{@{}lcccc@{}}\toprule
+\textbf{Cách vận hành} & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Học lại mỗi\\90 ngày} & \shortstack{So và thay\\mô hình}\\\midrule
+Kiểm tra mỗi tuần & \tat & \tat & \tat & \tat\\
+\textbf{\color{lam}Kiểm tra mỗi tối} & \bat & \tat & \tat & \tat\\
+Chỉnh khoảng & \bat & \bat & \tat & \tat\\
+Học lại & \bat & \bat & \bat & \tat\\
+Đầy đủ & \bat & \bat & \bat & \bat\\\bottomrule
+\end{tabular}\par\vspace{.35cm}
+\raggedright
+Ở mốc so sánh, nhóm giả định có người kiểm tra mỗi thứ Hai.\par
+\textbf{\color{lam}Kiểm tra mỗi tối} giúp phát hiện lỗi trước khi phát dự báo.
 \end{frame}
 
-\begin{frame}{Chưa thấy C dự báo chính xác hơn A}\nguon{Báo cáo, bảng 5.14, 5.15, 6.1 và 6.2. Khoảng tin cậy 95\%, khối 14 ngày.}
+\begin{frame}{Chưa thấy bản đầy đủ dự báo sát hơn kiểm tra mỗi tuần}\nguon{Báo cáo, bảng 5.14, 5.15, 6.1 và 6.2. Khoảng tin cậy 95\%, khối 14 ngày.}
 \begin{columns}[c,onlytextwidth]
 \column{.49\textwidth}\centering
 Pinball của dự báo đã phát hành\par\vspace{.2cm}
 \large
 \begin{tabular}{@{}lrr@{}}\toprule
 Cách & 2018 & 2019\\\midrule
-A và S1 & \kq{vh2018-chot/A/pinball} & \kq{vh2019/A/pinball}\\
-S2 & \kq{vh2018-chot/S2/pinball} & \kq{vh2019/S2/pinball}\\
-B & \kq{vh2018-chot/B/pinball} & \kq{vh2019/B/pinball}\\
-C & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\\bottomrule
+Mỗi tuần & \kq{vh2018-chot/A/pinball} & \kq{vh2019/A/pinball}\\
+Mỗi tối & \kq{vh2018-chot/S1/pinball} & \kq{vh2019/S1/pinball}\\
+Chỉnh khoảng & \kq{vh2018-chot/S2/pinball} & \kq{vh2019/S2/pinball}\\
+Học lại & \kq{vh2018-chot/B/pinball} & \kq{vh2019/B/pinball}\\
+Đầy đủ & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\\bottomrule
 \end{tabular}
 \column{.46\textwidth}
-\textbf{Mức giảm khi chuyển từ A sang C}\par\vspace{.3cm}
+\textbf{Mức giảm so với kiểm tra mỗi tuần khi bật đủ chức năng}\par\vspace{.3cm}
 2018\quad \kq{vh2018-chot/C-A/dau}\quad \kq{vh2018-chot/C-A/khoang}\par\vspace{.2cm}
 2019\quad \kq{vh2019/C-A/dau}\quad \kq{vh2019/C-A/khoang}\par\vspace{.4cm}
 \textbf{\color{lam}Cả hai khoảng đều chứa 0.}
@@ -108,29 +112,30 @@ C & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\\bottomrule
 Pinball càng thấp càng tốt. Chỉ so các cách trong cùng một năm.
 \end{frame}
 
-\begin{frame}{Khoảng 80\% của S1 còn hẹp trong năm 2019}\nguon{Báo cáo, hình 6.1 (phần độ phủ), bảng 6.1, 6.4 và 5.22.}
-\begin{columns}[c,onlytextwidth]
-\column{.68\textwidth}
-\includegraphics[width=\linewidth,trim=0 0 0 133bp,clip]{generated/vh2019-28-ngay.pdf}
-\column{.29\textwidth}
-\so{\kq{vh2019/S1/phu}\%}{S1, không chỉnh khoảng}
-\vspace{.45cm}
-\so{\kq{vh2019/S2/phu}\%}{S2, có chỉnh khoảng}
-\end{columns}\vspace{.5cm}
-\textbf{Đổi lại, khoảng rộng hơn.} Khi gộp 2017 và 2018, chỉnh khoảng làm pinball tăng rõ.
+\begin{frame}{Hiệu chỉnh đưa độ phủ gần mục tiêu 80\% hơn}\nguon{Báo cáo, bảng 6.1, 6.4 và 5.22.}
+\centering
+Năm 2019, cùng kiểm tra mỗi tối và giữ nguyên mô hình\par\vspace{.45cm}
+{\large\begin{tabular}{@{}lrr@{}}\toprule
+ & Không chỉnh & Có chỉnh\\\midrule
+Độ phủ & \kq{vh2019/S1/phu}\% & \textbf{\color{lam}\kq{vh2019/S2/phu}\%}\\
+Số ngày vượt cận trên & \kq{vh2019/S1/tren} & \kq{vh2019/S2/tren}\\
+Độ rộng trung bình (túi) & \kq{vh2019/S1/rong} & \kq{vh2019/S2/rong}\\\bottomrule
+\end{tabular}}\par\vspace{.55cm}\raggedright
+\textbf{Đổi lại, khoảng rộng hơn.} Trung vị giữ nguyên.\par\vspace{.15cm}
+Khi gộp 2017 và 2018, chỉnh khoảng làm pinball tăng rõ.
 \end{frame}
 
-\begin{frame}{S1 giảm số dự báo bị lệch khi có người sửa ngay}\nguon{Báo cáo, bảng 5.18 và 6.8, mục 6.5.2. Quy tắc nghiên cứu, trước khi thêm kiểm tra tổng thấp ngày 28/12.}
+\begin{frame}{Kiểm tra mỗi tối giúp giảm sai lệch nếu sửa ngay}\nguon{Báo cáo, bảng 5.18 và 6.8, mục 6.5.2. Quy tắc nghiên cứu, trước khi thêm kiểm tra tổng thấp ngày 28/12.}
 \centering
 Số dự báo bị lệch so với lượt không lỗi, qua năm loại lỗi giả lập\par\vspace{.3cm}
 {\large\begin{tabular}{@{}lrr@{}}\toprule
 Cách kiểm tra & 2018 & 2019\\\midrule
-A, người kiểm tra hằng tuần & \kq{vh2018-chot-loi/A/weekly/sai} & \kq{vh2019-loi/A/weekly/sai}\\
-\textbf{\color{lam}S1, mỗi tối} & \kq{vh2018-chot-loi/S1/sai} & \textbf{\color{lam}\kq{vh2019-loi/S1/sai}}\\
-C, mỗi tối và có học lại & \textbf{\color{do}\kq{vh2018-chot-loi/C/sai}} & \kq{vh2019-loi/C/sai}\\\bottomrule
+Kiểm tra mỗi tuần (thủ công) & \kq{vh2018-chot-loi/A/weekly/sai} & \kq{vh2019-loi/A/weekly/sai}\\
+\textbf{\color{lam}Kiểm tra mỗi tối (tự động)} & \kq{vh2018-chot-loi/S1/sai} & \textbf{\color{lam}\kq{vh2019-loi/S1/sai}}\\
+Đầy đủ (có học lại) & \textbf{\color{do}\kq{vh2018-chot-loi/C/sai}} & \kq{vh2019-loi/C/sai}\\\bottomrule
 \end{tabular}}\par\vspace{.45cm}\raggedright
-Năm 2018, hệ thống bỏ sót một lỗi gõ thừa số 0. C học lại từ số sai đó.\par\vspace{.2cm}
-Nếu A cũng kiểm tra mỗi tối, S1 không còn lợi thế.
+Năm 2018, hệ thống bỏ sót một lỗi gõ thừa số 0. Bản đầy đủ học lại từ số sai đó.\par\vspace{.2cm}
+Nếu có người kiểm tra mỗi tối, kiểm tra tự động mất lợi thế.
 \end{frame}
 
 \begin{frame}{Mức nền 90 ngày làm giảm lợi ích của học lại}\nguon{Báo cáo, bảng 5.2, mục 5.14 và phụ lục D. T5, trước chỉnh khoảng, 2018--2019.}
@@ -149,13 +154,13 @@ Phần lệch so với nền & $-0.007$ túi\\\bottomrule
 {\small Phép thử trên hồi quy phân vị và LightGBM, đặt ra sau khi biết kết quả chính.}
 \end{frame}
 
-\begin{frame}{LSTM gần C hơn khi dự báo phần lệch}\nguon{Báo cáo, bảng 5.13. G6 và G15, pinball sau chỉnh khoảng (túi). Chênh lệch tính trước khi làm tròn.}
+\begin{frame}{Khi dự báo phần lệch, LSTM gần bản đầy đủ hơn}\nguon{Báo cáo, bảng 5.13. G6 và G15, pinball sau chỉnh khoảng (túi). Chênh lệch tính trước khi làm tròn.}
 \centering
 \begin{columns}[c,onlytextwidth]
 \column{.58\textwidth}
 \begin{tabular}{@{}lrr@{}}\toprule
 Pinball $\downarrow$ & 2018 & 2019\\\midrule
-C & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\
+Đầy đủ & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\
 LSTM, dự báo thẳng & 4.241 & 5.146\\
 LSTM, phần lệch & 3.956 & 4.796\\\midrule
 Chronos-Bolt Small & 3.962 & 4.734\\
@@ -163,29 +168,30 @@ Chronos-Bolt Base & 3.936 & 4.696\\\bottomrule
 \end{tabular}
 \column{.39\textwidth}
 {\color{lam}\bfseries Phép chính G15, năm 2019}\par\vspace{.2cm}
-LSTM dự báo thẳng có điểm cao hơn C \textbf{0.375 túi}.\par\vspace{.25cm}
-{\small C trừ LSTM, khoảng 95\%\\$[-0.679;\,-0.065]$\\$p$ sau Holm là 0.017.}
+LSTM dự báo thẳng có điểm cao hơn bản đầy đủ \textbf{0.375 túi}.\par\vspace{.25cm}
+{\small Bản đầy đủ trừ LSTM, khoảng 95\%\\$[-0.679;\,-0.065]$\\$p$ sau Holm là 0.017.}
 \end{columns}\par\vspace{.55cm}\raggedright
-LSTM dự báo phần lệch và Chronos-Bolt đều chưa khác C rõ rệt.\par\vspace{.12cm}
-{\small Trung bình cùng thứ, ETS và AutoARIMA có điểm cao hơn C cả hai năm.}
+LSTM dự báo phần lệch và Chronos-Bolt đều chưa khác bản đầy đủ rõ rệt.\par\vspace{.12cm}
+{\small Trung bình cùng thứ, ETS và AutoARIMA có điểm cao hơn bản đầy đủ cả hai năm.}
 \end{frame}
 
-\begin{frame}{C tốn thêm thời gian máy và công bảo trì}\nguon{Báo cáo, mục 6.4.3, 6.7 và 6.8. Thời gian chạy các đêm năm 2019, đo một lần.}
+\begin{frame}{Bản đầy đủ tốn thêm thời gian máy và công bảo trì}\nguon{Báo cáo, mục 6.4.3, 6.7 và 6.8. Thời gian chạy các đêm năm 2019, đo một lần.}
 \centering
 Thời gian máy cho cả năm 2019, chưa tính lần học đầu\par\vspace{.6cm}
 \begin{columns}[t,onlytextwidth]
-\column{.31\textwidth}\centering\so{\kq{vh2019-loi/kich-ban/giay} giây}{A, chương trình đơn giản}
-\column{.31\textwidth}\centering\so{\kq{vh2019/S1/ca-nam} phút}{S1, vòng lặp hằng đêm}
-\column{.31\textwidth}\centering\so{\kq{vh2019/C/ca-nam} phút}{C, vòng lặp hằng đêm}
+\column{.31\textwidth}\centering\so{\kq{vh2019-loi/kich-ban/giay} giây}{Kiểm tra mỗi tuần\\Chương trình đơn giản}
+\column{.31\textwidth}\centering\so{\kq{vh2019/S1/ca-nam} phút}{Kiểm tra mỗi tối\\Vòng lặp hằng đêm}
+\column{.31\textwidth}\centering\so{\kq{vh2019/C/ca-nam} phút}{Đầy đủ\\Vòng lặp hằng đêm}
 \end{columns}\vspace{.7cm}\raggedright
-Phần lớn thời gian nằm ở vòng lặp. C duy trì bảy bộ biến và thông số.\par\vspace{.2cm}
+Phần lớn thời gian nằm ở vòng lặp. Bản đầy đủ duy trì bảy bộ biến và thông số.\par\vspace{.2cm}
 Trong phép thử, người vận hành bớt kiểm tra định kỳ nhưng phải xử lý lỗi nhiều hơn.
 \end{frame}
 
 \begin{frame}{Truy vết mọi đêm, tính lại dự báo ở hai đêm mỗi năm}\nguon{Báo cáo, mục 5.16.3, 6.5.3, 6.9 và phụ lục D.}
 \centering
+Nhóm thử ba cách gồm kiểm tra mỗi tối, học lại và bản đầy đủ.\par\vspace{.25cm}
 {\large\begin{tabular}{@{}ll@{}}\toprule
-Phép thử & Kết quả ở S1, B và C\\\midrule
+Phép thử & Kết quả ở cả ba cách\\\midrule
 Tìm dữ liệu, mã nguồn, mô hình & Đủ mọi đêm của cả hai năm\\
 Tính lại dự báo & Khớp hai đêm mỗi cách mỗi năm\\\bottomrule
 \end{tabular}}\par\vspace{.55cm}\raggedright
@@ -202,15 +208,15 @@ Cả ba lần đều khớp dự báo. Chưa đo thời gian phục hồi trên 
 \end{itemize}
 \end{frame}
 
-\begin{frame}{Với chuỗi tiểu cầu này, nhóm khuyên dùng S1}\nguon{Báo cáo, mục 3.2, 7.2 và 7.4.}
+\begin{frame}{Với chuỗi tiểu cầu này, nhóm khuyên kiểm tra mỗi tối}\nguon{Báo cáo, mục 3.2, 7.2 và 7.4.}
 {\large\bfseries\color{lam}Giữ mô hình, kiểm tra số liệu mỗi tối và lưu căn cứ.}\par\vspace{.55cm}
 \begin{itemize}\setlength{\itemsep}{8pt}
 \item Bố trí người trả lời khi hệ thống dừng.
 \item Thử lại bước chỉnh khoảng trên dữ liệu mới, xét cả độ phủ và pinball.
 \item Đo lại lợi ích của huấn luyện lại trên từng chuỗi.
 \end{itemize}\vspace{.35cm}
-\textbf{AWS chạy C để trình diễn đầy đủ hệ thống MLOps.}\par
-Chưa có bằng chứng cho thấy C dự báo chính xác hơn S1.\par\vspace{.35cm}
+\textbf{Trên AWS, nhóm trình diễn đầy đủ các chức năng MLOps.}\par
+Chưa thấy bản đầy đủ dự báo chính xác hơn cách chỉ kiểm tra mỗi tối.\par\vspace{.35cm}
 \textbf{Em cảm ơn hội đồng và xin nhận câu hỏi.}
 \end{frame}
 \end{document}

@@ -381,17 +381,17 @@ Hai thiết kế không dùng chung một lịch sử. Khi kho được ghi bở
 Production chạy cách C, trong khi nghiên cứu khuyên dùng một cách đơn giản hơn là S1. Mục này nêu C thêm gì so với S1, nghiên cứu kết luận được gì, và lựa chọn này dựa trên điều gì.
 
 \subsection{Năm cách vận hành}
-Ba cách A, B, C ở Mục~\ref{sec:abc} khác nhau ở nhiều phần cùng lúc. Để biết phần nào tạo ra khác biệt, nghiên cứu thêm hai cách ở giữa là S1 và S2. Mỗi cách ở Bảng~\ref{tab:namcach} thêm đúng một phần so với cách đứng trước.
+Cả năm cách bắt đầu bằng cùng một mô hình. Từ trên xuống, mỗi dòng trong Bảng~\ref{tab:namcach} bật thêm một chức năng MLOps. Ở dòng đầu, nhóm giả định có người kiểm tra vào mỗi thứ Hai. Từ dòng thứ hai, hệ thống tự kiểm tra mỗi tối và dừng để hỏi khi nghi có lỗi.
 \begin{table}[H]\caption{Năm cách vận hành và các phần của mỗi cách}\label{tab:namcach}\small
-\begin{tabularx}{\linewidth}{@{}Y c c c c c@{}}\toprule
-Phần & A & S1 & S2 & B & C\\\midrule
-Dự báo hằng đêm bằng cùng một mô hình khởi đầu & có & có & có & có & có\\
-Tự kiểm tra số liệu mỗi đêm, dừng để hỏi người & -- & có & có & có & có\\
-Chỉnh khoảng dự báo mỗi đêm & -- & -- & có & có & có\\
-Huấn luyện lại \so{nc/nhip} ngày một lần, qua cổng kiểm tra độ lệch & -- & -- & -- & có & có\\
-Cảnh báo vượt cận trên, so bảy mô hình, chạy song song, tự thay & -- & -- & -- & -- & có\\\bottomrule
+\begin{tabularx}{\linewidth}{@{}Y c c c c@{}}\toprule
+Cách vận hành & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Học lại mỗi\\\so{nc/nhip} ngày} & \shortstack{So và thay\\mô hình}\\\midrule
+Kiểm tra mỗi tuần & -- & -- & -- & --\\
+Kiểm tra mỗi tối & có & -- & -- & --\\
+Chỉnh khoảng & có & có & -- & --\\
+Học lại & có & có & có & --\\
+Đầy đủ & có & có & có & có\\\bottomrule
 \end{tabularx}\nguon{\code{configs/public/policy\_study.yaml} và \code{ops/policies.py}}\end{table}
-C chứa toàn bộ phần kiểm tra số liệu của S1. Chọn C thay cho S1 vì vậy không làm mất phần này.
+Trong các bảng kết quả, A là kiểm tra mỗi tuần, S1 là kiểm tra mỗi tối, S2 thêm chỉnh khoảng, B thêm học lại và C là bản đầy đủ. Khi học lại, hệ thống kiểm tra độ lệch giữa hai bản. Riêng bản đầy đủ còn so bảy mô hình khi có cảnh báo và cho ứng viên chạy song song trước khi xét thay.
 
 \subsection{Kết quả của nghiên cứu}
 \begin{itemize}
