@@ -1,6 +1,8 @@
 # Chạy lại nghiên cứu mô hình
 
-Tài liệu này dành cho người muốn chạy lại hoặc mở rộng phần thí nghiệm. Để xem hệ thống hoạt động, chỉ cần `./demo up` trong [README](../README.md). Chạy mọi lệnh từ thư mục gốc của repo.
+Để tự tính **bảng 4a và 4b** của báo cáo ngày 26/12, làm theo [hướng dẫn tái lập 2018 và 2019](tai-lap.md). Lệnh `tools/run_policy_study.py` so A, S1, S2, B và C. Hướng dẫn cũng đặt tệp Zenodo tại `data/external/All16-19_feature+demand.csv` cho `tools/run_thesis_study.py`.
+
+Các lệnh dưới đây dành cho những nghiên cứu khác và việc kiểm tra lịch sử dự báo. Để xem hệ thống hoạt động, chỉ cần `./demo up` trong [README](../README.md). Chạy mọi lệnh từ thư mục gốc của repo.
 
 Bảng dưới cho biết mỗi lệnh ghi các lần fit và đánh giá vào kho MLflow nào.
 
@@ -14,7 +16,7 @@ Bảng dưới cho biết mỗi lệnh ghi các lần fit và đánh giá vào k
 
 Trong notebook, kết quả lấy từ bộ nhớ đệm không tạo lượt chạy mới. Các lần fit có trong bộ nhớ đệm từ trước 22/12/2026 không nằm trong thí nghiệm `notebook-predictor-fits`.
 
-## Chạy mọi nghiên cứu 2018 bằng một lệnh
+## Chạy nhóm nghiên cứu 2018 của thiết kế cũ bằng một lệnh
 
 Đích là `mlflow-dev`. Lệnh từ chối nếu kho đích đã chứa thí nghiệm hoặc model Production (tên trong `configs/public/ops_zenodo_prod2019.yaml`), nếu mã nguồn đang `dirty` hoặc không rõ, và chặn mọi lần đọc tệp Zenodo không giới hạn ở 1096 dòng (đến hết 2018).
 
@@ -30,7 +32,7 @@ Lệnh chạy lần lượt `backtest`, `selection`, `policies`, `recovered`, `v
 
 Thời gian đo ngày 22/12/2026 trên máy ARM 4 nhân dùng chung, khi máy còn chạy việc khác: `backtest` 6,3 phút, `policies` 15,2 phút, `recovered` 14,0 phút. `selection` 39,0 phút (418 lần fit).
 
-## Lệnh của từng kết quả 2018 đã công bố
+## Lệnh của từng nghiên cứu 2018 trong thiết kế cũ
 
 | Kết quả | Lệnh (từ thư mục gốc, `TRACKING` là `mlflow-dev`) |
 |---|---|
@@ -51,7 +53,7 @@ Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy 
 
 Cập nhật 22/12/2026: năm script `notebooks/06_retrain_schedule.py`, `07_calibration.py`, `08_alert_thresholds.py`, `09_threshold_variants.py`, `10_decision_hindsight.py` được khôi phục từ commit `8f983a4`, giữ nguyên quy trình, lưới tham số và tiêu chí. Mỗi script có phần đầu ghi rõ chỗ đã sửa (nhận cấu hình dẫn xuất, ghi từng thử nghiệm lên `mlflow-dev`, `09` dùng một tiến trình thay vì ba). Các run mang tag `protocol_status=recovered_from_8f983a4`. Đầu vào của `07`, `08`, `10` là kết quả một replay 2018 do code HIỆN TẠI chạy (bản replay gốc không còn), nên đây là tái lập bằng code hiện tại, không phải bản gốc. Kết quả được so với số trong `configs/public/ops_zenodo_dev2018.yaml` ở báo cáo của lần chạy; không cài đặt đóng băng nào được đổi.
 
-Hai lần chạy lại ngày 22/12/2026, chỉ dùng dữ liệu đến 31/12/2018. Cột giữa dùng gradient boosting, là model khởi đầu cũ, và khớp với các số trong cấu hình lúc đó. Cột phải dùng Ridge, là model khởi đầu hiện nay (commit `db74250`).
+Hai lần chạy lại ngày 22/12/2026, chỉ dùng dữ liệu đến 31/12/2018. Cột giữa dùng gradient boosting, là model khởi đầu cũ, và khớp với các số trong cấu hình lúc đó. Cột phải dùng Ridge, là model khởi đầu ở commit `db74250`.
 
 | Nghiên cứu | Gradient boosting | Ridge |
 |---|---|---|
@@ -144,7 +146,7 @@ Pinball trung bình Q10, Q50 và Q90 trước hiệu chỉnh là tiêu chí chí
 - Trên Zenodo, độ chênh giữa ba mô hình cây chỉ 0,40% so với cây tốt nhất. Pinball trung bình của nhóm cây cao hơn nhóm tuyến tính 6,95%. Nhu cầu năm 2018 cao hơn 15,7% so với trung bình các dòng huấn luyện trước 2018 trong bảng 7 ngày. Lá cây dự báo hằng số ngoài miền đã chia, nên khó ngoại suy xu hướng tăng. Với các bộ biến đã chọn, nhóm ngày có `lastWeek_Usage` trên phân vị 75 đóng góp 36,6% chênh lệch ròng. Khi cả bảy mô hình chỉ dùng tổng tuần, tỷ lệ là 76,8%, và khi thêm tương tác ngày lễ là 82,6%. Các so sánh này chưa chứng minh nguyên nhân.
 - Với hồng cầu, các mô hình cho kết quả gần nhau vì cả mô hình tuyến tính lẫn cây đều biểu diễn được từng nhóm ngày từ các cờ loại trừ nhau và nhóm tham chiếu. Thêm toàn bộ biến có thể khiến cây học nhiễu. Phần cuối notebook lựa chọn tính độ chênh và mức suy giảm trên dữ liệu riêng.
 
-## So sánh chính sách trên năm phát triển 2018
+## So sánh chính sách trên năm phát triển 2018 (thiết kế cũ)
 
 Từ thư mục gốc, dùng tệp Zenodo đã giải nén tại đường dẫn trong [cấu hình nguồn](../configs/public/zenodo_daily.yaml). Chọn thư mục kết quả **chưa tồn tại**. Lệnh này tạo kho MLflow cục bộ và một cơ sở dữ liệu SQLite riêng cho từng chính sách. Không đặt biến môi trường ghi đè kho MLflow hoặc thư mục vận hành.
 
@@ -168,7 +170,7 @@ BLOODCAST_DB="$RUN_DIR/adaptive_4.db" .venv/bin/python -m uvicorn bloodcast.api:
 
 Dashboard mặc định kiểm tra dữ liệu mới mỗi 10 giây (`DASHBOARD_REFRESH`). Biểu đồ giữ nguyên khi dữ liệu và ngày hiện tại không đổi. Nếu nguồn là một lượt mô phỏng đã hoàn tất, dashboard vẫn hiển thị ngày lịch sử của lượt đó.
 
-## Theo dõi nghiên cứu Zenodo 2018
+## Theo dõi nghiên cứu Zenodo 2018 (thiết kế cũ)
 
 Dùng bản mã sạch và các thư viện trong `requirements.lock.txt`. Đặt `TRACKING` trỏ tới `mlflow-dev` (bàn làm việc của kỹ sư, không phải MLflow Production). Lệnh từ chối kho đã có thí nghiệm hoặc model Production. Lệnh so sánh chính sách cần thư mục mới và không cho phép ghi đè kho vận hành. Chỉ lệnh xuất kết quả mới kết nối kho đích.
 
