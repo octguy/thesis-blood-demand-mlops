@@ -641,7 +641,7 @@ def model_chart(b, path):
     axis.plot(rows["leader_gain"], y, "o", color="#257de0", markersize=6)
     axis.axvline(0, color=INK, linewidth=1.2, dashes=(5, 3))
     axis.set_yticks(y, [MODEL[m] for m in rows.index])
-    axis.set_title("Pinball cao hơn hồi quy phân vị tuyến tính (bên phải số 0: kém hơn)", loc="left", fontsize=9, color="#191919")
+    axis.set_title("Chênh lệch pinball (bên phải số 0: kém hơn)", loc="left", fontsize=9, color="#191919")
     clean(axis, "x")
     figure.savefig(path, metadata={"CreationDate": None, "Subject": f"{b.shown} {b.seal}"})
     plt.close(figure)
