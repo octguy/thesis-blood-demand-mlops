@@ -170,7 +170,7 @@ def introduction():
                 ["O3. Chỉ đọc hướng dẫn có đủ để tái lập?", repro_status],
                 ["O3. Hồ sơ nào giúp truy vết tốt hơn?", trace_status],
                 ["G5. Có lợi khi bắt đầu vào tháng 1?", "Chưa thấy lợi thế rõ so với trung bình các tháng còn lại. C có điểm phạt cao hơn B ở cả 12 lịch."],
-                ["G6. So với mô hình học sẵn thì sao?", "Năm 2019, điểm phạt của C thấp hơn Chronos-Bolt Tiny nhưng cao hơn Small. Cả hai chênh lệch đều chưa rõ. Chưa có điểm của Base."],
+                ["G6. So với mô hình học sẵn thì sao?", "Năm 2019, điểm phạt của C thấp hơn Chronos-Bolt Tiny nhưng cao hơn Small và Base. Cả ba khoảng 95% đều chứa 0."],
                 ["G8. Có tệp sai nào lọt qua?", "Trong 20 tệp giả lập, hệ thống nhận hai tệp sai mà không cảnh báo. Một tệp làm sai tổng, một tệp làm sai thành phần."],
                 ["G9. Dự báo có đổi khi thay dữ liệu tương lai?", "Không đổi tại 17 mốc giả lập, kể cả khi chạy quy trình hằng đêm của C."],
                 ["G14. Khôi phục có giữ đủ nội dung?", "Cả hai bản thử có điều chỉnh mô phỏng đều khớp từng dòng và từng tệp trong phạm vi sao lưu."],
@@ -1189,24 +1189,28 @@ def extra_forecasts():
     points = scores.query("gap == 'G6'").pivot(index="policy", columns="year", values="pinball")
     labels = {
         "B": "B", "C": "C", "weekday": "Trung bình cùng thứ", "ETS": "ETS",
-        "Chronos": "Chronos-Bolt Tiny", "Chronos-Small": "Chronos-Bolt Small",
+        "Chronos": "Chronos-Bolt Tiny", "Chronos-Small": "Chronos-Bolt Small", "Chronos-Base": "Chronos-Bolt Base",
     }
-    small = descriptive.query("reference == 'Chronos-Small'")
-    assert len(small) == 4 and small.gain_low.lt(0).all() and small.gain_high.gt(0).all()
-    small_c = small.query("year == 2019 and candidate == 'C'").iloc[0]
-    base = csv("../gaps/B/baselines.csv").query("policy == 'Chronos-Base'")
-    assert len(base) == 2 and base.status.eq("CPU timeout 600s, unscored").all()
+    larger = descriptive.query("reference in ['Chronos-Small', 'Chronos-Base']")
+    assert len(larger) == 8 and larger.gain_low.lt(0).all() and larger.gain_high.gt(0).all()
+    contrasts = larger.query("candidate == 'C'").set_index(["reference", "year"])
+    assert contrasts.xs(2018, level="year").gain.gt(0).all() and contrasts.xs(2019, level="year").gain.lt(0).all()
     add(
         "### G6. C so với các mốc đơn giản và mô hình học sẵn ra sao?",
         "**Cách làm.** Khởi động lại đầu mỗi năm, nên điểm năm 2019 khác G5. So B và C với trung bình bốn ngày cùng thứ gần nhất, san bằng mũ theo tuần (ETS) và Chronos-Bolt Tiny không học thêm. Tất cả cùng chỉnh khoảng bằng 56 sai số gần nhất. Phép chính so C với Tiny năm 2019.",
-        "Sau khi xem kết quả Tiny, nhóm khóa thêm hai phép thử với Small và Base theo cùng cách dự báo. Các đối chiếu với Small chỉ để mô tả. Lần chạy Base đầu tiên dừng sau 600 giây trên CPU. Nhóm đã bổ sung kế hoạch chạy lại sau khi biết điểm Small. Các bảng hiện chưa có điểm Base cho năm nào.",
+        "Sau khi xem kết quả Tiny, nhóm bổ sung Small và Base theo cùng cách dự báo và chỉ dùng để mô tả. Lần chạy Base đầu tiên dừng ở giới hạn 600 giây trên CPU. Sau khi biết điểm Small và trước khi biết điểm Base, nhóm nâng giới hạn lên ba giờ. Lần chạy lại hoàn tất cả 842 ngày, gồm cả giai đoạn khởi động.",
         "**Bảng G6. Pinball sau chỉnh khoảng** (túi, thấp hơn là tốt hơn)",
         table(
             ["Cách dự báo", *YEARS],
             [[label, *(n(points.at[key, year]) for year in YEARS)] for key, label in labels.items()],
         ),
         f"**Câu có thể dùng.** Trong các đối chiếu mô tả, B và C có điểm phạt thấp hơn trung bình cùng thứ và ETS ở cả hai năm. Năm 2019, mức giảm của C so với Tiny là {ci(g6)} túi (p Holm = {n(g6.p_holm)}). Chưa đủ bằng chứng để chọn giữa hai cách dựa vào chênh lệch này.",
-        f"Với Small, hướng chênh lệch đổi theo năm. Năm 2018, Small có điểm cao hơn B và C. Năm 2019, Small có điểm thấp hơn cả hai. Lấy điểm Small trừ điểm C năm 2019 được {ci(small_c)} túi. Cả bốn khoảng tin cậy khi so Small với B và C đều chứa 0.",
+        "**Chênh lệch so với C** (điểm của từng bản trừ điểm của C, túi). Khoảng 95% dùng khối 14 ngày.",
+        table(
+            ["Bản Chronos-Bolt", *YEARS],
+            [[size, *(ci(contrasts.loc[(f"Chronos-{size}", year)]) for year in YEARS)] for size in ("Small", "Base")],
+        ),
+        "Small và Base có điểm cao hơn C năm 2018 và thấp hơn C năm 2019. Base có điểm thấp nhất trong bảng năm 2019. Cả tám khoảng 95% khi so hai bản này với B và C đều chứa 0. Chưa đủ bằng chứng để kết luận mô hình lớn hơn dự báo tốt hơn.",
         "**Giới hạn.** Các mốc mới chỉ nhận lịch sử nhu cầu. B và C giữ bộ biến đã chọn. Chưa loại trừ khả năng một bản khác của chuỗi đã có trong dữ liệu học trước của Chronos.",
         "*Tệp:* [Phương pháp và khoảng tin cậy](ket-qua-bo-sung-B.md), [bảng G6](../reports/thesis_study/gaps/B/) trong `baselines.csv`, `scores.csv`, `primary.csv`, `descriptive.csv`.",
     )
@@ -1332,7 +1336,7 @@ def closing():
                 ["Cảnh báo sớm hơn có giúp không?", "Chưa thấy lợi ích rõ trên chuỗi tiểu cầu.", "T11"],
                 ["Bộ biến có ổn định không?", selection + " " + verdict, "T12"],
                 ["Có lỗi nào qua hết kiểm thử trước phát hành?", fault_status, "T8"],
-                ["Vì sao không dùng AI hiện đại?", "Nhóm đã thử Chronos-Bolt không học thêm. Năm 2019, Small có điểm phạt thấp hơn C, còn Tiny cao hơn C. Chưa thấy lợi ích rõ khi thay C. Small được thêm sau khi xem kết quả Tiny. Base chưa có điểm.", "G6"],
+                ["Vì sao không dùng AI hiện đại?", "Nhóm đã thử Chronos-Bolt không học thêm. Năm 2019, Small và Base có điểm phạt thấp hơn C, còn Tiny cao hơn C. Chưa thấy lợi ích rõ khi thay C. Nhóm bổ sung Small và Base sau khi xem kết quả Tiny.", "G6"],
                 ["Ngày bắt đầu có phải do may mắn?", "Trên cùng các ngày năm 2019, chưa thấy lợi thế rõ của tháng 1 so với trung bình các tháng khác. Các lịch dùng chung dữ liệu.", "G5"],
                 ["Có rò rỉ tương lai không?", "Thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc giả lập. Phép thử không bao quát việc chọn biến và thông số.", "G9"],
                 ["Bản sao lưu có đủ không?", "Hai bản thử có điều chỉnh mô phỏng giữ đủ nội dung thuộc phạm vi sao lưu khi dừng ghi. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS.", "O2, G14"],

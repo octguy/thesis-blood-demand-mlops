@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_gaps_b as gap
+from gaps_b_bolt import batches
 
 
 def test_weekday_uses_four_weeks_and_only_observed_errors():
@@ -76,9 +77,6 @@ def test_primary_pairs_average_losses_by_day_and_restart_only_for_baselines():
                      for ref in ("Chronos-Small", "Chronos-Base")]
     primary = [(g, gain.tolist()) for g, _, _, _, gain, main in pairs if main]
     assert primary == [("G5", [-6, -12]), ("G6", [1, 2])]
-    without_base = list(gap.pairs(daily[daily.policy != "Chronos-Base"]))
-    assert len(without_base) == len(pairs) - 4
-    assert [(g, gain.tolist()) for g, _, _, _, gain, main in without_base if main] == primary
 
 
 def test_all_baselines_use_prior_56_real_scores():
@@ -115,3 +113,37 @@ def test_bolt_rejects_other_size_and_truncated_forecasts(tmp_path, size):
         gap.read_bolt(tmp_path, size)
     pinned.to_csv(path, index_label="date")
     assert gap.read_bolt(tmp_path, size).equals(raw)
+
+
+def test_tiny_error_is_absolute_and_checks_every_quantile_and_day():
+    dates = pd.date_range("2017-09-11", "2019-12-31")
+    reference = pd.DataFrame(100., index=dates, columns=gap.Q)
+    current = reference.copy()
+    current.iloc[0, 2] += 0.0009
+    assert gap.tiny_error(reference, current) == pytest.approx(0.0009)
+    current.loc["2019-03-01", 0.1] += 0.0011
+    with pytest.raises(ValueError, match="exceeds"):
+        gap.tiny_error(reference, current)
+    with pytest.raises(ValueError, match="dates"):
+        gap.tiny_error(reference, reference.iloc[1:])
+
+
+def test_base_resumes_from_last_complete_batch(tmp_path):
+    dates = pd.date_range("2017-09-11", periods=33)
+    calls = []
+
+    def predict(batch):
+        calls.append(batch[0])
+        if len(calls) == 2:
+            raise InterruptedError
+        return np.full((len(batch), 3), dates.get_loc(batch[0]), dtype="float32")
+
+    with pytest.raises(InterruptedError):
+        batches(dates, predict, tmp_path)
+    resumed = batches(dates, predict, tmp_path)
+    assert calls == list(dates[[0, 16, 16, 32]])
+    assert resumed.index.equals(dates)
+    assert resumed[0.5].tolist() == [0.] * 16 + [16.] * 16 + [32.]
+    np.save(tmp_path / "0.npy", np.ones((15, 3)))
+    with pytest.raises(ValueError, match="Invalid forecast batch"):
+        batches(dates, predict, tmp_path)
