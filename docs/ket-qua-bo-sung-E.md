@@ -123,6 +123,15 @@ Năm 2019, rừng dự báo lệch có điểm thấp nhất trong bốn mốc m
 
 **Giới hạn của ARIMA có biến ngoài.** StatsForecast trả dự báo hữu hạn nhưng không xác nhận hội tụ ở **60/60** lượt dò và **14/14** lượt học của cấu hình giữ lại, kể cả khởi động, chưa đếm bản lặp. Khi dò, 21 lượt đạt giới hạn số vòng lặp (mã 1), 39 lượt gặp vấn đề về độ chính xác số (mã 2). Năm 2018 có bảy mã 1. Năm 2019 có sáu mã 1 và một mã 2. Giữ nguyên kết quả theo giao thức. Đây là điểm của các nghiệm nhận được. Không suy ra giới hạn của họ ARIMA hay tác dụng riêng của biến ngoài vì cách chọn bậc cũng khác.
 
+**Kiểm tra bổ sung sau khi đã xem kết quả, ngoài giao thức G15.** Với bậc đã chọn, cả năm lần học năm 2017 đều chạm giới hạn 100 vòng. Chỉ nâng lên 1.000 vòng vẫn gặp lỗi độ chính xác số, chỉ chuẩn hóa thời tiết cũng không đủ. Ma trận có đủ hạng 8, môđun nghiệm AR và MA đều trên 1,22. Chuẩn hóa bảy biến đưa số điều kiện từ 366–418 xuống 4,97–5,41. Từ năm lần học này, nhóm [chốt cách tính](giao-thuc-bo-sung-E.md) tại `97d9e98` trước khi chấm lại, dùng SARIMAX với L-BFGS và chuẩn hóa theo từng tập học, giữ nguyên bậc, đầu vào, lịch học và cách chấm. Bản mới hội tụ **14/14** lượt kể cả khởi động. Các khoảng 95% theo cặp với khối 14 ngày đều chứa 0. Phép kiểm tra chỉ mô tả, giữ nguyên điểm và kết luận đã khóa.
+
+| Năm | Hội tụ mới | Pinball cũ | Pinball mới | Mới trừ cũ [95%] | C trừ mới [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2018 | 7/7 | 4,023610 | 4,023559 | −0,000050 [−0,000368 đến 0,000268] | −0,10527 [−0,22997 đến 0,03123] |
+| 2019 | 7/7 | 4,948761 | 4,948808 | 0,000047 [−0,000271 đến 0,000377] | −0,17701 [−0,34015 đến 0,04528] |
+
+*Tệp* [Chẩn đoán từng lần học](../reports/thesis_study/gaps/E/arimax_fits.csv), [điểm và khoảng chênh lệch](../reports/thesis_study/gaps/E/arimax_check.csv).
+
 **Giới hạn của LSTM.** Khi học để dự báo các ngày từ 01/01 đến 31/12, mỗi lần chỉ có 702 đến 1.426 nhãn thật (không kể các lượt khởi động), trước khi tách 56 nhãn để dừng sớm. Ít ngày học là bất lợi cho mạng. Mười hạt đo độ nhạy với khởi tạo, không bổ sung thông tin lâm sàng hoặc lịch sử dài như cửa sổ tám năm của bài báo. Kết quả chỉ áp dụng cho lưới mạng nhỏ và cách huấn luyện đã thử.
 
 **Giới hạn suy luận.** Hai năm đã được xem. Khoảng theo ngày phụ thuộc vào số lần đổi mô hình thực tế của C, có thể quá hẹp khi ít lần đổi. Khoảng 95% là mức danh nghĩa. Các phép so mô tả không hiệu chỉnh cho việc xét nhiều cặp. Chưa phân biệt được không có nghĩa là tương đương.
@@ -140,6 +149,8 @@ set -e
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python -m pip install torch==2.9.1 prophet==1.6.0 cmdstanpy==1.3.2 holidays==0.111 stanio==0.5.1 sympy==1.14.0 mpmath==1.3.0 setuptools==84.2.1
 nice -n 15 python tools/run_gaps_e.py --source "$SOURCE" --work "$WORK" --references "$REFS"
+# Kiểm tra hội tụ bổ sung, dùng bảng từng ngày vừa tạo
+nice -n 15 python tools/gaps_e_convergence.py --source "$SOURCE" --work "$WORK"
 nice -n 15 python -m pytest -q tests/test_gaps_b.py tests/test_gaps_e.py
 ```
 
