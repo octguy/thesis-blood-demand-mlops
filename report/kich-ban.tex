@@ -78,7 +78,7 @@ Thêm đúng bước chỉnh khoảng ở S2, độ phủ lên \so{vh2019/S2/phu
 \trang{8}{Khi số liệu sai}{90 giây}
 Nhóm thử riêng từng lỗi trên bản sao. Mỗi tháng, nhóm lần lượt thử thiếu ngày, trùng ngày, số âm, gõ thừa một chữ số 0 và ghi 0 vào ô trống. Mỗi lần thử đều có một lượt không lỗi để đối chiếu. Chỉ cần dự báo khác đi là nhóm tính một lần. Con số trong bảng là tổng qua các lần thử, không phải số ngày khác nhau trong năm.
 
-\lam{Đọc cột 2019 trước, rồi quay lại điểm bất lợi cho C năm 2018.}
+\lam{Đọc cột 2019 trước. Bảng dùng quy tắc cũ, trước khi thêm kiểm tra tổng thấp ngày 28/12.}
 Năm 2019, với người kiểm tra mỗi tuần, A có \so{vh2019-loi/A/weekly/sai} dự báo bị lệch. Khi có người sửa ngay trong tối, S1 chặn được mọi lỗi đã đưa vào. Nếu A cũng được kiểm tra trước khi dự báo mỗi tối thì lợi thế đó mất đi. Nếu chờ đến thứ Hai mới trả lời, hệ thống có thể để thiếu dự báo trong lúc chờ.
 
 Năm 2018, có một ngày nhu cầu rất nhỏ, nên gõ thừa số 0 vẫn chưa đến ngưỡng hỏi lại. Ở S1, số đó nằm trong trung bình trượt và làm lệch \so{vh2018-chot-loi/S1/sai} dự báo. C học lại từ số sai nên có đến \so{vh2018-chot-loi/C/sai} dự báo bị ảnh hưởng. Dù vậy, cộng độ lệch của trung vị qua các lần thử, C chỉ lệch \so{vh2018-chot-loi/C/lech} túi, còn A lệch \so{vh2018-chot-loi/A/weekly/lech} túi. Cần đọc cả số lần và mức độ.
@@ -176,13 +176,13 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 \hoi{Còn rừng ngẫu nhiên và Prophet?}{Rừng dự báo lệch có điểm thấp hơn C năm 2019, khoảng chênh lệch chứa 0. Prophet có điểm cao hơn C cả hai năm. Đây là so sánh mô tả. (G15)}
 \hoi{Mô hình học sẵn lớn hơn thì sao?}{Small và Base được thêm sau khi xem Tiny. Chưa phân biệt được với C. Chưa loại trừ việc đã gặp chuỗi này khi học trước. (G6)}
 \hoi{ARIMAX có hội tụ?}{Bản gốc không hội tụ. Khi chuẩn hóa biến và dùng SARIMAX, mọi lượt đều hội tụ, chưa thấy điểm khác rõ với bản cũ hay C. (G15, kiểm tra bổ sung)}
-\hoi{Tệp sai vẫn được nhận?}{Có, 2 trong 20 tệp thử. Bản sửa lỗi tổng thấp còn chờ hợp nhất. Tráo nhãn D1 và D2 giữ nguyên tổng nên vẫn lọt. (G8)}
+\hoi{Tệp sai vẫn được nhận?}{Có, 2 trong 20 tệp thử. Bản sửa đã gộp vào \texttt{main} ngày 28/12, hỏi khi tổng dưới $1/5$ mức thường và không đoán tuần thiếu. Tráo D1 và D2 vẫn lọt. (G8)}
 \hoi{Nhóm chưa thử gì?}{Chưa thử SVR, TBATS, CatBoost hay học Transformer từ đầu. Chưa có năm mới để kiểm tra độc lập. Chưa kết luận về tồn kho, khả năng chịu tải hay an toàn truy cập.}
 \hoi{Khởi động tháng 1 có lợi?}{Chưa thấy lợi thế rõ so với trung bình các lịch còn lại. Các lịch dùng chung dữ liệu. (G5)}
 \hoi{Có dùng thông tin tương lai?}{Đổi nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc thử. Phép thử không bao quát bước chọn biến và thông số. (G9)}
 \hoi{Khôi phục có đủ dữ liệu?}{Khi dừng ghi, cả hai bản thử giữ đủ nội dung trong phạm vi sao lưu. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. (G14)}
 \hoi{AWS đã chạy ổn định?}{Chưa kết luận. Kế hoạch thu nhật ký kéo dài đến hết 26/01/2027. (O1)}
-\hoi{Nếu tiến trình bị ngắt thì AWS có tự gọi lại trong tối?}{Vẫn cần người gọi lại. Lịch gọi bổ sung lúc 20:30 đã có trong cấu hình nhưng chưa áp dụng trên AWS. (O2)}
+\hoi{Nếu tiến trình bị ngắt thì AWS có tự gọi lại trong tối?}{Cấu hình có lần gọi thêm lúc 20:30. Chưa đo trên AWS. Trong diễn tập, người vận hành gọi lại. (O2)}
 \hoi{Chỉ đọc hướng dẫn cũ có đủ?}{Cả hai tác nhân phải đọc thêm mã nguồn. Cả hai làm lại được năm 2018, chỉ một làm lại được năm 2019 sau khi tự tạo nhãn trên commit khác bản khóa. (O3a)}
 \hoi{Hồ sơ hệ thống giúp trả lời đúng hơn?}{Mỗi bên đúng 14/15 câu. Dùng tệp của A nhanh hơn và ít bước hơn. Hệ thống cung cấp thêm căn cứ về nguồn gốc dự báo. (O3b)}
 \end{document}

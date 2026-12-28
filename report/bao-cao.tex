@@ -569,7 +569,7 @@ Cách A dùng cùng vòng lặp: vẫn nhận số liệu, kiểm tra định d�
 
 \section{Kiểm tra số liệu và sửa số sai}\label{sec:kiemtra}
 \subsection{Khi nào đêm dừng}
-Bảng~\ref{tab:kiemtra} liệt kê các lỗi làm đêm dừng.
+Bảng~\ref{tab:kiemtra} ghi quy tắc dùng trong nghiên cứu. Bản sửa ngày 28/12/2026 còn hỏi khi tổng dưới $1/5$ mức nền, kể cả khi nhập tay. Đêm kiểm tra cả ngày mới nhất, ngày đến trễ và ngày đã sửa.
 \begin{table}[H]\caption{Các kiểm tra số liệu trước khi dự báo}\label{tab:kiemtra}\small
 \begin{tabularx}{\linewidth}{@{}P{3.3cm} Y P{5.2cm}@{}}\toprule
 Lỗi & Cách nhận ra & Người cần làm\\\midrule
@@ -585,7 +585,7 @@ Khi đêm dừng, dự báo mới chưa được phát hành. Sau khi số đư�
 
 Tệp gốc thật sự thiếu ngày 01/03/2019. Bản phát lại không có người trực, nên câu trả lời ``chưa biết'' được ghi sẵn trong cấu hình. Nó chỉ được dùng sau khi đêm đã dừng, và đi qua cùng nhật ký nhập số liệu, dưới tên \code{scripted-operator}.
 
-Danh sách này không bắt được mọi lỗi. Một số bị gõ nhầm mà vẫn lớn hơn 0 và chưa đến \so{nc/khac-thuong} lần mức nền sẽ đi qua. Ví dụ, khi nhu cầu thật rất nhỏ, gõ thừa một số 0 vẫn cho ra một số trông bình thường.
+Danh sách này không bắt được mọi lỗi. Một tổng bị gõ nhầm vẫn có thể nằm giữa hai giới hạn. Ví dụ, khi nhu cầu thật rất nhỏ, gõ thừa một số 0 vẫn cho ra một số trông bình thường.
 
 Ngày được ghi ``chưa biết'' được điền tạm bằng số của cùng thứ tuần trước để tính các biến đầu vào. Nếu ngày đó cũng thiếu thì lấy số của ngày liền trước. Ngày điền tạm không được dùng làm nhãn khi huấn luyện, không được chấm điểm và không dùng để chỉnh khoảng. Giá trị điền tạm vẫn có mặt trong biến đầu vào của những ngày sau. Thời tiết bị thiếu lấy theo ngày gần nhất có số trước đó.
 
@@ -755,12 +755,12 @@ Trang từ chối ngày trong tương lai, ngày trước khi dữ liệu bắt 
 Trang hỏi lại trước khi lưu, kể cả với ngày cũ, trong ba trường hợp:
 \begin{itemize}
 \item tổng bằng 0;
-\item tổng cao hơn \so{nc/khac-thuong} lần mức nền;
+\item tổng dưới $1/5$ hoặc trên \so{nc/khac-thuong} lần mức nền (giới hạn dưới thêm ngày 28/12/2026);
 \item tổng thấp hơn số nhỏ nhất hoặc cao hơn số lớn nhất của tối đa 90 ngày trước đó, khi đã có ít nhất 28 ngày.
 \end{itemize}
 Hai trường hợp đầu dùng chung quy tắc với lượt chạy đêm. Trường hợp thứ ba chỉ được xét khi nhập số, trên trang hoặc bằng dòng lệnh, và không làm đêm dừng. Nó được thêm vì một số gõ nhầm có thể khác 0 và chưa đến \so{nc/khac-thuong} lần mức nền. Quy tắc này chưa được đánh giá trong phép thử đưa lỗi vào.
 
-Dự báo đã phát hành không đổi khi số được sửa. Nếu số của một ngày đã được nhận từ trước bị sửa hoặc bị xóa, đêm kế tiếp dừng cho đến khi kỹ sư ghi lý do chấp nhận thay đổi. Số đến trễ của một ngày còn thiếu thì không làm đêm dừng. Dòng lệnh dành cho kỹ sư dùng cùng đoạn mã lưu và xác nhận với trang, nhưng không có phần nhập nhiều ngày.
+Dự báo đã phát hành không đổi khi số được sửa. Nếu số của một ngày đã được nhận từ trước bị sửa hoặc bị xóa, đêm kế tiếp dừng cho đến khi kỹ sư ghi lý do chấp nhận thay đổi. Số đến trễ cũng cần qua kiểm tra trước khi dùng. Dòng lệnh dành cho kỹ sư dùng cùng đoạn mã lưu và xác nhận với trang, nhưng không có phần nhập nhiều ngày.
 
 \hinh[0.87]{nhap-ngay}{Nhập số túi một ngày và xem các ngày còn thiếu số liệu}{trang nhập số liệu, mô phỏng trước khi nhận số ngày 30/11/2019}
 
@@ -842,7 +842,7 @@ Các trang trên AWS chạy thường trực trên một máy EC2 do ECS quản 
 
 \textbf{Lượt chạy đêm.} Trên AWS, EventBridge Scheduler gọi tác vụ Fargate chạy trực tiếp các hàm xử lý đêm, không nạp Prefect. Mỗi đêm đi tiếp một ngày dữ liệu năm 2019. Nếu dự báo đã được lưu, hệ thống bỏ qua lần gọi trùng trong vòng 12 giờ.
 
-Nếu tiến trình bị ngắt trước khi lưu, người vận hành có thể gọi lại khi đã đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa. Cấu hình Terraform đã có lần gọi thứ hai lúc 20:30 giờ Việt Nam nhưng lịch này chưa áp dụng trên AWS. Hiện muốn chạy lại ngay trong tối đó vẫn cần người gọi (Mục~\ref{sec:doben}).
+Nếu tiến trình bị ngắt trước khi lưu, người vận hành có thể gọi lại khi đã đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa. Cấu hình Terraform có lần gọi thứ hai lúc 20:30 giờ Việt Nam. Lượt này bỏ qua nếu dự báo đã lưu hoặc đêm còn chạy. Nhóm chưa đo kết quả của lịch này trên AWS (Mục~\ref{sec:doben}).
 
 \textbf{Lịch.} Theo \code{infra/ecs/README.md} và \code{infra/ecs/TRIEN-KHAI.md}, lịch hằng đêm bật từ ngày 27/12/2026, và dữ liệu đủ cho 30 đêm, đến hết ngày 25/01/2027. Ngày này là lúc hết dữ liệu, không phải ngày lịch tự dừng. Khi dựng một môi trường mới, lịch mặc định tắt.
 
@@ -1554,7 +1554,7 @@ Với mô hình khởi đầu thật, khi thêm bước chỉnh khoảng, độ 
 \textbf{Khi lỗi hiếm (T7).} Nếu không có lỗi giả lập trong năm 2019, C bớt 51 thao tác so với A kiểm tra hằng tuần. Giả sử công sửa từng lỗi cộng dồn, với lỗi thiếu ngày thì hai cách cần số thao tác như nhau ở mức 51 lỗi mỗi năm. Đây là kịch bản tính công, chưa đo tần suất lỗi thực tế, thời gian hay chi phí ở bệnh viện.
 
 \subsection{Kiểm tra dữ liệu trước khi dự báo}
-\textbf{Tệp sai có lọt qua không (G8)?} Nhóm sửa tệp Zenodo theo 20 cách và thử từng tệp cho cùng một ngày với sổ trống. Bộ đọc xử lý đúng 2 tệp, chặn 16 tệp (một lần báo sai tuần) và nhận nhầm 2 tệp. Khi D2 từ 60 còn 6, tổng hụt 54 túi. Bản sửa để chặn tổng thấp còn chờ hợp nhất. Khi tráo nhãn D1 và D2, tổng không đổi nên kiểm tra tổng vẫn bỏ lọt lỗi.
+\textbf{Tệp sai có lọt qua không (G8)?} Nhóm sửa tệp Zenodo theo 20 cách và thử từng tệp cho cùng một ngày với sổ trống. Bộ đọc xử lý đúng 2 tệp, chặn 16 tệp (một lần báo sai tuần) và nhận nhầm 2 tệp. Khi D2 từ 60 còn 6, tổng hụt 54 túi. Bản sửa đã gộp vào \code{main} ngày 28/12/2026 (\code{df53b4c}). Khi thiếu trọn tuần, hệ thống yêu cầu đối chiếu thay vì đoán ngày. Quy tắc mới hỏi lại tổng dưới $1/5$ mức nền, gồm 9 ngày thật trong 2016--2019, trong đó 5 ngày thuộc 2018--2019 và không ngày nào thuộc tháng 12/2019. Sau xác nhận, cả 730 dự báo của C vẫn khớp trong sai số cho phép. Các bảng nghiên cứu dùng quy tắc cũ. Tráo nhãn D1 và D2 vẫn lọt vì tổng không đổi.
 
 \textbf{Dự báo có dùng thông tin tương lai không (G9)?} Nhóm chọn 17 ngày sau khi biết lịch học và đổi mô hình. Tại các mốc này, thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi dự báo của bảy mô hình, năm cách vận hành hay lượt chạy đêm của C. Chỉ C được thử qua quy trình chạy đêm. Phép thử không bao quát bước chọn biến và thông số.
 
@@ -1565,7 +1565,7 @@ Với mô hình khởi đầu thật, khi thêm bước chỉnh khoảng, độ 
 
 \textbf{Nội dung khôi phục (G14).} Sau khi dừng ghi và khôi phục vào nơi trống, cả bản trình diễn và bản PostgreSQL dùng kho đối tượng mô phỏng đều khớp từng dòng dữ liệu, đường dẫn và nội dung từng tệp thường trong phạm vi sao lưu. Hai bản dùng chung lịch sử có một lần sửa số liệu mô phỏng. Cấu hình bên ngoài phải cấp lại. Nhóm không thử ghi đồng thời, khởi động lại dịch vụ hay khôi phục trên AWS.
 
-\textbf{Theo dõi trên AWS (O1).} Diễn tập trên bản sao không đo thời gian phục hồi trên AWS. Lịch gọi bổ sung chưa áp dụng (Mục~\ref{sec:hatang}). Nhóm còn thu thập nhật ký đến hết 26/01/2027 nên chưa kết luận về độ ổn định.
+\textbf{Theo dõi trên AWS (O1).} Diễn tập trên bản sao không đo thời gian phục hồi trên AWS. Chưa có kết quả của lịch gọi bổ sung (Mục~\ref{sec:hatang}). Nhóm còn thu thập nhật ký đến hết 26/01/2027 nên chưa kết luận về độ ổn định.
 
 \subsection{Bằng chứng có đủ để làm lại và truy vết không?}
 Ở phép thử O3, nhóm có hai lượt tái lập. Cả hai tác nhân phần mềm đều phải đọc thêm mã nguồn mới tái lập được năm 2018. Chỉ một tác nhân làm lại được năm 2019 sau khi tự tạo nhãn phiên bản trên một commit khác bản khóa (Bảng~\ref{tab:laplai}). Các lượt này chưa đánh giá hướng dẫn mới.

@@ -48,6 +48,7 @@ Các giao thức ghi quy tắc và những thay đổi sau khi khóa. Nhóm lậ
 | Bạn muốn | Đọc |
 |---|---|
 | Xem kết quả mới nhất | [Kiểm tra độ bền và vòng bổ sung](ket-qua-kiem-tra-do-ben.md) |
+| Xem kết quả từng phần của MLOps | [Báo cáo tiến độ 26/12 – 28/12](meetings/2026-12-28-bao-cao-tien-do.md) |
 | Xem tiến độ cuối tháng 12 | [Báo cáo tiến độ 24/12 – 26/12](meetings/2026-12-26-bao-cao-tien-do.md) |
 | Xem các báo cáo trước | [07/12 – 23/12](meetings/2026-12-20-bao-cao-tien-do.md), [đề xuất thí nghiệm](meetings/2026-12-23-de-xuat-thi-nghiem.md) |
 | Tìm bài báo cho chương cơ sở lý thuyết | [co-so-ly-thuyet.md](co-so-ly-thuyet.md) |
