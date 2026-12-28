@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="772" height="1006" viewBox="0 0 772 1006" role="img" aria-labelledby="title desc">
+<title id="title">Một lượt dự báo của bản đầy đủ trên AWS</title>
+<desc id="desc">Đọc từ trên xuống. Nhánh phải chỉ cách xử lý nếu trùng lượt, thiếu dữ liệu, có mô hình chạy song song, cần học lại hay gặp sự cố khi ghi.</desc>
+<defs>
+  <marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#536b83"/></marker>
+  <style>
+    text {font: 14px 'DejaVu Sans', sans-serif; fill: #253c53}
+    .head {font-size: 15px; font-weight: bold; fill: #153251}
+    .label {font-size: 14px; font-weight: bold; fill: #235489}
+    .action {fill: #ecf4ff; stroke: #7da1cb}
+    .note {fill: #f4f7fa; stroke: #c8d3df}
+    .stop {fill: #fff6e9; stroke: #d0a263}
+    .live {fill: #eaf7f4; stroke: #62a39a}
+    .arrow {fill: none; stroke: #536b83; stroke-width: 1.6; marker-end: url(#tip)}
+  </style>
+</defs>
+  <text x="2" y="19" class="label">20:00   /   EVENTBRIDGE GỌI FARGATE</text>
+  <text x="446" y="19" class="label">XỬ LÝ THEO ĐIỀU KIỆN</text>
+<g>
+  <rect x="2" y="32" width="402" height="78" rx="7" class="action"/>
+  <text x="15" y="56" class="head">01   Có thể nhận lượt này?</text>
+  <text x="15" y="76">Đọc trạng thái và kiểm tra khóa. Nếu được</text>
+  <text x="15" y="96">nhận lượt, ghi ngày dự báo cuối làm mốc.</text>
+</g>
+<g>
+  <rect x="446" y="32" width="312" height="78" rx="7" class="stop"/>
+  <text x="459" y="56" class="head">Bỏ qua lượt trùng</text>
+  <text x="459" y="76">Đang chạy, chưa đủ 15 phút</text>
+  <text x="459" y="96">hoặc đã ghi trong vòng 12 giờ.</text>
+</g>
+<path class="arrow" d="M404 61H443"/>
+<path class="arrow" d="M203 110V131"/>
+<g>
+  <rect x="2" y="134" width="402" height="98" rx="7" class="action"/>
+  <text x="15" y="158" class="head">02   Số liệu có đủ và hợp lý?</text>
+  <text x="15" y="178">Xét ngày mới, ngày đến muộn và ngày sửa.</text>
+  <text x="15" y="198">Hỏi lại nếu tổng bằng 0, dưới 1/5 hoặc trên</text>
+  <text x="15" y="218">5 lần mức thường. Kiểm tra ngày thiếu.</text>
+</g>
+<g>
+  <rect x="446" y="134" width="312" height="98" rx="7" class="stop"/>
+  <text x="459" y="158" class="head">Dừng để xác minh</text>
+  <text x="459" y="178">Sửa hoặc xác nhận rồi chạy lại.</text>
+  <text x="459" y="198">Có thể ghi ngày thiếu là chưa biết.</text>
+  <text x="459" y="218">Thiếu cả tuần, đối chiếu sổ gốc.</text>
+</g>
+<path class="arrow" d="M404 163H443"/>
+<path class="arrow" d="M203 232V253"/>
+<g>
+  <rect x="2" y="256" width="402" height="78" rx="7" class="action"/>
+  <text x="15" y="280" class="head">03   Chấm dự báo đã phát, xét cảnh báo</text>
+  <text x="15" y="300">Đếm số ngày nhu cầu vượt cận trên trong</text>
+  <text x="15" y="320">28 ngày có số thật gần nhất.</text>
+</g>
+<g>
+  <rect x="446" y="256" width="312" height="78" rx="7" class="note"/>
+  <text x="459" y="280" class="head">Thiếu số thật hoặc dự báo</text>
+  <text x="459" y="300">Bỏ qua lần chấm tương ứng.</text>
+  <text x="459" y="320">Không chấm bằng giá trị điền.</text>
+</g>
+<path class="arrow" d="M404 285H443"/>
+<path class="arrow" d="M203 334V355"/>
+<g>
+  <rect x="2" y="358" width="402" height="98" rx="7" class="action"/>
+  <text x="15" y="382" class="head">04   Có ứng viên đang chạy song song?</text>
+  <text x="15" y="402">Đủ 28 ngày chấm được thì so điểm pinball.</text>
+  <text x="15" y="422">Chỉ thay nếu pinball trước chỉnh thấp hơn.</text>
+  <text x="15" y="442">Nếu hòa hoặc cao hơn, giữ mô hình cũ.</text>
+</g>
+<g>
+  <rect x="446" y="358" width="312" height="98" rx="7" class="note"/>
+  <text x="459" y="382" class="head">Chưa đủ 28 ngày</text>
+  <text x="459" y="402">Tiếp tục chạy song song.</text>
+  <text x="459" y="422">Đi thẳng đến bước 6, không mở</text>
+  <text x="459" y="442">thêm một lượt so mô hình.</text>
+</g>
+<path class="arrow" d="M404 387H443"/>
+<path class="arrow" d="M203 456V477"/>
+<g>
+  <rect x="2" y="480" width="402" height="98" rx="7" class="action"/>
+  <text x="15" y="504" class="head">05   Có cần so bảy mô hình?</text>
+  <text x="15" y="524">Không còn ứng viên, ít nhất 7/28 ngày vượt</text>
+  <text x="15" y="544">cận trên và đủ 28 ngày có số thật kể từ lúc</text>
+  <text x="15" y="564">bắt đầu hoặc từ lần so gần nhất.</text>
+</g>
+<g>
+  <rect x="446" y="480" width="312" height="98" rx="7" class="note"/>
+  <text x="459" y="504" class="head">Nếu đủ điều kiện</text>
+  <text x="459" y="524">So trên 28 ngày có số thật. Nếu</text>
+  <text x="459" y="544">có mô hình hợp lệ thấp điểm hơn,</text>
+  <text x="459" y="564">cho chạy song song 28 ngày.</text>
+</g>
+<path class="arrow" d="M404 509H443"/>
+<path class="arrow" d="M203 578V599"/>
+<g>
+  <rect x="2" y="602" width="402" height="98" rx="7" class="action"/>
+  <text x="15" y="626" class="head">06   Đến lịch học lại mỗi 90 ngày?</text>
+  <text x="15" y="646">Nếu đến lịch, học lại mô hình đang dùng và</text>
+  <text x="15" y="666">ứng viên nếu có. Đăng ký trên MLflow rồi</text>
+  <text x="15" y="686">kiểm tra riêng từng bản.</text>
+</g>
+<g>
+  <rect x="446" y="602" width="312" height="98" rx="7" class="note"/>
+  <text x="459" y="626" class="head">Khi nào giữ bản cũ?</text>
+  <text x="459" y="646">Dự báo mới không hợp lệ hoặc</text>
+  <text x="459" y="666">độ lệch trung bình trên 28 ngày</text>
+  <text x="459" y="686">vượt ngưỡng (≈ 2,596 túi).</text>
+</g>
+<path class="arrow" d="M404 631H443"/>
+<path class="arrow" d="M203 700V721"/>
+<g>
+  <rect x="2" y="724" width="402" height="78" rx="7" class="live"/>
+  <text x="15" y="748" class="head">07   Dự báo ngày kế tiếp</text>
+  <text x="15" y="768">Tính ba mức thấp, giữa, cao. Dùng 56 sai số</text>
+  <text x="15" y="788">gần nhất để chỉnh hai cận, giữ nguyên mức giữa.</text>
+</g>
+<g>
+  <rect x="446" y="724" width="312" height="78" rx="7" class="note"/>
+  <text x="459" y="748" class="head">Nhân viên thấy gì?</text>
+  <text x="459" y="768">Chỉ hiện dự báo của mô hình</text>
+  <text x="459" y="788">đang dùng. Lưu riêng ứng viên.</text>
+</g>
+<path class="arrow" d="M404 753H443"/>
+<path class="arrow" d="M203 802V823"/>
+<g>
+  <rect x="2" y="826" width="402" height="78" rx="7" class="live"/>
+  <text x="15" y="850" class="head">08   Ghi dự báo và quyết định</text>
+  <text x="15" y="870">Ghi vào PostgreSQL, đồng bộ hồ sơ MLflow.</text>
+  <text x="15" y="890">Sao lưu lên S3 khi đêm hoàn tất.</text>
+</g>
+<g>
+  <rect x="446" y="826" width="312" height="78" rx="7" class="note"/>
+  <text x="459" y="850" class="head">Nếu lỗi sau khi đã ghi</text>
+  <text x="459" y="870">Giữ dự báo. Không chạy sang</text>
+  <text x="459" y="890">ngày kế tiếp trong cùng tối.</text>
+</g>
+<path class="arrow" d="M404 855H443"/>
+<path d="M602 456V468H767V592H602" class="arrow" style="marker-end:none"/>
+<path class="arrow" d="M602 578V592H342V599"/>
+<path class="arrow" d="M602 700V712H342V721"/>
+<g>
+  <rect x="2" y="924" width="756" height="78" rx="7" class="stop"/>
+  <text x="15" y="948" class="head">Nếu tiến trình bị ngắt đột ngột trước khi ghi</text>
+  <text x="15" y="968">Có thể gọi lại sau 15 phút kể từ khi nhận lượt nếu khóa đã nhả và ngày dự báo chưa tiến.</text>
+  <text x="15" y="988">Lịch gọi dự phòng 20:30 đã có trong mã, chưa bật trên AWS tại mốc ghi nhận.</text>
+</g>
+</svg>

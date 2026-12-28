@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="423" viewBox="0 0 760 423" role="img" aria-labelledby="title desc">
+<title id="title">Kiến trúc Bloodcast từ mã nguồn tới dự báo</title>
+<desc id="desc">Mã nguồn đi qua CI/CD. Lịch đêm và dữ liệu đi riêng. Truy vết nhờ kho vận hành, MLflow và phiên bản dữ liệu.</desc>
+<defs>
+  <marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#536b83"/></marker>
+  <style>
+    text {font: 14px 'DejaVu Sans', sans-serif; fill: #253c53}
+    .head {font-size: 15px; font-weight: bold; fill: #153251}
+    .label {font-size: 14px; font-weight: bold; fill: #235489}
+    .action {fill: #ecf4ff; stroke: #7da1cb}
+    .note {fill: #f4f7fa; stroke: #c8d3df}
+    .stop {fill: #fff6e9; stroke: #d0a263}
+    .live {fill: #eaf7f4; stroke: #62a39a}
+    .arrow {fill: none; stroke: #536b83; stroke-width: 1.6; marker-end: url(#tip)}
+  </style>
+</defs>
+  <text x="2" y="19" class="label">ĐẦU VÀO</text>
+  <text x="267" y="19" class="label">VẬN HÀNH</text>
+  <text x="532" y="19" class="label">NGƯỜI SỬ DỤNG</text>
+<g>
+  <rect x="2" y="34" width="226" height="98" rx="7" class="note"/>
+  <text x="15" y="58" class="head">Mã và cấu hình</text>
+  <text x="15" y="78">GitHub Actions kiểm tra,</text>
+  <text x="15" y="98">phát hành ảnh ứng dụng.</text>
+  <text x="15" y="118">GHCR → ECR → ECS.</text>
+</g>
+<g>
+  <rect x="267" y="34" width="226" height="98" rx="7" class="action"/>
+  <text x="280" y="58" class="head">Dịch vụ trên EC2</text>
+  <text x="280" y="78">FastAPI chỉ đọc.</text>
+  <text x="280" y="98">Streamlit hiện dự báo.</text>
+  <text x="280" y="118">Prometheus lấy chỉ số.</text>
+</g>
+<g>
+  <rect x="532" y="34" width="226" height="98" rx="7" class="live"/>
+  <text x="545" y="58" class="head">Trang dự báo</text>
+  <text x="545" y="78">Số túi và khoảng dự báo,</text>
+  <text x="545" y="98">sai số gần đây, lý do</text>
+  <text x="545" y="118">cần kiểm tra thêm.</text>
+</g>
+<path class="arrow" d="M228 83H264"/>
+<path class="arrow" d="M493 83H529"/>
+<g>
+  <rect x="2" y="178" width="226" height="98" rx="7" class="note"/>
+  <text x="15" y="202" class="head">Lịch và dữ liệu AWS</text>
+  <text x="15" y="222">EventBridge lúc 20:00.</text>
+  <text x="15" y="242">S3 lưu dữ liệu và các</text>
+  <text x="15" y="262">phiên bản từng đêm.</text>
+</g>
+<g>
+  <rect x="267" y="178" width="226" height="98" rx="7" class="action"/>
+  <text x="280" y="202" class="head">Tác vụ trên Fargate</text>
+  <text x="280" y="222">Kiểm tra, chấm, xét đổi,</text>
+  <text x="280" y="242">học lại nếu đến lịch,</text>
+  <text x="280" y="262">dự báo và chỉnh khoảng.</text>
+</g>
+<g>
+  <rect x="532" y="178" width="226" height="98" rx="7" class="live"/>
+  <text x="545" y="202" class="head">Hồ sơ MLflow</text>
+  <text x="545" y="222">Phiên bản, tệp mô hình,</text>
+  <text x="545" y="242">kết quả so và lý do giữ</text>
+  <text x="545" y="262">hoặc thay mô hình.</text>
+</g>
+<path class="arrow" d="M228 227H264"/>
+<path class="arrow" d="M493 227H529"/>
+<g>
+  <rect x="2" y="322" width="226" height="98" rx="7" class="note"/>
+  <text x="15" y="346" class="head">Bản tại máy</text>
+  <text x="15" y="366">Nhập, sửa và xác nhận.</text>
+  <text x="15" y="386">Prefect gọi đêm,</text>
+  <text x="15" y="406">lưu vào SQLite.</text>
+</g>
+<g>
+  <rect x="267" y="322" width="226" height="98" rx="7" class="action"/>
+  <text x="280" y="346" class="head">Kho vận hành</text>
+  <text x="280" y="366">Dự báo và quyết định.</text>
+  <text x="280" y="386">AWS dùng PostgreSQL,</text>
+  <text x="280" y="406">sao lưu lên S3.</text>
+</g>
+<g>
+  <rect x="532" y="322" width="226" height="98" rx="7" class="live"/>
+  <text x="545" y="346" class="head">Grafana</text>
+  <text x="545" y="366">Theo dõi từng đêm,</text>
+  <text x="545" y="386">xem cảnh báo và đợt</text>
+  <text x="545" y="406">chạy song song.</text>
+</g>
+<path class="arrow" d="M228 371H264"/>
+<path class="arrow" d="M493 371H529"/>
+<path class="arrow" d="M380 276V319"/>
+<path class="arrow" d="M451 322V301H510V155H380V135"/>
+<path class="arrow" d="M180 132V147H236V203H264"/>
+  <text x="393" y="304">ghi</text>
+</svg>

@@ -1,59 +1,171 @@
-# Ghi chép tiến độ đến ngày 28/12/2026: nhóm em đã làm gì, nhận ra điều gì và phải đánh đổi ra sao
+# Dự báo nhu cầu tiểu cầu
 
-Tài liệu này gom lại toàn bộ chặng đường của đề tài tính đến ngày 28/12/2026 — không chỉ liệt kê những gì đã làm xong, mà ghi lại cả những lần đổi hướng, những điều bất ngờ khi nhìn vào số liệu và những đánh đổi nhóm em buộc phải chọn.
+*Ghi chép tiến độ của nhóm em · 28/12/2026*
 
-Bài toán của nhóm em khá gọn: **mỗi tối, hệ thống dự báo số túi tiểu cầu cần cho ngày mai kèm một khoảng từ mức thấp đến mức cao**, với mục tiêu số thật rơi vào trong khoảng này ở 80% số ngày (tỷ lệ này gọi là *độ phủ*).
+Mỗi tối, hệ thống dự báo số túi tiểu cầu cần cho ngày mai. Nhóm em đã thử năm cách vận hành, từ kiểm tra thủ công hằng tuần đến tự học lại và đổi mô hình. Nếu chỉ được giữ một bước tự động, nhóm em sẽ giữ bước nào?
 
-Nếu tóm gọn điều lớn nhất mà nhóm em rút ra sau toàn bộ các thí nghiệm đến giờ, thì đó là ba điểm sau:
+> **Nhóm em chọn kiểm tra số liệu mỗi tối và giữ nguyên mô hình.** Với chuỗi tiểu cầu tương tự dữ liệu công khai, nhóm em đề nghị thử cách này nếu bệnh viện có người xác nhận và sửa số liệu ngay trong tối.
 
-1. **Với chuỗi tiểu cầu công khai, nhóm em khuyên giữ nguyên mô hình và chỉ thêm bước tự động kiểm tra số liệu mỗi tối.** Kiểm tra sớm — miễn là có người xử lý ngay trong tối — giảm mạnh thiệt hại khi số liệu bị nhập sai. Ngược lại, năm 2019 mô hình đứng yên chỉ đạt độ phủ 72,3%; bật hiệu chỉnh hai cận theo sai số gần đây kéo độ phủ lên 79,7%, nhưng nhóm em vẫn chưa dám khuyên thêm bước này vì điểm phạt pinball xấu đi rõ ràng trên giai đoạn chọn cấu hình (gộp 2017 và 2018).
-2. **Học lại định kỳ có đáng hay không tùy vào từng chuỗi dữ liệu.** Trên chuỗi tiểu cầu công khai, chưa thấy học lại định kỳ hay tự đổi mô hình giúp dự báo sát hơn một cách rõ ràng. Nhưng trên chuỗi nhu cầu hồng cầu nội bộ của một bệnh viện khác, học lại định kỳ lại giúp giảm sai số rõ ràng (vì quy định bảo mật nên nhóm em chỉ nêu kết luận bằng lời, không đưa số liệu). Nhóm em vẫn chưa giải thích được chắc chắn vì sao hai chuỗi cư xử khác nhau như vậy.
-3. **Trên đám mây AWS, nhóm em vẫn bật bản đầy đủ tất cả chức năng.** Lý do rất thẳng thắn: mục tiêu của khóa luận là trình diễn trọn vẹn một hệ thống MLOps, và chỉ cấu hình đầy đủ mới chạy qua đủ các mảnh ghép (kiểm tra mỗi tối, chỉnh khoảng, học lại định kỳ, cảnh báo, so bảy mô hình, chạy song song rồi xét thay). Nhóm em không bật nó vì tin rằng nó dự báo chính xác hơn — điều đó chưa thấy trên dữ liệu — và nếu triển khai thật cho bệnh viện trên chuỗi tương tự thì khuyến nghị vẫn là bản chỉ tự động kiểm tra mỗi tối.
+## Một số 0 gõ thừa làm lệch 319 dự báo
 
-### Toàn cảnh đến ngày 28/12/2026
+Khi phát lại ngày 15/02/2018, nhóm em thử gõ 4 thành 40. Tổng hôm đó vẫn có vẻ hợp lý nên hệ thống cho qua. Với mô hình cố định, lỗi làm lệch **90 dự báo** rồi hết ảnh hưởng. Khi học lại, mô hình dùng luôn dòng sai đó. Ảnh hưởng kéo dài đến **319 dự báo**.
 
-| Hạng mục | Tình trạng | Đang ở đâu |
-|---|---|---|
-| Dữ liệu tiểu cầu | Xong | Đã dựng lại lịch ngày, phát hiện một ngày thiếu, kiểm tra từng dòng. |
-| Mô hình và cách vận hành | Xong | Đã chọn biến và thông số cho bảy mô hình, chạy đối chiếu năm cách vận hành trên cùng dữ liệu. |
-| Đánh giá và kiểm tra độ bền | Xong | Đã chấm hai năm, thử các tổ hợp phần và biến, đối chiếu với mô hình thống kê, học sâu và mô hình huấn luyện sẵn. |
-| Vòng chạy đêm và các trang | Xong | Đã phát lại đủ 365 đêm năm 2019; có trang nhập liệu tại máy, trang dự báo, Grafana và MLflow. |
-| Diễn tập lỗi và khôi phục | Xong | Đã thử số liệu sai, mô hình hỏng, lỗi mã nguồn, ngắt giữa đêm và sao lưu/khôi phục trên bản sao. |
-| Kiểm thử và triển khai AWS | Đang làm | Ứng dụng đang chạy trên AWS, dịch vụ và bốn cảnh báo bình thường. Lượt dự phòng 20:30 chưa bật; ảnh Grafana còn cảnh báo gói phần mềm. |
-| Theo dõi tự chạy trên AWS | Đang làm | Chưa có kết quả lượt chạy lúc 20:00 tối 28/12. |
-| Người khác làm lại nghiên cứu | Đang làm | Hai tác nhân AI tự chạy theo hướng dẫn nhưng đều phải đọc thêm mã nguồn; chưa có lượt chạy sạch sau khi công khai nhãn phiên bản. |
-| Hồ sơ bảo vệ | Đang làm | Đã có bản thảo khóa luận, 14 trang chiếu và kịch bản 15 phút; còn phần thông tin nhóm tự điền và căn cứ quy trình bệnh viện. |
-| Đánh giá tại bệnh viện | Chưa làm | Chưa đo hiệu quả với nhân viên thật, trên dữ liệu mới hay trong quyết định tồn kho. |
+Trong thử nghiệm với năm loại lỗi, chuyển từ kiểm tra hằng tuần sang kiểm tra mỗi tối và xử lý ngay giúp giảm số dự báo bị lệch do nhập sai từ **304 xuống 90** năm 2018 và **228 xuống 0** năm 2019. Số 0 ở đây chỉ có nghĩa là kết quả trùng với lúc nhập đúng.
 
-Chữ “Xong” ở bảng trên chỉ tính trong phạm vi ghi ở cột bên phải. Bản đang chạy trên AWS phát lại dữ liệu lịch sử công khai; nhóm em chưa đưa dự báo vào cấp phát thật tại bệnh viện nào.
+## Mô hình giữ nguyên, mức nền vẫn thay đổi
+
+Nhóm em cập nhật trung bình 90 ngày mỗi tối. Mô hình chỉ cần dự báo ngày mai sẽ cao hay thấp hơn mức đó bao nhiêu. Khi đã làm vậy, **chưa thấy học lại định kỳ hay tự đổi mô hình giúp dự báo sát hơn rõ ràng**. Trên chuỗi hồng cầu nội bộ của một bệnh viện khác, huấn luyện lại giúp giảm sai số rõ ràng. Nhóm em cần đo lại trên từng chuỗi.
+
+## Điều còn lấn cấn là khoảng dự báo quá hẹp
+
+Nhóm em muốn số thật nằm giữa hai cận trong 80% số ngày. Năm 2019, cách nhóm em đề nghị chỉ đạt **72,3%**. Chỉnh hai cận theo sai số gần đây đưa tỷ lệ này lên **79,7%**, nhưng khoảng cũng rộng thêm gần 9 túi. Đây là phần nhóm em muốn thử lại đầu tiên trên dữ liệu mới.
+
+## Vậy làm MLOps để làm gì?
+
+Khi có sự cố, nhóm em có thể lần từ dự báo về đúng dữ liệu, mã nguồn và mô hình của đêm đó, rồi tính lại hoặc khôi phục. Trên AWS, nhóm em bật bản đầy đủ để trình diễn toàn bộ quy trình vận hành mô hình (MLOps). Nhóm em mới phát lại dữ liệu lịch sử, chưa đo tác động lên cấp phát hay tồn kho ở bệnh viện.
+
+*Trang 2 giải thích cách nhóm em đi đến lựa chọn trên. Trang 3–4 là hai sơ đồ triển khai và chạy đêm. Trang 5 ghi những việc còn mở. Các bảng đối chiếu nằm ở phụ lục.*
+
+---
+
+## Vì sao nhóm em dừng ở bước kiểm tra mỗi tối?
+
+Trên dữ liệu đúng, kiểm tra mỗi tuần và mỗi tối cho ra **cùng một dự báo**. Nếu chỉ nhìn bảng sai số, nhóm em sẽ bỏ qua lợi ích của việc phát hiện lỗi sớm. Vì thế nhóm em tách ba câu hỏi ra để thử.
+
+### Nếu nhập sai, đến bao giờ mới có người sửa?
+
+Mỗi tháng, nhóm em thử lần lượt năm lỗi trên cùng chuỗi. Nếu có người xử lý ngay, hệ thống có thể nhận số đúng trước khi phát dự báo. Khi nhóm em thử để người trực chờ đến thứ Hai mới xử lý, hai bản có học lại đều ngừng phát dự báo trong lúc chờ. Cộng 12 lần thử cho mỗi loại lỗi năm 2019, mỗi bản **thiếu 48 dự báo** cho từng loại lỗi.
+
+Điều nhóm em cần hỏi bệnh viện trước tiên là ai có thể xác nhận số liệu buổi tối. Nếu nhân viên đã kiểm tra mỗi tối, phần lợi của tự động hóa cũng nhỏ đi.
+
+### Nếu giữ nguyên dự báo ở giữa và chỉ chỉnh hai cận thì sao?
+
+Nhóm em dùng 56 sai số gần nhất để chỉnh khoảng. Trên 364 ngày có số thật năm 2019, người xem nhận được cùng một con số ở giữa nhưng thấy hai khoảng khác nhau.
+
+| Năm 2019 | Giữ hai cận gốc | Chỉnh hai cận |
+|---|---:|---:|
+| Tỷ lệ ngày nằm trong khoảng (độ phủ) | 72,3% | **79,7%** |
+| Số ngày vượt cận trên | 54 | **39** |
+| Độ rộng trung bình, túi | 36,9 | **45,7** |
+| Sai số tuyệt đối trung bình của mức giữa, túi | 14,35 | 14,35 |
+
+**Ít hơn 15 ngày vượt cận trên, đổi lại khoảng rộng thêm 8,8 túi.** Mở rộng khoảng có thể làm hai cận xa số thật hơn. Nhóm em đã đặt tiêu chí chọn theo điểm phạt cho cả ba mức (pinball, càng thấp càng tốt). Trên hai năm dùng để chọn, 2017–2018, chỉnh khoảng làm điểm này xấu đi rõ ràng. Vì vậy nhóm em giữ khuyến nghị và ghi riêng điểm yếu về độ phủ.
+
+### Nếu cho mô hình học lại thì sao?
+
+Nhu cầu trung bình tăng từ 72,1 túi/ngày năm 2018 lên 82,6 năm 2019. Nhóm em cho hai mô hình học lại mỗi 90 ngày và đo điểm phạt trước khi chỉnh khoảng.
+
+- **Dự báo thẳng** thì học lại giúp giảm điểm phạt rõ ràng.
+- **Dự báo phần lệch so với trung bình 90 ngày** thì chưa thấy lợi ích rõ. Mức nền đã tự dịch chuyển mỗi tối dù hệ số mô hình vẫn giữ nguyên.
+
+Chênh lệch giữa hai mức lợi này là kết quả duy nhất trong sáu phép so chính còn rõ sau khi tính đến việc thử nhiều lần.
+
+**Nếu bật tất cả chức năng?** Năm 2019, điểm phạt của bản đầy đủ là 4,772, của bản chỉ kiểm tra mỗi tối là 4,777. Chênh lệch quá nhỏ để kết luận từ dữ liệu này. Lần chuyển sang Lasso cho điểm tốt hơn 2,0% lúc chạy thử nhưng kém 0,7% trong 90 ngày sau. Nhóm em vì thế vẫn muốn theo dõi cả những gì xảy ra sau khi đổi.
+
+---
+
+## Từ lúc gửi mã đến lúc AWS chạy bản mới
+
+Ngày 27/12, một thay đổi của ứng dụng tự lên AWS sau khi gộp mã khoảng **20 phút**. Các trang gián đoạn khoảng **2 phút** vì nhóm em chỉ dùng một máy phục vụ các trang. Sơ đồ dưới đây tách phần kiểm tra và phát hành (CI) khỏi năm bước triển khai (CD).
+
+![Từ kiểm tra mã trên GitHub Actions đến triển khai ứng dụng trên AWS](../figures/bao-cao-2026-12-28/ci-cd.svg)
+
+**Chỗ dễ nhầm nhất là lịch chạy.** Bản ứng dụng có thể đã lên AWS trong khi lịch gọi vẫn giữ nguyên. Đó là lý do mã đã có lượt 20:30 mà AWS chưa gọi lần hai. Nhóm em mới thử tình huống triển khai lỗi và quay về ảnh cũ bằng lệnh mô phỏng.
+
+---
+
+## Một đêm chạy trên AWS quyết định những gì?
+
+Nhóm em chọn bản đầy đủ ngày 27/12, sau khi đã xem kết quả 2019. Trong năm cách, chỉ bản này trình diễn đủ các bước của hệ thống MLOps. Việc chọn để trình diễn không dựa trên ưu thế về độ chính xác.
+
+![Cây quyết định khi phát lại một đêm với đầy đủ chức năng](../figures/bao-cao-2026-12-28/vong-dem.svg)
+
+*Bước 2 kiểm tra thêm số đến muộn, số vừa sửa và tổng dưới 1/5 mức thường. Trong nghiên cứu, nhóm em chỉ xét tổng bằng 0 hoặc trên 5 lần mức thường ở ngày mới nhất.*
+
+---
+
+## Đến 28/12, nhóm em còn cần kiểm chứng điều gì?
+
+**Bản trình diễn đã chạy trên AWS.** Lúc 17:50 giờ Việt Nam ngày 28/12, bản có kiểm tra tổng thấp và tuần thiếu đã lên AWS. Dịch vụ và bốn cảnh báo đều bình thường. Tại mốc ghi nhận này, nhóm em chưa có kết quả lượt tự chạy lúc 20:00.
+
+### Ba việc nhóm em muốn trao đổi với giảng viên
+
+1. **Khoảng dự báo.** Nếu phải chọn giữa khoảng hẹp hơn và ít ngày vượt cận trên hơn, nên chốt tiêu chí nào với bệnh viện trước khi thử trên dữ liệu mới?
+2. **Học lại.** Nên thử thêm các đợt tăng nhu cầu giả lập hay chỉ dựa vào những đợt tăng thật để tìm khi nào cần học lại?
+3. **Người sử dụng.** Khi nhân viên nhận cảnh báo, nên đo thêm gì ngoài thời gian xác nhận, số dự báo bị thiếu và cách họ dùng hai cận?
+
+### Những việc đã làm được và giới hạn của chúng
+
+- **Truy vết được từng đêm.** Với bản kiểm tra mỗi tối, bản học lại và bản đầy đủ, nhóm em tìm lại được dữ liệu, mã và mô hình của cả 365 đêm mỗi năm. Nhóm em tính lại hai đêm mỗi cách mỗi năm, kết quả đều khớp. Khôi phục bản sao cũng khớp trên hai loại cơ sở dữ liệu. Chưa diễn tập khôi phục trực tiếp trên AWS.
+- **Đã thử giao diện bằng tình huống đóng vai.** Năm lượt do tác nhân AI đóng vai nhân viên đều hoàn thành. Hai lượt rà toàn trang không thấy sai số liệu. Nhóm em chỉ nghe kể lại rằng một điều dưỡng thấy trang dự báo “đủ tốt”. Vẫn cần quan sát nhân viên thật dùng trang khi có số bất thường.
+- **Người khác làm lại vẫn vướng.** Hai tác nhân AI đều phải đọc thêm mã nguồn mới chạy được năm 2018. Khi thiếu nhãn phiên bản của giao thức, một bên dừng ở năm 2019, bên kia tự gắn nhãn trên bản mã khác và ra số khớp. Nhãn gốc và kết quả đã công khai. Nhóm em cần một lượt độc lập từ đầu theo đúng [hướng dẫn tái lập](../tai-lap.md).
+
+### Việc tiếp theo
+
+- Theo dõi đến 26/01/2027, ghi đêm chạy đúng giờ, thời gian chạy, đêm lỗi và đêm hết dữ liệu. Kiểm tra riêng lịch dự phòng và cảnh báo gói phần mềm của ảnh Grafana tùy chọn.
+- Thử kiểm tra chéo hai cột cấp cứu và thường. Lỗi tráo cột vẫn lọt vì tổng số túi giữ nguyên.
+- Chạy lại từ đầu trên phiên bản đã khóa. Khóa luận, 14 trang chiếu và kịch bản 15 phút đã có bản biên dịch. Nhóm em còn phải điền thông tin trường, khoa, đề tài, thành viên, giảng viên, phân công và căn cứ về quy trình bệnh viện.
+
+*Hệ thống chỉ dự báo ngày kế tiếp. Nhóm em chưa đánh giá đầy đủ dữ liệu đến muộn, khả năng chịu tải, an toàn truy cập hay hiệu quả khi áp dụng tại bệnh viện.*
+
+---
+
+## Phụ lục A · Năm cách vận hành trên cùng dữ liệu
+
+Cả năm cách bắt đầu với hồi quy phân vị tuyến tính học đến hết năm liền trước. Ở dòng đầu, nhóm em giả định có người kiểm tra mỗi thứ Hai. Mỗi dòng tiếp theo thêm một chức năng. Ký hiệu trong ngoặc dùng để tra bảng gốc và hình vẽ.
+
+| Cách vận hành | Tự kiểm tra mỗi tối | Hiệu chỉnh khoảng | Học lại mỗi 90 ngày | Xét thay mô hình |
+|---|:---:|:---:|:---:|:---:|
+| Kiểm tra mỗi tuần *(A)* | – | – | – | – |
+| **Mỗi tối *(S1)*** | Có | – | – | – |
+| Chỉnh khoảng *(S2)* | Có | Có | – | – |
+| Học lại *(B)* | Có | Có | Có | – |
+| Đầy đủ *(C)* | Có | Có | Có | Có |
+
+### Kết quả khi không đưa lỗi vào
+
+Pinball chấm ba mức dự báo (phân vị 10%, 50%, 90%). MAE là sai số tuyệt đối trung bình của mức giữa. Cả hai tính bằng túi, càng thấp càng tốt. Độ phủ là tỷ lệ ngày có số thật nằm trong khoảng, mục tiêu 80%.
+
+| Cách vận hành | Pinball 2018 | MAE 2018 | Độ phủ 2018 | Pinball 2019 | MAE 2019 | Độ phủ 2019 |
+|---|---:|---:|---:|---:|---:|---:|
+| Kiểm tra mỗi tuần | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
+| Kiểm tra mỗi tối | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
+| Chỉnh khoảng | 3,932 | 12,14 | 79,7% | 4,742 | 14,35 | 79,7% |
+| Học lại | 3,918 | 12,15 | 80,3% | 4,760 | 14,39 | 80,8% |
+| Đầy đủ | 3,918 | 12,15 | 80,3% | 4,772 | 14,37 | 79,7% |
+
+### Các phép so đặt trước
+
+Mức giảm pinball bằng điểm cách sau trừ điểm cách nêu trước, tính theo ngày trước khi làm tròn. Số dương có lợi cho cách nêu trước. Trong ngoặc là khoảng tin cậy 95% khi lấy mẫu lại theo cặp, từng khối 14 ngày. Khoảng chứa 0 nghĩa là chưa phân biệt được hai cách. “Trùng” nghĩa là hai cách cho cùng dự báo.
+
+| Cách đem so | Năm 2018 | Năm 2019 |
+|---|---:|---:|
+| Đầy đủ so với kiểm tra mỗi tuần | −0,013 [−0,040; 0,014] | 0,005 [−0,062; 0,132] |
+| Học lại so với kiểm tra mỗi tuần | −0,013 [−0,040; 0,014] | 0,016 [−0,064; 0,167] |
+| Đầy đủ so với học lại | Trùng | −0,011 [−0,077; 0,046] |
+| Kiểm tra mỗi tối so với mỗi tuần | Trùng | Trùng |
+| Chỉnh khoảng so với kiểm tra mỗi tối | −0,026 [−0,046; −0,002] | 0,035 [−0,039; 0,177] |
+| Học lại so với chỉnh khoảng | 0,013 [−0,006; 0,028] | −0,018 [−0,042; 0,008] |
+
+Năm 2019, khoảng tin cậy cho phép bản đầy đủ kém kiểm tra hằng tuần đến 1,30% hoặc hơn đến 2,77%. Ước tính sau khi xem kết quả, mức giảm phải khoảng 3,0% mới có 80% khả năng phát hiện. **Dữ liệu chưa đủ để kết luận hai cách ngang nhau.**
+
+Riêng bước chỉnh khoảng so với kiểm tra mỗi tối, gộp hai năm chọn 2017–2018, mức giảm là −0,019 [−0,035; −0,003]. Trước đó nhóm em chọn cửa sổ 56 ngày vì khi kết hợp với học lại 90 ngày trên mô hình khởi đầu, độ phủ năm 2018 tăng từ 76,4% lên 80,3%.
 
 <!-- Nguồn tổng hợp: report/bao-cao.tex, report/slides.tex, report/kich-ban.tex, docs/so-can-cu.md, docs/ket-qua-kiem-tra-do-ben.md. BC = report/generated, NC = reports/thesis_study, T = NC/robustness, G = NC/gaps. -->
 
 ---
 
-## Bắt đầu từ dữ liệu: những chuyện tưởng nhỏ nhưng phải chốt sớm
+## Phụ lục B · Dữ liệu và mức nền 90 ngày
 
-Toàn bộ kết quả định lượng trong đồ án dùng bộ dữ liệu công khai Zenodo 14651033: 1.460 ngày từ 2016 đến 2019, ghi nhu cầu tiểu cầu cấp cứu và thường cùng thời tiết. Nhu cầu tăng khá rõ qua các năm, trung bình từ 72,1 túi/ngày năm 2018 lên 82,6 túi/ngày năm 2019 (tệp gốc ghi “unit”, nhóm em gọi là “túi” và không quy đổi). Đọc bài báo cùng tác giả thì nhiều khả năng đây là một bệnh viện ở Nam Ninh, Trung Quốc, nhưng bản thân tệp dữ liệu không xác nhận địa điểm. Vì vậy, việc ghép lịch nghỉ lễ Trung Quốc thực ra là một giả định phải ghi nhớ khi đọc kết quả.
+Nhóm em dùng 1.460 ngày có số liệu từ Zenodo 14651033 (2016–2019). Tổng nhu cầu gồm tiểu cầu cấp cứu và thường. Nhóm em gọi “unit” là túi, không quy đổi. Bài báo cùng tác giả gợi ý địa điểm ở Nam Ninh, Trung Quốc. Tệp không xác nhận địa điểm nên dùng lịch nghỉ lễ Trung Quốc là một giả định.
 
-Cái khó đầu tiên xuất hiện ngay lúc mở tệp: **dữ liệu không có cột ngày**, mà tên cột thứ trong tuần còn bị lệch đi một ngày. Nhóm em chọn cách dựng lại lịch từ thứ tự dòng, đối chiếu ngược với thứ, tháng, năm và thà cho chương trình dừng ngay nếu lệch khớp còn hơn âm thầm đoán bừa.
+**Dựng lại lịch.** Tệp không có cột ngày, tên cột thứ trong tuần lệch một ngày. Nhóm em dựng ngày theo thứ tự dòng, đối chiếu với thứ, tháng, năm và dừng nếu lệch. Ngày 01/03/2019 thiếu số thật. Nhóm em mượn số cùng thứ tuần trước chỉ để tính biến cho ngày sau. Không dùng số điền để học, chỉnh khoảng hay chấm. Hai năm có 730 dự báo, 729 ngày có điểm.
 
-Cách kiểm tra chặt đó lộ ra ngay **một ngày bị thiếu: 01/03/2019**. Lúc đó phải chọn một đánh đổi quen thuộc: bỏ qua thì các biến trễ cho những ngày sau bị gãy, còn điền số giả vào chuỗi rồi mang đi học và chấm điểm thì tự làm méo kết quả. Nhóm em tách đôi hai việc: chỉ mượn số cùng thứ tuần trước để tính đặc trưng cho các ngày kế tiếp, tuyệt đối không dùng số điền để huấn luyện, chỉnh khoảng hay chấm điểm. Ngày thiếu vẫn có dự báo, nên hai năm chạy đủ 730 đêm nhưng năm 2019 chỉ chấm được 364 ngày.
+**Tách việc học và việc chọn.** Nhóm em dùng 2016 để học, 2017 để thêm lần lượt nhóm biến giảm pinball nhiều nhất rồi dò 12 bộ thông số mỗi mô hình, 2018 để chọn mô hình khởi đầu và cách vận hành. Nhóm em giữ nguyên quy tắc khi chấm 2019, nhưng đã từng xem dữ liệu năm này trước khi khóa giao thức.
 
----
+### Học lại giúp đến đâu khi thay cách dự báo?
 
-## Chuyện chọn đặc trưng, chọn mô hình — và cú “vỡ lẽ” về mức nền 90 ngày
-
-Nhìn lại, quyết định kỹ thuật làm thay đổi nhiều thứ nhất trong cả đồ án không nằm ở thuật toán phức tạp, mà nằm ở **cách đặt biến mục tiêu**.
-
-Lúc đầu nhóm em thử dự báo trực tiếp số túi. Khi nhu cầu nhích dần lên qua các năm, cách làm đó để lộ hai vấn đề: chọn biến và chấm mô hình trên cùng một năm làm kết quả trông đẹp hơn thực tế, còn các mô hình cây quyết định gặp khó khi nhu cầu vượt ra ngoài khoảng giá trị đã học ở quá khứ. Sau đó nhóm em làm lại cho rành mạch hai chỗ:
-
-- **Tách vai từng năm:** năm 2016 chỉ dùng để học; năm 2017 dùng để chọn biến (bắt đầu từ nhu cầu hôm trước và trung bình 7 ngày, thêm dần từng nhóm biến làm giảm điểm phạt pinball nhiều nhất cho tới khi không giảm nữa) rồi dò 12 bộ thông số cho từng mô hình; năm 2018 chọn mô hình khởi đầu và các thông số vận hành; năm 2019 giữ nguyên mọi quy tắc để đánh giá. Phải nói thẳng một giới hạn: vì nhóm em đã từng xem năm 2019 ở giai đoạn trước khi khóa giao thức, năm 2019 không còn là tập kiểm tra mù hoàn toàn.
-- **Dự báo phần lệch so với mức nền 90 ngày:** thay vì bắt mô hình học con số tuyệt đối, mô hình chỉ học phần chênh lệch giữa nhu cầu với trung bình 90 ngày gần nhất; lúc xuất dự báo thì cộng mức nền trở lại.
-
-### Ba điều làm nhóm em bất ngờ sau khi đổi cách làm
-
-**Thứ nhất, mức nền 90 ngày “ăn mất” gần hết lợi ích của việc huấn luyện lại.**
-Vì mức nền tự dịch theo mỗi tối, ngay cả một mô hình giữ nguyên hệ số cũng tự đuổi kịp một phần xu hướng tăng của nhu cầu. Nhóm em kiểm tra trực tiếp điều này bằng cách thử bỏ mức nền 90 ngày trên hồi quy phân vị tuyến tính và LightGBM (so học lại mỗi 90 ngày với học một lần trước khi chỉnh khoảng, lấy trung bình hai mô hình trên 2018–2019):
+Nhóm em so học lại mỗi 90 ngày với học một lần, trước khi chỉnh khoảng. Bảng lấy trung bình hồi quy phân vị tuyến tính và LightGBM trên 2018–2019.
 
 | Đại lượng cần dự báo | Mức giảm pinball khi học lại [95%], túi |
 |---|---:|
@@ -61,18 +173,53 @@ Vì mức nền tự dịch theo mỗi tối, ngay cả một mô hình giữ ng
 | Phần lệch so với mức nền 90 ngày | −0,007 [−0,026; 0,005] |
 | Chênh lệch giữa hai mức giảm (tính trước làm tròn) | **0,100 [0,049; 0,161]** |
 
-Đây là phép thử **duy nhất** trong sáu phép kiểm tra độ bền chính còn vững sau hiệu chỉnh nhiều phép so Holm (p = 0,00564). Thậm chí với LightGBM đã có mức nền, học lại định kỳ năm 2019 còn kém rõ ràng (−0,032 [−0,064; −0,006]). Một bài học khá thấm: đôi khi một thay đổi nhỏ ở cách biểu diễn dữ liệu lại gánh luôn phần lớn việc mà nhóm em tưởng cần một vòng retraining phức tạp.
+Chênh lệch 0,100 túi còn rõ sau khi hiệu chỉnh sáu phép so chính bằng phương pháp Holm (p = 0,00564). Riêng LightGBM đã có mức nền, học lại còn kém rõ trong năm 2019 (−0,032 [−0,064; −0,006]).
 
-**Thứ hai, ranh giới giữa các mô hình và bộ biến mỏng hơn nhóm em tưởng rất nhiều.**
-Hệ thống có bảy mô hình: bốn mô hình tuyến tính (Ridge, Lasso, Elastic Net, hồi quy phân vị tuyến tính) và ba mô hình cây (HistGBDT, LightGBM, XGBoost). Khi dùng mức nền 90 ngày, hồi quy phân vị tuyến tính đứng cuối năm 2017 nhưng lại có điểm thấp nhất năm 2018 (với nhịp học lại 30 ngày, dùng 18 cột gồm nhu cầu gần đây, thứ, ngày lễ, tuần sát lễ và thời tiết hôm trước). Nhưng khi so riêng từng cặp năm 2018, chỉ có LightGBM kém nó có ý nghĩa thống kê. Biến thời tiết cũng được chọn lại, đổi lại là hệ thống phải thu thập và duy trì thêm một nguồn dữ liệu dù mức cải thiện không lớn.
+**Nếu để mô hình lâu hơn?** Học đến hết 2016 rồi chạy ba năm, lấy trung bình bảy mô hình khởi đầu trên 2018–2019, học lại so với chỉnh khoảng đạt 0,012 [−0,022; 0,043]. Bản đầy đủ so với học lại đạt 0,008 [−0,036; 0,052], riêng 2019 là −0,021 [−0,110; 0,048]. Chỉ học lại trên 337 ngày gần nhất thì kém rõ chỉnh khoảng (−0,090 [−0,158; −0,026]). Tuổi mô hình và biến động từng năm vẫn đi cùng nhau.
 
-Khi nhóm em thử vét cạn **toàn bộ 64 tổ hợp biến** (giữ hai biến bắt buộc và ghép sáu nhóm biến còn lại) cho cả bảy mô hình, sự bấp bênh hiện ra càng rõ:
-- So với bộ chọn trên 2017, có **7/7 mô hình đổi bộ biến** nếu chọn trên 2018 và **6/7** nếu chọn trên 2019. Lấy mẫu lại năm 2017, chỉ 8,5% đến 34,2% số mẫu ra đúng bộ đang dùng.
-- Biết trước cả năm 2019 rồi mới chọn thì đương nhiên tìm được bộ thấp điểm hơn bộ đang dùng (giảm 0,051 [0,013; 0,112]), và cách thêm từng nhóm biến tìm đúng bộ thấp điểm nhất trong 64 tổ hợp ở cả bảy mô hình. Nhưng bộ chọn từ 2017 khi đem ra chấm năm 2019 so với chỉ hai biến bắt buộc cũng chỉ giảm 0,066 [0,008; 0,129], p sau Holm là 0,16960 — chưa đủ bằng chứng.
-- Nếu chỉ dùng quá khứ để tự chọn lại biến lúc vận hành (gộp hai năm), chọn lại theo lịch còn **kém rõ** bản đầy đủ (−0,020 [−0,042; −0,003]), còn chọn lại khi cảnh báo thì chưa phân biệt được (0,004 [−0,019; 0,027]). Vì vậy nhóm em quyết định không nhét bước chọn lại biến vào hệ thống vận hành.
+**Một giới hạn khác của các phép so.** Trong đợt rà riêng 93 phép so về mô hình, thông số và vận hành, nhóm em có đủ điểm từng ngày để tính lại 34 phép. Không phép nào trong 34 phép còn rõ sau khi hiệu chỉnh theo nhóm. 59 phép còn lại thiếu điểm từng ngày. Đợt rà này tách biệt với sáu phép chính ở trên.
 
-**Thứ ba, khi bày hết các mô hình ra so — kể cả mô hình cổ điển, học sâu và mô hình huấn luyện sẵn — cấu hình đầy đủ của nhóm em không phải là thấp điểm nhất.**
-Nhóm em đặt toàn bộ các cách dự báo vào một bảng để nhìn cho trung thực. Bảy dòng “học lại 90 ngày” giữ nguyên một loại mô hình; mọi dòng đều có hiệu chỉnh khoảng trừ mốc trung bình 7 ngày cộng phân vị sai số. Cột cuối lấy pinball của bản đầy đủ trừ đi pinball từng dòng năm 2019 (số dương nghĩa là dòng đó thấp điểm hơn bản đầy đủ; dấu gạch nghĩa là nhóm em không tính khoảng tin cậy 95% cho cặp so đó với bản đầy đủ).
+---
+
+## Phụ lục C · Thử kết hợp các phần
+
+### 216 bộ thông số cho kết quả sát nhau nhưng đổi hạng
+
+Nhóm em chọn từng thông số theo mục tiêu của nó. Chọn nhịp học thưa nhất chưa kém rõ nhịp thấp điểm nhất năm 2018 (90 ngày so với học một lần chỉ hơn 0,0009 [−0,0160; 0,0135]). Chọn cảnh báo 7/28 ngày để hạn chế số lượt so. Chọn chạy song song 28 ngày để chặn mô hình hỏng.
+
+Để xem có bỏ sót cách ghép nào tốt hơn, nhóm em thử sáu mức mỗi thông số. Bỏ các bộ trùng nhau khi tắt cảnh báo thì còn 186 cách. Điểm tính trung bình qua bảy mô hình khởi đầu trên dữ liệu đúng, không đo khả năng chặn mô hình hỏng.
+
+| Kết quả | 2018 | 2019 |
+|---|---:|---:|
+| Hạng của bộ đang dùng (90, 7, 28) | **10/186** | **81/186** |
+| Cao hơn điểm thấp nhất | 0,27% | 1,07% |
+| Chênh lệch từ đầu đến cuối bảng | 3,5% | 2,2% |
+
+Năm 2018, 129/186 cách chưa kém rõ cách đứng đầu. Tương quan hạng giữa hai năm chỉ 0,14. Bộ đứng đầu 2018 sang 2019 xếp thứ 44, chênh với bộ đang dùng 0,010 [−0,020; 0,029]. Nếu chỉ xét các bộ chạy song song ít nhất 28 ngày, bộ đứng đầu 2018 rơi xuống thứ 135 năm 2019 và kém rõ bộ đang dùng (−0,017 [−0,037; −0,002]).
+
+### Tám cách bật, tắt ba chức năng
+
+Với mỗi chức năng, nhóm em lấy trung bình qua bốn cách đặt hai phần kia và bảy mô hình khởi đầu.
+
+| Phần được bật | Mức giảm pinball 2018 [95%] | Mức giảm pinball 2019 [95%] |
+|---|---:|---:|
+| Chỉnh khoảng | −0,012 [−0,037; 0,013] | 0,058 [−0,030; 0,217] |
+| Học lại theo lịch | −0,001 [−0,018; 0,014] | −0,014 [−0,040; 0,006] |
+| Cảnh báo và xét đổi mô hình | 0,031 [−0,003; 0,078] | −0,013 [−0,039; 0,009] |
+
+Cả sáu khoảng tin cậy của mức giảm pinball đều chứa 0. Phần thấy rõ nhất vẫn là **độ phủ**: bật chỉnh khoảng kéo độ phủ trung bình từ 75,4% lên 79,4% năm 2018 và từ 72,5% lên 79,2% năm 2019.
+
+### 64 tổ hợp biến đầu vào cho từng mô hình
+
+Nhóm em giữ nhu cầu hôm trước và trung bình 7 ngày, thử mọi cách ghép sáu nhóm biến còn lại cho từng mô hình. So với 2017, có 7/7 mô hình đổi bộ biến nếu chọn trên 2018 và 6/7 nếu chọn trên 2019. Lấy mẫu lại năm 2017, chỉ 8,5% đến 34,2% số mẫu ra đúng bộ đang dùng.
+
+Chọn sau khi biết cả năm 2019 giảm 0,051 [0,013; 0,112]. Cách thêm từng nhóm tìm đúng bộ thấp điểm nhất ở cả bảy mô hình. Bộ chọn từ 2017 so với hai biến bắt buộc năm 2019 giảm 0,066 [0,008; 0,129], p sau Holm = 0,16960. Chọn lại theo lịch còn kém rõ bản đầy đủ (−0,020 [−0,042; −0,003]), chọn lại khi cảnh báo chưa rõ (0,004 [−0,019; 0,027]). Nhóm em giữ bộ biến cố định.
+
+---
+
+## Phụ lục D · Đối chiếu với các cách dự báo khác
+
+**Bản đầy đủ không có điểm thấp nhất năm 2019.** Bảy dòng học lại dùng một loại mô hình suốt năm. Mọi dòng đều chỉnh khoảng trừ mốc trung bình 7 ngày cộng phân vị sai số. Cột cuối lấy pinball bản đầy đủ trừ từng dòng trước làm tròn. Số dương có lợi cho dòng đó. Dấu gạch trong ngoặc nghĩa là chưa tính khoảng tin cậy cho cặp này.
 
 | Cách dự báo | Pinball 2018 | Pinball 2019 | So với bản đầy đủ năm 2019 [95%] |
 |---|---:|---:|---|
@@ -99,241 +246,118 @@ Nhóm em đặt toàn bộ các cách dự báo vào một bảng để nhìn ch
 | Prophet | 4,588 | 5,317 | −0,545 [−0,934; −0,110] |
 | ARIMA có biến ngoài | 4,024 | 4,949 | −0,177 [−0,340; 0,046] |
 
-Nhìn bảng này có vài điểm rất đáng nhớ:
-- Năm 2019, ba mô hình học lại đơn lẻ (HistGBDT, LightGBM, hồi quy phân vị), trung bình bảy mô hình, Chronos-Bolt Small/Base và Random Forest dự báo phần lệch đều thấp điểm hơn bản đầy đủ, nhưng mọi khoảng tin cậy tính được đều chứa 0 nên chưa phân biệt được.
-- **Chronos-Bolt** chỉ cần lịch sử nhu cầu, không dùng biến lịch hay thời tiết. Phép so chính với Tiny (hiệu chỉnh Holm chung với phép đổi tháng bắt đầu) cho p = 0,921, chưa phân biệt được với bản đầy đủ. Small và Base được thử thêm sau khi xem Tiny, và nhóm em chưa loại trừ khả năng các mô hình huấn luyện sẵn này từng thấy bộ Zenodo khi huấn luyện trước.
-- **Chi tiết dự báo phần lệch lặp lại ở mô hình ngoài:** LSTM dự báo thẳng (phép chính chọn theo 2017) kém bản đầy đủ rõ ràng năm 2019 (p = 0,017), nhưng chuyển sang dự báo phần lệch thì lại sát nút (−0,025). Khoảng của Prophet nằm hẳn dưới 0 nhưng chỉ là đối chiếu mô tả.
-- **ARIMA có biến ngoài** ban đầu gặp lỗi không hội tụ ở cả 60 lượt dò và 14 lượt học nhưng vẫn trả số. Sau khi xem kết quả, nhóm em giữ nguyên bậc, chuẩn hóa biến và chạy lại bằng SARIMAX: cả 14 lượt đều hội tụ, và điểm vẫn chưa thấy khác rõ so với cách ước lượng trong bảng hay với bản đầy đủ.
+Trong các dòng thấp điểm hơn bản đầy đủ năm 2019, mọi khoảng tin cậy tính được đều chứa 0. Nhóm em chưa phân biệt được bản đầy đủ với Chronos-Bolt, dù Chronos-Bolt chỉ dùng lịch sử nhu cầu. Phép chính với Tiny có p sau Holm = 0,921. Nhóm em thử thêm Small và Base sau khi xem Tiny, chưa loại trừ khả năng các mô hình này từng thấy dữ liệu Zenodo.
+
+LSTM dự báo thẳng kém rõ năm 2019 (phép chính chọn theo 2017, p = 0,017). Dự báo phần lệch thì chưa phân biệt được. Prophet chỉ là đối chiếu mô tả. ARIMA có biến ngoài không hội tụ ở 60 lượt dò và 14 lượt học. Sau khi xem kết quả, nhóm em giữ bậc, chuẩn hóa biến và chạy lại bằng SARIMAX. Cả 14 lượt hội tụ, điểm chưa khác rõ với dòng trong bảng hay với bản đầy đủ.
 
 <!-- report/bao-cao.tex mục 4.2, 5.1–5.8. BC/nc-bien.tex, nc-mo-hinh.tex, nc-so-lieu.tex. T/T12, T/stars/comparisons.csv, G/B, G/E. -->
 
 ---
 
-## Tách từng mảnh của MLOps ra thử: cái gì thật sự có ích?
+## Phụ lục E · Lúc nào nên đổi mô hình?
 
-Để không tự thuyết phục mình bằng cảm giác, nhóm em tách hệ thống thành năm bậc vận hành, mỗi bậc cộng thêm đúng một chức năng MLOps. Cả năm bậc cùng xuất phát từ mô hình hồi quy phân vị tuyến tính học đến hết năm liền trước (ở bậc đầu, nhóm em giả định có người kiểm tra số liệu mỗi thứ Hai).
+Nhóm em thử bốn mô hình tuyến tính (Ridge, Lasso, Elastic Net, hồi quy phân vị tuyến tính) và ba mô hình cây (HistGBDT, LightGBM, XGBoost). Khi dùng mức nền 90 ngày, hồi quy phân vị tuyến tính đứng cuối năm 2017 nhưng có điểm thấp nhất năm 2018 (với nhịp học lại 30 ngày, dùng 18 cột gồm nhu cầu gần đây, thứ, ngày lễ, tuần sát lễ và thời tiết hôm trước). Khi so từng cặp năm 2018, chỉ LightGBM kém hồi quy phân vị rõ ràng. Giữ biến thời tiết buộc nhóm em duy trì thêm một nguồn dữ liệu dù mức cải thiện nhỏ.
 
-| Cách vận hành | Tự kiểm tra mỗi tối | Hiệu chỉnh khoảng | Học lại mỗi 90 ngày | So và thay mô hình |
-|---|:---:|:---:|:---:|:---:|
-| Kiểm tra mỗi tuần *(A)* | – | – | – | – |
-| **Kiểm tra mỗi tối *(S1)*** | Có | – | – | – |
-| Chỉnh khoảng *(S2)* | Có | Có | – | – |
-| Học lại *(B)* | Có | Có | Có | – |
-| Đầy đủ *(C)* | Có | Có | Có | Có |
+### Một đợt tăng có thể làm thay đổi kết luận
 
-*(Các ký hiệu trong ngoặc chỉ để ai cần thì đối chiếu với tệp kết quả gốc và hình vẽ.)*
+Với mô hình khởi đầu đã chọn, bản đầy đủ không đổi lần nào năm 2018. Năm 2019 có 5 cảnh báo, 2 lần so và 2 lần đổi. Lần sang Lasso kém đi sau thử nghiệm, lần sang Ridge chỉ còn 13 ngày cuối năm để chấm.
 
-Cách hoạt động của từng lớp thêm vào: hiệu chỉnh hai cận dựa trên 56 sai số gần nhất; học lại định kỳ có cổng chặn giữ bản cũ nếu hai bản dự báo quá khác nhau; còn bản đầy đủ mở cảnh báo khi nhiều ngày vượt mức cao, so cả bảy mô hình, cho ứng viên chạy song song rồi mới xét thay.
+**Khi thử bảy mô hình khởi đầu, lợi thế năm 2018 đến từ đúng một đợt tháng 4/2018.** Khi cho chạy song song 14 ngày, mức 7 hơn tắt cảnh báo 0,042 [0,008; 0,090], nhưng p sau Holm là **0,231**. Bỏ đợt tháng 4/2018 đi thì cả năm không có lần đổi nào. Cũng nhờ đúng đợt đó mà cửa sổ so 28 ngày hơn trung bình 14, 56 và 84 ngày là 0,052 [0,021; 0,090].
 
-### Trên số liệu đúng: năm bậc gần như ngang nhau về độ chính xác
-
-Nhóm em chấm dự báo người dùng thật sự nhìn thấy bằng điểm phạt **pinball** (cả ba mức Q10, Q50, Q90) và **MAE** (sai số tuyệt đối trung bình của trung vị), tính bằng túi, càng thấp càng tốt. Khi so hai cách, nhóm em lấy điểm cách sau trừ điểm cách trước trên cùng ngày (trước khi làm tròn), nên **số dương có lợi cho cách nêu trước**. Khoảng tin cậy 95% tính bằng lấy mẫu lại theo cặp, từng khối 14 ngày để giữ tương quan các ngày gần nhau; khoảng nằm hẳn một phía của 0 thì nói “rõ ràng”, chứa 0 thì nói “chưa phân biệt được”.
-
-| Cách vận hành | Pinball 2018 | MAE 2018 | Độ phủ 2018 | Pinball 2019 | MAE 2019 | Độ phủ 2019 |
-|---|---:|---:|---:|---:|---:|---:|
-| Kiểm tra mỗi tuần | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
-| Kiểm tra mỗi tối | 3,906 | 12,14 | 76,7% | 4,777 | 14,35 | 72,3% |
-| Chỉnh khoảng | 3,932 | 12,14 | 79,7% | 4,742 | 14,35 | 79,7% |
-| Học lại | 3,918 | 12,15 | 80,3% | 4,760 | 14,39 | 80,8% |
-| Đầy đủ | 3,918 | 12,15 | 80,3% | 4,772 | 14,37 | 79,7% |
-
-Các phép so đặt trước (mức giảm pinball, tính bằng túi):
-
-| Cách đem so | Năm 2018 | Năm 2019 |
-|---|---:|---:|
-| Đầy đủ so với kiểm tra mỗi tuần | −0,013 [−0,040; 0,014] | 0,005 [−0,062; 0,132] |
-| Học lại so với kiểm tra mỗi tuần | −0,013 [−0,040; 0,014] | 0,016 [−0,064; 0,167] |
-| Đầy đủ so với học lại | Trùng | −0,011 [−0,077; 0,046] |
-| Kiểm tra mỗi tối so với mỗi tuần | Trùng | Trùng |
-| Chỉnh khoảng so với kiểm tra mỗi tối | −0,026 [−0,046; −0,002] | 0,035 [−0,039; 0,177] |
-| Học lại so với chỉnh khoảng | 0,013 [−0,006; 0,028] | −0,018 [−0,042; 0,008] |
-
-Phải thừa nhận luôn một giới hạn thống kê: cỡ mẫu một năm là không lớn. Khoảng tin cậy năm 2019 của bản đầy đủ so với kiểm tra mỗi tuần vẫn cho phép nó kém đến 1,30% hoặc hơn đến 2,77%; ước tính sau khi có kết quả cho thấy muốn có 80% khả năng phát hiện khác biệt thì mức giảm phải tới khoảng 3,0%. Nghĩa là “chưa phân biệt được” không có nghĩa là “bằng nhau”, chỉ là dữ liệu hiện có không đủ để khẳng định bên nào thắng.
-
-Nhóm em còn tự hỏi: **lỡ mô hình bị “già” lâu hơn một năm thì sao?** Học đến hết 2016 rồi chạy liền ba năm, tính trung bình qua cả bảy mô hình khởi đầu (gộp 2018–2019): học lại so với chỉnh khoảng chỉ đạt 0,012 [−0,022; 0,043], đầy đủ so với học lại đạt 0,008 [−0,036; 0,052] (riêng năm 2019 là −0,021 [−0,110; 0,048]). Thậm chí nếu giới hạn chỉ học lại trên 337 ngày gần nhất (bằng độ dài tập học 30/01–31/12/2016) thì học lại còn **kém rõ** chỉnh khoảng khi gộp hai năm (−0,090 [−0,158; −0,026]). Tuy vậy, phép thử này chưa tách rạch ròi được ảnh hưởng của tuổi mô hình và của biến động từng năm.
-
-### Có bỏ sót bộ thông số hay cách ghép phần nào tốt hơn không?
-
-Ban đầu nhóm em chọn ba thông số chính lần lượt từng cái một: nhịp học lại 90 ngày (chọn nhịp thưa nhất chưa kém rõ nhịp thấp điểm nhất năm 2018; so với học một lần lợi ích chỉ 0,0009 [−0,0160; 0,0135]), mức cảnh báo 7/28 ngày (ưu tiên ít lượt so), và thời gian chạy song song 28 ngày (ưu tiên chặn mô hình hỏng). Cách chọn tuần tự này hợp lý về mục tiêu từng phần, nhưng dễ bị nghi là bỏ sót một tổ hợp tốt hơn khi ghép chung.
-
-Nên nhóm em chạy thử toàn bộ **216 tổ hợp** (sáu mức cho mỗi thông số; bỏ phần trùng khi tắt cảnh báo thì còn **186 cách phân biệt**), tính trung bình qua bảy mô hình khởi đầu trên dữ liệu đúng (lưu ý phép này không đo khả năng chặn mô hình hỏng):
-
-- **Bộ đang dùng (90, 7, 28)** đứng thứ **10/186 năm 2018** nhưng rớt xuống **81/186 năm 2019**, cao hơn mức thấp nhất từng năm 0,27% và 1,07%.
-- Điều đáng chú ý hơn là **cả lưới rất phẳng**: từ đầu bảng đến cuối bảng chỉ chênh 3,5% năm 2018 và 2,2% năm 2019; riêng năm 2018 có tới 129/186 cách không kém rõ ràng cách đứng đầu.
-- **Thứ hạng gần như không đi tiếp sang năm sau:** tương quan hạng giữa 2018 và 2019 chỉ **0,14**. Cách đứng đầu năm 2018 sang 2019 tụt xuống thứ 44 (chênh với bộ đang dùng chỉ 0,010 [−0,020; 0,029]). Nếu lọc chỉ lấy những cách có chạy song song ít nhất 28 ngày, cách đứng đầu năm 2018 rớt xuống thứ 135 năm 2019 và kém rõ bộ đang dùng (−0,017 [−0,037; −0,002]).
-
-Nhóm em cũng thử **tám cách bật/tắt** ba phần của bản đầy đủ (trung bình qua bốn cách đặt hai phần kia và bảy mô hình khởi đầu):
-
-| Phần được bật | Mức giảm pinball 2018 [95%] | Mức giảm pinball 2019 [95%] |
-|---|---:|---:|
-| Chỉnh khoảng | −0,012 [−0,037; 0,013] | 0,058 [−0,030; 0,217] |
-| Học lại theo lịch | −0,001 [−0,018; 0,014] | −0,014 [−0,040; 0,006] |
-| Cảnh báo và xét đổi mô hình | 0,031 [−0,003; 0,078] | −0,013 [−0,039; 0,009] |
-
-Cả sáu khoảng tin cậy của mức giảm pinball đều chứa 0. Phần thấy rõ nhất vẫn là **độ phủ**: bật chỉnh khoảng kéo độ phủ trung bình từ 75,4% lên 79,4% năm 2018 và từ 72,5% lên 79,2% năm 2019.
-
-### Vậy giá trị thật sự của MLOps nằm ở đâu?
-
-Gom tất cả các kiểm tra lại, bức tranh thực tế khác hẳn tưởng tượng ban đầu của nhóm em: **MLOps không tỏa sáng ở chỗ kéo MAE hay pinball xuống thấp hơn, mà ở chỗ ngăn lỗi lan rộng, giữ độ phủ, chặn mô hình hỏng và truy ngược được mọi quyết định.**
-
-| Phần đã thử | Nhìn lại thấy sao? | Ghi chú / điều kiện đi kèm |
-|---|---|---|
-| Kiểm tra số liệu mỗi tối | **Có ích rõ** | So với kiểm tra mỗi tuần, với điều kiện có người sửa ngay trong tối |
-| Hiệu chỉnh khoảng | **Có ích cho độ phủ năm 2019** | Không đạt tiêu chí khuyên dùng khi gộp 2017–2018 vì pinball kém rõ |
-| Học lại theo lịch | **Chưa đủ bằng chứng** trên tiểu cầu | Mức nền 90 ngày đã gánh mất phần lớn lợi ích; trên hồng cầu nội bộ lại có ích rõ |
-| Cảnh báo, so bảy mô hình rồi đổi | **Chưa đủ bằng chứng** | Phần lợi năm 2018 dồn vào đúng một đợt tháng 4 |
-| Cổng chặn lệch lớn và chạy song song | **Có ích** khi đưa lỗi vào | Vẫn lọt một phần bản hỏng, nhất là khi sai lệch nhỏ |
-| Quay về bản trước, chạy lại, sao lưu | **Có ích** trong diễn tập | Chưa đo thời gian khôi phục thật trên AWS |
-| Lưu căn cứ từng đêm | **Có ích** cho truy vết | Bài thử truy vết hai bên đúng bằng nhau (14/15 câu) |
-| Bớt việc cho người | **Có ích** khi ít lỗi | Chưa đo giờ công thật; nhiều lỗi thì ngược lại |
-| Tiết kiệm thời gian máy | **Không** | Bản đầy đủ tốn máy hơn cả hai bản đầu |
-| Chọn bản đầy đủ vì dự báo sát hơn | **Chưa đủ bằng chứng** | Chưa có năm mới độc lập để kiểm tra |
-
-Ba điểm sáng rõ nhất mà nhóm em đo được:
-
-**1. Chặn số liệu sai trước khi nó làm hỏng chuỗi dự báo.**
-Mỗi tháng nhóm em cố ý đưa từng loại lỗi trong năm loại ở Hình 1 vào dữ liệu, giả định có người sửa ngay tối hôm đó. Chỉ cần thêm bước kiểm tra tự động mỗi tối, số dự báo bị lệch so với dữ liệu đúng giảm từ **304 xuống 90** năm 2018 và từ **228 xuống 0** năm 2019. Riêng 12 lần thử gõ thừa một số 0 năm 2018, tổng độ lệch tuyệt đối của trung vị giảm từ **4.328 túi** (kiểm tra mỗi tuần) xuống **36 túi** (kiểm tra mỗi tối) và **91 túi** (bản đầy đủ).
-
-![Ảnh hưởng của năm loại lỗi đến dự báo](../figures/bao-cao-2026-12-26/du-lieu-sai.png)
-
-*Hình 1. So sánh kiểm tra mỗi tuần (A), học lại (B) và đầy đủ (C) khi có người sửa ngay trong tối. Tổng của A qua cả năm loại lỗi năm 2018 là 6.125 túi. Hình không vẽ riêng bậc kiểm tra mỗi tối (S1).*
-
-Khi thử nạp cả tệp (20 tệp thử), hệ thống đọc đúng 2/2 tệp hợp lệ đã đổi định dạng, chặn 16/18 tệp cố ý làm sai (trong đó có một lần báo nhầm tuần; khi thiếu trọn tuần, ứng dụng yêu cầu đối chiếu với sổ có ngày) và để lọt 2 tệp — phần này dẫn thẳng sang một đánh đổi lớn ở phần sau.
-
-**2. Giữ độ phủ gần 80% mà không cần học lại.**
-Năm 2019, khi nhu cầu tăng, hai bản không chỉnh khoảng tụt độ phủ xuống **72,3%** [67,0; 77,7], riêng quý 1 chỉ còn **61,8%**. Thêm bước hiệu chỉnh theo 56 sai số gần nhất kéo độ phủ lên **79,7%** [74,2; 83,8] (quý 1 lên 79,8%), số ngày nhu cầu vượt mức cao giảm từ **54 xuống 39** ngày — trong khi trung vị giữ nguyên và không cần học lại một lần nào. Tuy vậy, độ phủ cả năm vẫn che bớt sự chênh lệch theo ngày trong tuần: bản đầy đủ năm 2019 đạt 90,4% vào thứ Hai nhưng chỉ 73,1% vào Chủ nhật.
-
-![Độ phủ theo cách vận hành](../figures/bao-cao-2026-12-26/do-phu.png)
-
-*Hình 2. Độ phủ mục tiêu 80% qua hai năm. Kiểm tra mỗi tuần (A) và mỗi tối (S1) có cùng độ phủ; hiệu chỉnh khoảng (S2) tự nó đã kéo độ phủ lên gần 80% mà không cần học lại.*
-
-**3. Chặn mô hình hỏng, phát hiện lỗi mã nguồn, khôi phục và truy vết.**
-- *Cổng chặn khi học lại:* hai bản cũ và mới cùng dự báo lại 28 ngày; nếu lệch nhau trung bình quá **2,596 túi** (phân vị 95% của độ lệch giữa các bản bình thường năm 2017) thì giữ bản cũ. Năm 2018, cổng chặn được **2.765/3.311** bản cố ý làm hỏng và **484/602** bản học từ số liệu sai, đổi lại chặn nhầm **2/301** bản bình thường.
-- *Chạy song song (shadow) trước khi đổi mô hình:* xét riêng bước chạy song song trên 6.923 bản hỏng (giả định 3.612 bản chỉ hỏng khi chạy thật đã qua bước so), tỷ lệ lọt giảm từ **60,4%** khi không chạy song song xuống **12,0%** ở 21 ngày và **11,2%** ở 28 ngày (776/6.923). Nếu xét cả điều kiện điểm phải thấp hơn ngay từ bước so (không cho phép kém 5%), trên 3.311 bản hỏng sẵn có 571 bản được đề xuất và 172 bản lọt qua cả 28 ngày (so với 1.143 và 369 nếu cho phép kém 5%); trên 3.612 bản chỉ hỏng lúc chạy thật thì hòa lúc so nên bị loại sạch (0 bản lọt, so với 604 khi cho phép kém 5%). Tính chung, bản đầy đủ để lọt **172/6.923** bản.
+- **Lần lượt khởi đầu bằng từng mô hình**, mức giảm pinball của bản đầy đủ so với học lại năm 2019 là −0,011 [−0,045; 0,014]. Qua hai năm có 10 lần đổi, 6 lần đủ 90 ngày chấm thì 5/6 đúng hướng, nhưng gộp các lần đổi gần nhau về cùng mô hình thì chỉ còn 2/3 đợt đúng hướng.
+- **Hạ ngưỡng cảnh báo.** Trong 8 đợt nhu cầu trung bình 28 ngày tăng từ 10% trở lên (cách nhau ít nhất 56 ngày) của 2018–2019, có 3 đợt không mô hình nào mở cảnh báo trong 56 ngày theo dõi. Nhưng hạ ngưỡng xuống 4/28, so 14 ngày và chạy song song 7 ngày thì năm 2019 so với bản đầy đủ cũng chỉ 0,042 [−0,025; 0,081] (chưa phân biệt được). Học lại ngay khi cảnh báo so với học lại theo lịch là −0,002 [−0,007; 0,006].
+- **Thử đổi tháng bắt đầu** (chạy từ đầu từng tháng năm 2018, chấm cùng 364 ngày năm 2019), ở cả 12 lịch, pinball của bản đầy đủ đều cao hơn bản học lại từ 0,008 đến 0,055 túi, dù mọi khoảng đều chứa 0 (riêng tháng 1 so với trung bình các tháng khác ở bản đầy đủ là −0,0001 [−0,0211; 0,0162], p sau Holm = 0,991).
+- **Thời gian máy.** Phát lại 365 đêm năm 2019 (chưa tính lần học đầu), kịch bản đơn giản của cách kiểm tra mỗi tuần chỉ mất **20,2 giây**. Đi qua cùng vòng lặp hằng đêm thì kiểm tra mỗi tuần mất 291 giây, kiểm tra mỗi tối mất 316 giây và bản đầy đủ mất **347 giây** (mới đo một lần).
 
 ![Ba thông số vận hành](../figures/bao-cao-2026-12-26/ba-nguong.png)
 
-*Hình 3. Ba thông số thử năm 2018 (in đậm là mức đang dùng). Cột bên phải xét riêng thời gian chạy song song; xét cả điều kiện bước so thì số bản lọt còn thấp hơn. Lưu ý trục pinball không bắt đầu từ 0.*
+*Ba thông số thử năm 2018. Bên phải chỉ xét bước chạy song song. Trục pinball không bắt đầu từ 0.*
 
-- *Cài 24 lỗi vào mã nguồn:* bộ kiểm thử bắt trước tiên 19 lỗi, đối chiếu cấu hình bắt thêm 4 lỗi. Lỗi duy nhất lọt qua cả hai là ghi nhiệt độ cao nhất vào cột thấp nhất — và nó bị chặn ngay đêm đầu vì hệ thống phát hiện dữ liệu quá khứ bị thay đổi.
-- *Quay về bản trước và khôi phục:* lệnh quay về mô hình cũ có hiệu lực từ dự báo kế tiếp nếu còn đủ hồ sơ và tệp mô hình (đã thử trực tiếp trên bản đầy đủ sau khi học lại; với bản học lại định kỳ thì suy ra từ mã dùng chung). Khi cố ý ngắt trước lúc ghi, cả năm cách đều thiếu dự báo tối đó nếu không chạy bù; trong diễn tập trên bản sao, không thể chạy lại ngay mà phải đợi đủ **15 phút** hết khóa và chắc chắn tiến trình cũ đã dừng, sau đó chạy lại thủ công cả 3 lần đều ra dự báo khớp trong **17–22 giây** (chưa tính thời gian phát hiện và chờ). Sao lưu lúc dừng ghi rồi khôi phục sang nơi trống khớp từng dòng và từng tệp trên cả SQLite lẫn PostgreSQL kèm kho tệp mô phỏng (mỗi bản 372 mã tra cứu, 136 mã có tệp riêng; cần nạp lại cấu hình ngoài bản sao lưu; chưa thử sao lưu khi đang ghi hay khôi phục trực tiếp trên AWS).
-- *Truy vết và chống rò rỉ tương lai:* ở kiểm tra mỗi tối, học lại và đầy đủ, cả 365 đêm mỗi năm truy ngược được dữ liệu, mã nguồn và mô hình; tính lại hai đêm mỗi cách mỗi năm đều khớp (chương trình đơn giản của cách kiểm tra mỗi tuần không lưu đủ). Thay đổi dữ liệu từ ngày dự báo trở đi ở 17 mốc thử không làm đổi kết quả của bảy mô hình, năm cách vận hành và lượt chạy đêm của bản đầy đủ (mốc chọn sau khi biết lịch học và đổi mô hình; phép này chưa kiểm tra bước chọn biến và thông số). Tuy nhiên, một chi tiết thú vị khi cho tác nhân AI làm bài thử truy vết: dùng hồ sơ hệ thống hay dùng tệp của cách đơn giản đều trả lời đúng **14/15 câu**, và đọc tệp đơn giản còn nhanh hơn — vì câu trả lời “không đủ căn cứ để biết” cũng được tính điểm đúng.
+---
+
+## Phụ lục F · Những lỗi hệ thống vẫn để lọt
+
+Nhóm em thử thiếu ngày, trùng ngày, số âm, số 0 thay ô trống và gõ thừa số 0. Riêng 12 lần gõ thừa số 0 năm 2018, tổng độ lệch tuyệt đối của mức giữa so với khi nhập đúng là 4.328 túi nếu kiểm tra mỗi tuần, 36 túi nếu kiểm tra mỗi tối và 91 túi với bản đầy đủ.
+
+![Ảnh hưởng của năm loại lỗi đến dự báo](../figures/bao-cao-2026-12-26/du-lieu-sai.png)
+
+*Hình so kiểm tra mỗi tuần (A), học lại (B), đầy đủ (C) khi có người xử lý trong tối. Tổng độ lệch của A qua cả năm loại lỗi năm 2018 là 6.125 túi. Hình không có dòng chỉ kiểm tra mỗi tối.*
+
+### Khi tổng vẫn hợp lý, sai từng cột có thể lọt qua
+
+Trong 20 tệp thử, hệ thống đọc đúng hai tệp hợp lệ đổi định dạng, chặn 16/18 tệp lỗi, có một lần chỉ sai tuần. Hai tệp lọt qua cho thấy hai giới hạn khác nhau.
+
+- **Gõ 60 thành 6** làm tổng giảm từ 66 xuống 12 túi. Nghiên cứu chỉ hỏi khi tổng bằng 0 hoặc trên 5 lần trung bình tối đa 90 ngày trước (ít nhất 28 ngày). Ngưỡng này không báo nhầm trong 1.068 ngày thật và bắt 1.031 lần gõ thừa số 0. Sau phép thử, nhóm em thêm ngưỡng dưới 1/5, lấy nghịch đảo của 5, chưa dò ngưỡng. Quy tắc này hỏi lại 9 ngày thấp nhưng đúng trong 2016–2019, trong đó 5 ngày thuộc 2018–2019. Xác nhận xong, cả 730 dự báo của bản đầy đủ đều khớp trong sai số cho phép.
+- **Tráo hai cột cấp cứu và thường** làm sai thành phần cả 902 ngày nhưng tổng vẫn đúng. Kiểm tra tổng vẫn để lọt lỗi này.
+
+**Công việc của người trực.** Năm 2019 khi không đưa lỗi vào, kiểm tra mỗi tuần cần 53 thao tác, bản đầy đủ cần 2. Nếu mỗi ngày thiếu đều phải hỏi và chạy lại thì hai bên hòa vốn ở 51 lỗi/năm. Với 60 lỗi, bản đầy đủ phát sinh 180 thao tác so với 120 của kiểm tra mỗi tuần. Nhóm em chưa đo số giờ làm hay tần suất lỗi thực tế.
+
+---
+
+## Phụ lục G · Đọc cảnh báo và kiểm tra mô hình
+
+### Độ phủ cả năm che khuất những ngày khó dự báo
+
+Năm 2019, độ phủ khi chỉ kiểm tra mỗi tối là 72,3% [67,0; 77,7], riêng quý I là 61,8%. Sau chỉnh khoảng, các tỷ lệ này lên 79,7% [74,2; 83,8] và 79,8%. Ngay cả bản đầy đủ cũng đạt 90,4% vào thứ Hai nhưng chỉ 73,1% vào Chủ nhật.
+
+![Độ phủ theo cách vận hành](../figures/bao-cao-2026-12-26/do-phu.png)
+
+*Hai cách kiểm tra cho cùng độ phủ. Chỉ cần chỉnh hai cận đã đưa độ phủ gần 80% trong năm 2019.*
+
+**Cảnh báo trên trang nói được gì?** Với cách khuyên dùng, tỷ lệ vượt cận trên là 14,8% khi trang ghi “Cần kiểm tra thêm” và 14,9% khi không báo. Vì thế nhóm em hiển thị sai số thường gặp, 28 ngày và tuần vừa qua, lịch sử theo tháng, ngày vượt cận và lý do cảnh báo. Người xem biết chuyện đã xảy ra. Chưa có căn cứ dùng cảnh báo này để chấm độ tin cậy cho ngày mai.
+
+### Hai lớp kiểm tra trước khi dùng một phiên bản mới
+
+**Học lại cùng loại mô hình.** Ngưỡng lệch 2,596 túi là phân vị 95% của độ lệch giữa các bản bình thường năm 2017. Năm 2018, bước này chặn 2.765/3.311 bản cố ý làm hỏng và 484/602 bản học từ số sai, đồng thời chặn nhầm 2/301 bản bình thường.
+
+**Đổi sang mô hình khác.** Khi đo riêng tác dụng của chạy song song, nhóm em giả định 3.612 bản chỉ hỏng khi chạy thật đã qua bước so. Trên 6.923 bản hỏng, tỷ lệ lọt từ 60,4% khi bỏ chạy song song xuống 12,0% ở 21 ngày và 11,2% ở 28 ngày (776 bản).
+
+Khi áp dụng cả điều kiện phải thấp điểm hơn từ bước so, chỉ **172/6.923** bản lọt qua cả hai bước. Trong 3.311 bản hỏng sẵn, 571 bản được đề xuất và 172 bản lọt. Trong 3.612 bản chỉ hỏng lúc chạy thật, tất cả hòa ngay bước so nên bị loại. Nếu cho phép kém 5%, hai nhóm có lần lượt 1.143 đề xuất với 369 bản lọt và 604 bản lọt ở nhóm chỉ hỏng khi chạy thật.
+
+---
+
+## Phụ lục H · Hệ thống lưu những gì sau mỗi đêm?
+
+![Kiến trúc hệ thống Bloodcast](../figures/bao-cao-2026-12-28/kien-truc.svg)
+
+*Trang nhập liệu chỉ ở máy cá nhân. Nhu cầu và thời tiết lấy từ Zenodo, ngày lễ từ lịch riêng. Trên AWS, nhóm em dùng lịch EventBridge và PostgreSQL. Sơ đồ triển khai chi tiết ở trang 3.*
+
+**Tại máy**, Docker Compose chạy cùng SQLite và Prefect. Trang nhập liệu mặc định tắt, có đăng nhập, cho nhập hoặc sửa theo ngày, nạp tệp, nhắc ngày thiếu và chỉ rõ dự báo nào dùng số đó. Nhóm em đưa mã và cấu hình vào ảnh ứng dụng. Môi trường chạy tự học mô hình trên dữ liệu của nó.
+
+**Trên AWS**, một máy EC2 phục vụ các trang liên tục. Mỗi tối Fargate lấy nguồn từ S3, chạy một ngày lịch sử rồi lưu bản sao. PostgreSQL trên RDS giữ trạng thái. Từ trang dự báo, nhóm em sang Grafana xem từng đêm, sai số, cảnh báo và trọn đợt chạy song song. Trên MLflow có hồ sơ và tệp mô hình, kể cả ứng viên bị từ chối.
+
+### Nhóm em đã thử lần ngược và khôi phục thế nào?
+
+**Lần ngược.** Thay dữ liệu từ ngày dự báo trở đi ở 17 mốc thử không làm đổi kết quả của bảy mô hình, năm cách vận hành và lượt chạy đêm đầy đủ. Các mốc chọn sau khi biết lịch học và đổi, chưa kiểm tra khâu chọn biến và thông số. Tác nhân AI dùng hồ sơ hệ thống hay tệp đơn giản đều trả lời đúng 14/15 câu. Đọc tệp đơn giản nhanh hơn, vì trả lời “không đủ căn cứ” cũng có thể đúng.
+
+**Khôi phục.** Lệnh quay về mô hình cũ có hiệu lực từ dự báo kế tiếp nếu còn hồ sơ và tệp. Nhóm em thử trên bản đầy đủ sau học lại, còn bản chỉ học lại dùng chung mã. Khi dừng ghi rồi khôi phục sang nơi trống, SQLite và PostgreSQL kèm kho tệp mô phỏng đều khớp từng dòng, từng tệp (mỗi bản 372 mã tra cứu, 136 mã có tệp riêng). Phải nạp cấu hình riêng. Chưa thử sao lưu trong lúc ghi.
+
+---
+
+## Phụ lục I · Các lỗi tìm được khi chuẩn bị triển khai
+
+### Một đêm bị ngắt có thể trông như đã chạy xong
+
+Trong cả ba lần ngắt đột ngột trước khi ghi, hệ thống giữ dấu nhận lượt 12 giờ. Chạy lại báo thành công nhưng không có dự báo, nhóm em phải xóa dấu bằng SQL. Nhóm em lưu thêm ngày dự báo cuối lúc nhận lượt để phân biệt đã ghi với chưa ghi.
+
+Sau khi đợi đủ 15 phút và kiểm tra tiến trình cũ đã dừng, cả ba lần chạy bù thủ công trên bản sao đều cho dự báo khớp trong 17–22 giây, chưa tính thời gian phát hiện và chờ. Không chạy bù thì cả năm cách đều thiếu dự báo khi bị ngắt trước lúc ghi.
+
+### Những lỗi khác lộ ra lúc chạy thử
+
+- **PostgreSQL.** Khi môi trường trỏ vào kho đang triển khai, chạy nhầm kịch bản nghiên cứu hay khởi tạo lại có thể xóa lịch sử và mô hình. Nhóm em buộc các kịch bản độc lập từ chối hoặc bỏ qua địa chỉ đó. Đường dẫn `/monitoring` cũng từng trả lỗi 500 vì coi địa chỉ PostgreSQL là tệp. Nhóm em sửa và thử các trang API trên cả hai hệ cơ sở dữ liệu.
+- **MLflow.** Tám tiến trình nền không dùng tới đẩy tác vụ thử ở máy chạm giới hạn 2 GiB của ECS. Tắt chúng đi còn khoảng 1 GiB. Khi MLflow lỗi giữa đêm, khóa ghi từng bị giữ lại và lỗi đóng kết nối che mất nguyên nhân. Nhóm em bảo đảm nhả khóa, giữ lại lỗi gốc.
+- **S3.** Lần nạp đầu bị chặn do thiếu quyền cho thư mục `versions/` lưu phiên bản dữ liệu. Nhóm em cấp quyền đọc và ghi, tiếp tục cấm xóa và kiểm lại bằng trình mô phỏng quyền của AWS.
+- **Giao diện.** Nhóm em sửa mã phản hồi 403 thành 501 để MLflow mở được tệp cục bộ. Biểu đồ chạy song song nay ghi rõ luôn hiện cả đợt và dùng ngày thật trên trục thời gian.
+- **Thử cài 24 lỗi vào mã.** Kiểm thử bắt trước 19 lỗi, đối chiếu cấu hình bắt thêm 4. Lỗi ghi nhiệt độ cao nhất vào cột thấp nhất lọt qua cả hai, đến đêm đầu mới bị chặn vì lịch sử thay đổi. Nhóm em chưa đo khả năng bắt lỗi tổng quát.
+
+### Trạng thái triển khai tại mốc ghi nhận
+
+Lịch tự chạy bật từ 27/12. Nhóm em dựng lịch sử đến 30/11/2019 và chạy thử ngày 01/12/2019. Bốn cảnh báo CloudWatch theo dõi quá 26 giờ chưa xong đêm nào, cơ sở dữ liệu còn dưới 2 GB, dịch vụ mất tín hiệu 10 phút và lỗi máy EC2. SNS gửi thư báo lỗi.
+
+Quét hằng tuần phát hiện cảnh báo mức cao ở ảnh Grafana tùy chọn. Nhánh cập nhật gói còn mở tại mốc báo cáo. Theo lần kiểm tra 27/12, GitHub đã có kết quả tổng hợp cho yêu cầu gộp mã nhưng chưa bắt buộc nhánh main phải đạt kết quả đó mới được gộp.
 
 <!-- BC/vh2018-chot-chinh-sach.tex, vh2019-chinh-sach.tex, nc-ra-soat-tung-phan.tex, nc-canh-bao.tex, nc-song-song.tex. T/T1, T/T2, T/T3, T/T4, T/T5, T/t6_pairs.csv, T/t8_faults.csv, T/t9_calibration.csv, T/o2_drill2_fixed.csv, T/o3_tracing.csv. G/C/G8_files.csv, G/C/G9_*.csv, G/D/g14_*.csv. -->
 
----
-
-## Những đánh đổi khó chịu nhất mà nhóm em phải chọn
-
-Làm đến giai đoạn này, nhóm em nhận ra hầu như mọi quyết định quan trọng trong MLOps đều không có phương án “được hết mọi bề”. Dưới đây là năm đánh đổi làm nhóm em suy nghĩ nhiều nhất.
-
-### Chặn dữ liệu sai vs. Trống dự báo, thêm thao tác — và lỗ hổng của việc chỉ kiểm tra tổng
-
-Lợi thế chặn lỗi ở phần trên đi kèm hai điều kiện rất thực tế:
-- **Phụ thuộc vào người trực:** nếu không ai xử lý trong tối mà chờ đến thứ Hai, hệ thống dừng phát dự báo để tránh đưa số sai — đổi lại năm 2019 mỗi loại lỗi làm **thiếu 48 dự báo**. Ngược lại, nếu ở quy trình thủ công cũng có người soi số liệu mỗi tối thì lợi thế tự động gần như không còn.
-- **Công việc của người dùng đảo chiều khi dữ liệu hay lỗi:** năm 2019 khi không đưa lỗi vào, kiểm tra mỗi tuần cần 53 thao tác còn bản đầy đủ chỉ cần 2. Nhưng nếu mỗi ngày thiếu đều phải hỏi và chạy lại thì hai bên hòa vốn ở mức **51 lỗi/năm**; khi đưa 60 lỗi vào, bản đầy đủ tốn thêm 180 thao tác so với 120 của cách kiểm tra mỗi tuần. Nhóm em chưa đo tần suất lỗi thật hay số giờ làm việc ngoài bệnh viện.
-
-Ngoài ra, có hai “vết nứt” rất đáng nhớ lộ ra khi thử lỗi:
-- **Gõ 4 thành 40 ngày 15/02/2018 lọt qua ngưỡng 5 lần mức thường.** Vì 40 vẫn trông bình thường, hệ thống cho qua. Điều bất ngờ là bản chỉ kiểm tra mỗi tối chỉ bị lệch **90 dự báo** rồi tự hết khi con số sai trôi khỏi mức nền 90 ngày, còn hai bản có học lại lại **học luôn con số sai đó** nên lệch kéo dài tới **319 dự báo**! Tự động học lại không phải lúc nào cũng an toàn hơn đứng yên.
-- **Hai tệp lỗi lọt qua trong bài thử 20 tệp:** một là *mất chữ số cuối* (từ 60 thành 6, tổng giảm từ 66 xuống 12 túi), hai là *tráo hai cột cấp cứu và thường* (cả 902 ngày sai thành phần nhưng tổng vẫn đúng). Lý do: nghiên cứu chỉ dừng khi tổng bằng 0 hoặc vượt **5 lần** trung bình tối đa 90 ngày gần nhất (cần tối thiểu 28 ngày; mức 5 không báo nhầm ngày nào trong 1.068 ngày thật và bắt 1.031 lần gõ thừa số 0). Sau khi thấy lỗi mất chữ số cuối, nhóm em thêm vào mã nguồn quy tắc hỏi lại khi tổng **dưới 1/5 mức thường** (lấy nghịch đảo của 5, chưa thử nghiệm chọn ngưỡng). Cần lưu ý sự khác biệt này khi đọc các bảng lỗi: quy tắc mới chưa nằm trong các lượt chạy nghiên cứu, sẽ hỏi xác nhận ở 9 ngày thấp nhưng đúng trong 2016–2019 (5 ngày thuộc 2018–2019), và xác nhận xong thì cả 730 dự báo của bản đầy đủ khớp trong sai số cho phép. Còn lỗi tráo hai cột cấp cứu/thường thì hiện tại vẫn lọt hoàn toàn.
-
-### Độ phủ 79,7% vs. Kỷ luật chọn cấu hình theo quy tắc đã khóa
-
-Đây là quyết định làm nhóm em lấn cấn nhất. Năm 2019, nhìn độ phủ của cách khuyên dùng tụt xuống **72,3%** trong khi bật hiệu chỉnh khoảng đưa ngay về **79,7%**, rất khó để không muốn bật nó lên.
-
-Nhưng nhóm em đã khóa quy tắc chọn khuyến nghị từ trước khi chấm 2019: một bước thêm vào chỉ được khuyên dùng nếu đạt tiêu chí ngay trên dữ liệu chọn (gộp 2017 và 2018). Hiệu chỉnh 56 ngày ban đầu được chọn vì trên mô hình khởi đầu có học lại 90 ngày năm 2018 nó kéo độ phủ từ 76,4% lên 80,3%. Thế nhưng khi tách riêng hiệu chỉnh khỏi học lại và gộp 2017–2018, nó làm **pinball kém rõ ràng (−0,019 [−0,035; −0,003])** — và để kéo độ phủ lên năm 2019, nó phải nới bề rộng khoảng từ **36,9 lên 45,7 túi**. Giữ đúng kỷ luật khoa học nghĩa là chưa khuyên dùng bước này, đồng thời ghi rõ đây là thứ đầu tiên cần cân nhắc lại khi có dữ liệu mới hoặc khi hỏi bệnh viện họ coi trọng độ phủ hay bề rộng khoảng hơn.
-
-### Cảnh báo và tự đổi mô hình: phản ứng nhanh vs. nhiễu và “bẫy một sự kiện”
-
-Trong bản đầy đủ, khi có ít nhất 7/28 ngày có số thật gần nhất vượt mức cao (và cách lần so trước ít nhất 28 ngày), hệ thống so cả bảy mô hình trên 28 ngày gần nhất; ứng viên phải thấp điểm hơn cả lúc so lẫn sau 28 ngày chạy song song (hòa thì giữ bản cũ).
-
-Khi bóc tách kỹ kết quả, nhóm em nhận ra căn cứ của phần đổi mô hình mỏng hơn kỳ vọng:
-- **Toàn bộ lợi thế năm 2018 đến từ đúng một đợt tháng 4/2018.** Khi chọn mức cảnh báo (trên bảy mô hình khởi đầu, chạy song song 14 ngày), mức 7 hơn tắt cảnh báo 0,042 [0,008; 0,090], nhưng p sau Holm là **0,231**. Bỏ đợt tháng 4/2018 đi thì cả năm không có lần đổi nào. Cũng nhờ đúng đợt đó mà cửa sổ so 28 ngày hơn trung bình 14, 56 và 84 ngày là 0,052 [0,021; 0,090].
-- **Trên mô hình khởi đầu đã chọn**, bản đầy đủ không đổi mô hình lần nào năm 2018. Năm 2019 nó mở cảnh báo 5 lần, so 2 lần và đổi 2 lần: lần sang Lasso hơn 2,0% lúc chạy thử nhưng lại kém 0,7% trong 90 ngày sau; lần sang Ridge chỉ còn 13 ngày cuối năm để chấm.
-- **Lần lượt khởi đầu bằng từng mô hình**, bản đầy đủ so với học lại năm 2019 là −0,011 [−0,045; 0,014]; qua hai năm có 10 lần đổi, 6 lần đủ 90 ngày chấm thì 5/6 đúng hướng, nhưng gộp các lần đổi gần nhau về cùng mô hình thì chỉ còn 2/3 đợt đúng hướng.
-- **Thử làm cho nhạy hơn cũng chưa rõ hơn:** trong 8 đợt nhu cầu trung bình 28 ngày tăng từ 10% trở lên (cách nhau ít nhất 56 ngày) của 2018–2019, có 3 đợt không mô hình nào mở cảnh báo trong 56 ngày theo dõi. Nhưng hạ ngưỡng xuống 4/28, so 14 ngày và chạy song song 7 ngày thì năm 2019 so với bản đầy đủ cũng chỉ 0,042 [−0,025; 0,081] (chưa phân biệt được); học lại ngay khi cảnh báo so với học lại theo lịch là −0,002 [−0,007; 0,006].
-- **Thử đổi tháng bắt đầu** (chạy từ đầu từng tháng năm 2018, chấm cùng 364 ngày năm 2019): ở cả 12 lịch, pinball của bản đầy đủ đều cao hơn bản học lại từ 0,008 đến 0,055 túi, dù mọi khoảng đều chứa 0 (riêng tháng 1 so với trung bình các tháng khác ở bản đầy đủ là −0,0001 [−0,0211; 0,0162], p sau Holm = 0,991).
-- **Cái giá về thời gian máy:** phát lại 365 đêm năm 2019 (chưa tính lần học đầu), kịch bản đơn giản của cách kiểm tra mỗi tuần chỉ mất **20,2 giây**. Đi qua cùng vòng lặp hằng đêm thì kiểm tra mỗi tuần mất 291 giây, kiểm tra mỗi tối mất 316 giây và bản đầy đủ mất **347 giây** (mới đo một lần).
-
-### Thành thật trên trang dự báo thay vì tạo “điểm tin cậy” giả
-
-Ban đầu nhóm em muốn trang dự báo báo được cho nhân viên biết *ngày mai có đáng tin không*. Nhưng khi đo thử năm 2019 trên cấu hình khuyến nghị, tỷ lệ ngày thực tế vượt mức cao là **14,8%** vào những ngày trang ghi “Cần kiểm tra thêm” và **14,9%** vào những ngày không báo — hầu như không phân biệt được.
-
-Vì vậy nhóm em chấp nhận một đánh đổi về trải nghiệm: **không tô vẽ chỉ số tin cậy cho ngày mai**. Trang dự báo chỉ đặt sai số thường gặp, sai số 28 ngày và tuần vừa qua cạnh nhau, kèm lịch sử theo tháng, những ngày vượt cận trên và lý do cảnh báo. Dòng “Chưa có cảnh báo sai số” được giải thích rõ là chỉ mô tả quá khứ. Tương tự, các cảnh báo khác ngoài vượt cận trên chỉ báo cho người trực xem chứ không tự động kích hoạt so hay đổi mô hình.
-
-### Khuyên bệnh viện dùng bản đơn giản, nhưng trên AWS vẫn chạy bản đầy đủ
-
-Lúc đầu chính nhóm em cũng thấy điều này hơi ngược nếu không giải thích rõ. Sau khi cân nhắc lại mục tiêu đề tài, nhóm em chọn tách bạch hai câu chuyện:
-- **Khuyến nghị sử dụng trên chuỗi tiểu cầu tương tự:** chỉ cần mô hình cố định cộng kiểm tra số liệu tự động mỗi tối, vì đó là bậc cao nhất vượt qua tiêu chí đã khóa mà ít rủi ro và dễ vận hành.
-- **Bản trình diễn trên AWS:** bật bản đầy đủ, bởi khóa luận là một bài trình diễn hệ thống MLOps hoàn chỉnh — nếu tắt hết học lại, cảnh báo, so mô hình và chạy song song thì phần lớn kiến trúc đã xây không bao giờ chạy trên môi trường thật.
-
----
-
-## Hệ thống thực tế và trạng thái trên AWS
-
-![Kiến trúc hệ thống Bloodcast](../figures/2026-12-28-fig-mlops-architecture.png)
-
-*Hình 4. Kiến trúc hệ thống tại máy và trên AWS. Trang nhập số liệu chỉ có ở bản tại máy. Nhu cầu và thời tiết lấy từ Zenodo, ngày lễ lấy từ lịch riêng.*
-
-### Vài lựa chọn kiến trúc và lý do đằng sau
-
-- **Đẩy mã nguồn và khai báo mô hình, không đẩy tệp mô hình đã học:** dữ liệu bệnh viện không được phép đi vào Git hay ảnh Docker, nên môi trường chạy tự huấn luyện trên dữ liệu của chính nó.
-- **Tách gọn môi trường phát triển và môi trường đám mây:** ở máy cá nhân nhóm em dùng Docker Compose, SQLite và Prefect cho gọn; khi lên AWS thì bỏ Prefect, tách thành một máy nhỏ chạy 24/7 phục vụ các trang cùng một tác vụ Fargate chạy mỗi đêm theo lịch EventBridge lúc 20:00 giờ Việt Nam (mỗi lượt tiến một ngày lịch sử), lưu trạng thái vào PostgreSQL trên RDS, sao lưu lên S3 sau mỗi đêm và báo lỗi qua CloudWatch + SNS. Đánh đổi là phải duy trì hai cách chạy, và trang nhập liệu (có đăng nhập, hỗ trợ nhập/sửa từng ngày hoặc nạp tệp, nhắc ngày thiếu và chỉ rõ dự báo nào dùng số đó) hiện mới chạy ở máy cá nhân (mặc định tắt), chưa đưa lên AWS.
-- **Mọi thứ nối nhau để soi ngược được:** từ trang dự báo có thể sang Grafana xem từng đêm chạy, sai số, cảnh báo và trọn đợt chạy song song; từ mỗi quyết định có thể sang MLflow xem hồ sơ lượt chạy và tệp mô hình, kể cả khi ứng viên bị từ chối.
-
-![Cây quyết định trong một đêm của bản đầy đủ](../figures/2026-12-28-fig-daily-decision-tree.png)
-
-*Hình 5. Một đêm vận hành của bản đầy đủ. Hệ thống hỏi khi tổng bằng 0, trên 5 lần hoặc dưới 1/5 mức thường. Lượt gọi dự phòng lúc 20:30 chưa bật trên AWS.*
-
-Trong Hình 5, *champion* là mô hình đang dùng còn *shadow* là ứng viên chạy song song để so với nó. Con số 2,6 túi trên hình là làm tròn từ ngưỡng 2,596 túi ở phần trên. Một chi tiết vận hành cần nhớ: hệ thống đăng ký bản học lại lên MLflow trước khi quyết định có dùng bản đó hay không.
-
-### Những lỗi bắt được và vá kịp trước khi đưa lên AWS
-
-Thay vì chỉ đếm số bài kiểm thử đạt, nhìn lại nhóm em thấy đáng giá nhất là những lỗi thật bị lộ ra trong lúc chạy thử kiểm thử, diễn tập sự cố và dựng thử trên ECS/AWS:
-
-- **Nguy cơ xóa sạch kho PostgreSQL đang triển khai:** khi biến môi trường trỏ vào PostgreSQL của hệ thống, chạy nhầm một kịch bản nghiên cứu hoặc khởi tạo lại sẽ xóa trắng lịch sử và mô hình đã đăng ký. Nhóm em khóa lại để các kịch bản độc lập từ chối hoặc bỏ qua địa chỉ này.
-- **MLflow chạm trần 2 GiB RAM ngay khi vừa bật trên ECS:** lúc chạy thử tác vụ ở máy, MLflow mặc định mở tám tiến trình nền không dùng tới nên ăn kín ngay mức 2 GiB; tắt phần này đi thì mức dùng giảm còn khoảng 1 GiB.
-- **Kẹt khóa ghi và che mất lỗi gốc:** khi MLflow gặp lỗi giữa đêm, hệ thống không nhả khóa ghi khiến đêm sau bị treo chờ và mất dòng ghi nhận khởi động, còn lỗi đóng kết nối lại đè mất lỗi thật. Đã sửa để luôn nhả khóa và giữ nguyên nguyên nhân gốc.
-- **Lên PostgreSQL và S3 mới lộ lỗi:** đường dẫn `/monitoring` ban đầu tưởng địa chỉ cơ sở dữ liệu là tệp cục bộ nên trả lỗi 500 (đã sửa và ép kiểm thử hỏi mọi trang API trên cả SQLite lẫn PostgreSQL). Vì ổ đĩa Fargate mất sạch sau mỗi đêm, nhóm em phải lưu cả phiên bản dữ liệu DVC và hồ sơ lên S3; ngay lần nạp đầu lên AWS đã bị chặn vì quyền IAM thiếu thư mục `versions/` (bài kiểm thử cũ cũng chép thiếu danh sách thư mục; đã mở quyền đọc/ghi nhưng vẫn cấm xóa và kiểm tra lại bằng trình mô phỏng quyền của AWS).
-- **Ngắt giữa đêm trước khi lưu dự báo thì khóa chết 12 tiếng:** trong cả ba lần diễn tập ngắt đột ngột ban đầu, hệ thống giữ dấu nhận lượt suốt 12 tiếng nên chạy lại vẫn báo thành công mà không tạo dự báo — phải vào SQL xóa tay. Sau khi sửa để lưu kèm ngày dự báo cuối, hệ thống cho phép tự chạy bù sau 15 phút mà không đụng SQL (vẫn bỏ qua nếu dự báo đã kịp lưu), đồng thời viết thêm lịch gọi dự phòng 20:30.
-- **Lỗi lộ ra lúc thử trang và thử tệp xấu:** thanh điều hướng chỉ đọc trả mã 403 thay vì 501 khiến MLflow không mở được tệp lưu ở thư mục cục bộ; biểu đồ chạy song song dễ làm người xem tưởng bộ lọc ngày bị bỏ qua (chú thích rõ và đổi trục sang ngày thật); và quy tắc kiểm tra dữ liệu ban đầu để lọt lỗi mất chữ số cuối (60 thành 6) cũng như đoán nhầm ngày khi thiếu trọn tuần (thêm mức hỏi dưới 1/5 và yêu cầu đối chiếu sổ ngày).
-
-### Tự động hóa và tình hình lúc chốt 28/12
-
-- **CI/CD và an toàn ảnh Docker:** GitHub Actions chạy kiểm thử tự động; quy trình dựng ảnh ứng dụng và Grafana có quét lỗ hổng bằng Trivy kèm lịch quét hằng tuần. Khi phát hành từ nhánh chính, hệ thống tự đẩy ảnh lên AWS, cập nhật các trang, cập nhật tác vụ đêm và tự kiểm tra lại (đổi hạ tầng hoặc nạp lại lịch sử làm riêng).
-- **Trạng thái thực tế trên AWS:**
-  - Lịch tự chạy bật từ ngày 27/12 (lịch sử dựng đến 30/11/2019, đã chạy thử ngày 01/12/2019).
-  - Bản có quy tắc hỏi tổng dưới 1/5 và xử lý tuần thiếu đã chạy trên AWS từ **17:50 giờ Việt Nam ngày 28/12**. Dịch vụ và bốn cảnh báo CloudWatch (quá 26 giờ chưa xong đêm nào, cơ sở dữ liệu dưới 2 GB trống, mất tín hiệu dịch vụ 10 phút, lỗi máy chủ EC2) đều bình thường.
-  - **Ba việc chưa chốt trên AWS:** chưa có kết quả lượt tự chạy lúc **20:00 tối 28/12**; lượt gọi dự phòng lúc **20:30** (tự bỏ qua nếu đêm đang chạy hoặc đã ghi dự báo) đã có trong mã nhưng **chưa áp dụng Terraform**; và đợt quét Trivy hằng tuần phát hiện cảnh báo mức cao trong ảnh Grafana — nhánh cập nhật các gói vẫn đang mở, chưa gộp.
-
 <!-- O1: infra/ecs/README.md, TRIEN-KHAI.md, CD.md, .github/workflows. Commits 9833747, 34d65e2, a731175, f3d6b13, df53b4c. Mốc triển khai PR #46 lúc 10:50 UTC và PR #47 ngày 28/12. BC/vh2019-nhan-trang.tex. -->
 
----
-
-## Thử nghiệm giao diện, tái lập và những chỗ nhóm em tự thấy còn thiếu
-
-Nhóm em muốn ghi thật rõ chỗ nào mới là giả lập, chỗ nào chưa làm thật, để không tự tạo cảm giác mọi thứ đã tròn trịa:
-
-- **Thử các trang mới dừng ở tác nhân AI và một lời kể lại:** trong năm lượt thử độc lập, tác nhân AI đóng vai nhân viên tự thao tác đều hoàn thành không đọc nhầm; hai lượt rà toàn trang không thấy sai số liệu (các lỗi giao diện lộ ra đã nêu ở phần trên). Ngoài ra có một điều dưỡng xem trang dự báo và nhận xét là “đủ tốt” — nhưng đây chỉ là lời kể lại từ một người, hoàn toàn không phải đánh giá người dùng tại bệnh viện.
-- **Tái lập nghiên cứu vẫn còn vướng:** khi cho hai tác nhân AI tự làm lại theo hướng dẫn, cả hai đều phải đọc thêm mã nguồn mới tìm ra lệnh chạy. Cả hai làm lại được năm 2018; sang năm 2019 thì lúc đó kho công khai thiếu nhãn phiên bản (`git tag`) của giao thức nên một tác nhân dừng lại, tác nhân kia tự gắn nhãn trên bản mã khác bản khóa và ra số khớp. Nay nhãn gốc và gói kết quả đã công khai, nhưng **chưa có lượt chạy độc lập nào kiểm lại từ đầu theo đúng [hướng dẫn tái lập](../tai-lap.md)** hiện hành.
-- **Giới hạn thống kê khi nhìn lại toàn bộ các phép so:** rà lại 93 phép so về mô hình, thông số và cách vận hành từ trước tới nay, nhóm em tính lại được 34 phép và **không phép nào còn rõ sau khi hiệu chỉnh nhiều phép so theo từng nhóm** (59 phép còn lại thiếu điểm từng ngày để tính lại). Các đợt đưa lỗi và diễn tập cũng chỉ nói được hệ thống phản ứng thế nào khi lỗi xảy ra, không cho biết ngoài thực tế lỗi đó hay gặp đến đâu.
-- **Giới hạn phạm vi:** hệ thống mới dự báo cho ngày kế tiếp; chưa đánh giá đầy đủ dữ liệu đến muộn, khả năng mở rộng sang chuỗi khác hay các lỗi khó phát hiện; chưa đo năng lực bắt lỗi tổng quát của bộ kiểm thử; chưa có đánh giá về tồn kho, chịu tải hay an toàn truy cập.
-- **Hồ sơ bảo vệ:** đã biên dịch khóa luận, 14 trang chiếu và kịch bản 15 phút (kèm phần hỏi đáp hội đồng), nhưng nhóm em vẫn phải tự điền thông tin trường, khoa, tên đề tài chính thức, thành viên, giảng viên, bảng phân công đóng góp và thêm căn cứ về quy trình thực tế tại bệnh viện.
-
 <!-- O3a: T/o3_reproduction.csv, o3_verification.csv. T6: T/t6_previous.csv. G1–G4, G7, G10–G13: docs/ket-qua-kiem-tra-do-ben.md mục 5. -->
-
----
-
-## Muốn xin ý kiến giảng viên và mấy việc sắp làm
-
-**Ba câu hỏi nhóm em đang muốn trao đổi:**
-
-1. Có nên tạo thêm các đợt nhu cầu tăng giả lập để đo xem khi nào học lại mới thật sự phát huy, hay chỉ nên giữ kết luận trên các đợt biến động có thật trong dữ liệu?
-2. Khi độ phủ của cách khuyên dùng tụt xuống 72,3% năm 2019 nhưng bước chỉnh khoảng lại làm pinball kém đi trên năm chọn, lúc thử trên dữ liệu mới nên ưu tiên tiêu chí nào hơn?
-3. Nếu muốn kiểm chứng thực tế với người nhập số liệu và người xem dự báo ở bệnh viện, cần đo thêm những gì để thuyết phục?
-
-**Mấy việc nhóm em sẽ làm tiếp:**
-
-1. Theo dõi bản đang chạy trên AWS đến hết ngày 26/01/2027 — ghi nhận số đêm chạy đúng giờ, số đêm lỗi, thời gian chạy và tách rõ đêm hết dữ liệu với đêm lỗi thật (kèm việc bật lượt dự phòng 20:30 nếu cần).
-2. Xử lý nhánh cập nhật gói Grafana cho cảnh báo Trivy và nghĩ cách kiểm tra chéo hai cột cấp cứu và thường để không bị lọt lỗi tráo cột.
-3. Thử chạy lại sạch từ đầu theo hướng dẫn tái lập trên bản mã đã khóa, rồi hoàn tất các phần thông tin nhóm em cần xác nhận trong bộ hồ sơ bảo vệ.
