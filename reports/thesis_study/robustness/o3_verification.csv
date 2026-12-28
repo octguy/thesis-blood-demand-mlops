@@ -1,0 +1,3 @@
+agent,year,history,nights,planned,passed,checks,study_days,scored_days,largest_difference,events,differences,export_sha256
+repro-1,2019,Production,365,365,19,19,365,364,0.0,15,0,4a4281c81ade4c053802c26458c0e82147075cd877ac1ab91e30380a01dea0d6
+repro-2,2018,Staging,365,365,19,19,365,365,0.0,10,0,94580df93e813e58c50a5d08b5cd93e4dc129f0567dfd92956fca8ea5589c075

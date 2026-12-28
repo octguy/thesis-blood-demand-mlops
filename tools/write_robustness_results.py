@@ -19,7 +19,6 @@ MODELS = {
     "xgboost": "XGBoost",
 }
 YEARS = (2018, 2019)
-GAP = "> **Chưa có kết quả.**"
 QR = "quantile_regression"
 
 
@@ -89,16 +88,36 @@ def detection(refs):
 power = f"Năm 2019, mức giảm có thể phát hiện với xác suất 80% là {detection(['A'])} khi so với A và {detection(['B', 'S2'])} cho C so với B hoặc B so với S2."
 selection = f"Bộ biến phụ thuộc mạnh vào năm chọn. Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ {repeat} tùy mô hình."
 verdict = "Không thêm chức năng chọn lại biến theo cảnh báo, kể cả ở trạng thái tắt. Không khuyến nghị bật."
-fault_status = "Đang thử lỗi phần mềm. Chưa có kết luận về nơi phát hiện lỗi."
-drill_status = "Chưa có báo cáo hoàn chỉnh về thời gian phục hồi."
+bugs = csv("t8_faults.csv").set_index("fault")
+first = bugs["first"].value_counts()
+fault_status = (
+    f"Trong {len(bugs)} lỗi đã cài, kiểm thử hành vi phát hiện trước tiên {first['tests']} lỗi, "
+    f"đối chiếu cấu hình phát hiện {first['file comparison']} lỗi và kiểm tra trong đêm phát hiện {first['night']} lỗi (F10)."
+)
+log_status = "Nhật ký AWS còn được thu thập đến hết 26/01/2027. Chưa kết luận về độ ổn định."
+drills = csv("o2_drills.csv").sort_values("repeat")
+fixed = csv("o2_drill2_fixed.csv").sort_values("repeat")
+retry = fixed.seconds_later_tick_to_forecast
+drill_status = (
+    f"Trên bản sao, sau khi sửa và đợi đủ 15 phút từ lúc nhận lượt, {fixed.exact_baseline.sum()}/{len(fixed)} lần thử "
+    f"cho dự báo khớp sau {n(retry.min())}–{n(retry.max())} giây kể từ lúc gọi lại. Trên AWS vẫn cần người gọi lại trong đêm."
+)
+repro_status = "Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag."
+traces = csv("o3_tracing.csv")
+runs = traces.drop_duplicates("run")
+trace_scores = pd.crosstab(traces.kit, traces.corrected_mark)
+trace_status = (
+    f"Hai bên hòa, mỗi bên đúng {trace_scores.loc['A', 'right']}/{trace_scores.loc['A'].sum()} câu. "
+    "Chỉ dùng tệp của A tốn ít bước và ít thời gian hơn. Hệ thống lưu thêm bằng chứng theo đêm."
+)
 
 
 def introduction():
     add(
         "# Kết quả kiểm tra độ bền của phương pháp",
-        "Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằng ngày của Zenodo 14651033. Nhóm đã biết kết quả chính của tiểu cầu năm 2018 và 2019 trước khi viết [giao thức kiểm tra độ bền](giao-thuc-kiem-tra-do-ben.md). Các phép thử này không thay đổi cấu hình vận hành.",
+        "Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằng ngày của Zenodo 14651033. Nhóm đã biết kết quả chính của tiểu cầu năm 2018 và 2019 trước khi viết [giao thức kiểm tra độ bền](giao-thuc-kiem-tra-do-ben.md). Nhóm giữ nguyên các lựa chọn dự báo. Sau diễn tập O2, nhóm đã sửa cách xử lý lượt chạy bị ngắt.",
         "## 1. Tóm tắt",
-        "**Chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.",
+        "**Trong sáu phép chính ★, chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.",
         table(
             ["Câu hỏi", "Kết quả"],
             [
@@ -138,20 +157,23 @@ def introduction():
                 ],
                 [
                     "T10. Có cần huấn luyện lại với hồng cầu?",
-                    "Huấn luyện lại giảm rõ pinball. Chưa đủ bằng chứng về độ phủ. Không xảy ra lần đổi mô hình nào.",
+                    "Huấn luyện lại giảm rõ pinball. Chưa đủ bằng chứng về tác động riêng của huấn luyện lại lên độ phủ. Không xảy ra lần đổi mô hình nào.",
                 ],
                 [
                     "T11. Phản ứng nhanh hơn có giúp không?",
                     "Chưa thấy lợi ích rõ của việc cảnh báo sớm hơn hoặc huấn luyện lại ngay.",
                 ],
                 ["T12. Có nên chọn lại biến?", selection + " " + verdict],
+                ["O1. Các đêm trên AWS có đúng giờ?", log_status],
                 ["O2. Mất bao lâu để phục hồi?", drill_status],
+                ["O3. Chỉ đọc hướng dẫn có đủ để tái lập?", repro_status],
+                ["O3. Hồ sơ nào giúp truy vết tốt hơn?", trace_status],
             ],
         ),
         "**Kết luận chung có thể bảo vệ.** Lợi ích của huấn luyện lại phụ thuộc vào chuỗi. Trên tiểu cầu, khi đã có mức nền tự cập nhật thì lợi ích tăng thêm chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Hệ thống cần đo liên tục hiệu quả từng bước.",
         "## 2. Cách làm chung cho tiểu cầu",
         "Giao thức được khóa lúc 14:48 UTC ngày 27/12/2026 sau hai lượt rà soát độc lập (28 điểm rồi 8 điểm, theo giao thức). Nhóm đã sửa nguy cơ dùng dữ liệu tương lai và một phép so thiên vị cho C trước khi chạy.",
-        f"Nhóm phát lại năm cách vận hành trên 2018 và 2019. Sai lệch lớn nhất so với dự báo đã lưu là {format(csv('verify/agreement.csv').max_abs_error.max(), '.2e').replace('.', ',')} túi. Ngày 01/03/2019 thiếu số thật. Giá trị của tuần trước chỉ dùng để tạo biến cho ngày sau. Ngày khuyết bị loại khi học, chỉnh khoảng, chấm và đếm ngày.",
+        f"Trong bản phát lại dùng để phân tích thống kê, nhóm chạy năm cách vận hành trên 2018 và 2019. Sai lệch lớn nhất so với dự báo đã lưu là {format(csv('verify/agreement.csv').max_abs_error.max(), '.2e').replace('.', ',')} túi. Ngày 01/03/2019 thiếu số thật. Giá trị của tuần trước chỉ dùng để tạo biến cho ngày sau. Ngày khuyết không được dùng để học, chỉnh khoảng hay tính số ngày có điểm. Hệ thống vẫn phát dự báo cho ngày đó.",
         "- **A** giữ nguyên mô hình, không chỉnh khoảng. **S1** thêm kiểm tra dữ liệu. **S2** thêm chỉnh khoảng dựa trên 56 sai số gần nhất.\n"
         "- **B** thêm huấn luyện lại mỗi 90 ngày. **C** còn theo dõi số ngày vượt cận trên. Khi có ít nhất 7 ngày vượt cận trong 28 ngày, hệ thống có thể so bảy mô hình. Ứng viên phải qua 28 ngày chạy thử song song trước khi thay mô hình đang dùng.\n"
         "- **Pinball** là điểm phạt dự báo phân vị, tính bằng túi. Điểm càng thấp càng tốt. Nhóm lấy trung bình ba phân vị 10%, 50% và 90% sau chỉnh khoảng, trừ T5 và T12.1–T12.5 dùng điểm trước chỉnh. **Chênh lệch dương có lợi cho phương án nêu trước.**\n"
@@ -428,7 +450,7 @@ def aging():
             ],
         ),
         "Nhóm chỉ có dữ liệu học từ 30/01 đến 31/12/2016 cho lần đầu. Năm 2017 đã dùng để chọn biến và thông số. Khi bước sang 2018, C giữ lịch sử điều chỉnh và mô hình đã chọn.",
-        f"C đổi mô hình {r4['switches']} lần trong {r4['independent_episodes']} đợt độc lập. Có {r4['switches_right']}/{r4['switches_judged']} lần và {r4['episodes_right']}/{r4['episodes_judged']} đợt đủ ngày đi đúng hướng. Cổng kiểm tra sẽ chặn {r4['gate']['would_be_blocked']}/{r4['gate']['refits']} lần huấn luyện lại.",
+        f"C đổi mô hình {r4['switches']} lần trong {r4['independent_episodes']} đợt. Có {r4['switches_right']}/{r4['switches_judged']} lần và {r4['episodes_right']}/{r4['episodes_judged']} đợt đủ ngày đi đúng hướng. Cổng kiểm tra sẽ chặn {r4['gate']['would_be_blocked']}/{r4['gate']['refits']} lần huấn luyện lại.",
         "**Câu có thể dùng.** Sau hiệu chỉnh, chưa phân biệt được B với S2 hoặc C với B khi gộp hai năm cuối. Không chỉnh khoảng thì độ phủ giảm qua các năm. Tuổi mô hình tăng cùng năm lịch nên chưa thể tách hai tác động. Trong phép so mô tả, B học trên toàn bộ quá khứ có lợi rõ so với chỉ học 337 ngày gần nhất.",
         "*Tệp:* `T4/comparisons.csv`, `T4/scores.csv`, `T4/switches.csv`, `T4/gate_2017.csv`.",
     )
@@ -646,6 +668,49 @@ def faults():
     )
 
 
+def software_faults():
+    assert bugs.index.is_unique and bugs.planted.eq("yes").all()
+    assert bugs.index[bugs["first"] == "night"].tolist() == ["F10"]
+    assert first.sum() == len(bugs) and set(first.index) == {
+        "tests",
+        "file comparison",
+        "night",
+    }
+    layers = [
+        ("Kiểm thử hành vi", "tests", bugs.test.notna().sum()),
+        ("Đối chiếu cấu hình", "file comparison", bugs.file_comparison.notna().sum()),
+        ("Kiểm tra hoặc dừng trong đêm", "night", bugs.night.notna().sum()),
+        ("Cổng huấn luyện lại", "refit_gate", bugs.refit_gate.notna().sum()),
+        ("So sánh và chạy thử song song", "shadow", "Không có lỗi riêng của ứng viên"),
+        (
+            "Cảnh báo mới cho người trong 28 đêm đầu",
+            "alert",
+            bugs.alert_28d.notna().sum(),
+        ),
+        (
+            "Kiểm chứng độc lập có huấn luyện lại",
+            "verify_refit",
+            bugs.verify_refit.eq("phát hiện").sum(),
+        ),
+    ]
+    add(
+        "### T8. Lỗi trong phần mềm được bắt ở đâu?",
+        "**Câu hỏi.** Lỗi nào lọt qua kiểm thử trước khi phát hành và lớp nào phát hiện tiếp?",
+        f"**Cách làm.** Một mô hình ngôn ngữ đã đọc mã nguồn nhưng chưa xem kiểm thử chọn {len(bugs)} lỗi. Nhóm khóa danh sách bằng mã băm rồi cài từng lỗi vào một bản sao riêng. Chỉ thử kịch bản phát hành ngày 01/07/2019, từ cùng trạng thái cuối tháng 6. Mỗi bản chạy trực tiếp với SQLite và MLflow cục bộ đến hết năm hoặc khi bị chặn.",
+        "**Bảng T8. Số lỗi phát hiện theo lớp**",
+        table(
+            ["Lớp", "Phát hiện đầu tiên", "Kể cả lỗi lớp khác đã bắt"],
+            [[label, first.get(key, 0), total] for label, key, total in layers],
+        ),
+        "**Cách đọc.** Cột “Phát hiện đầu tiên” chỉ tính mỗi lỗi một lần theo thứ tự lớp trong bảng. Cột cuối có thể trùng. Ở F21–F24, đối chiếu cấu hình là bằng chứng yếu hơn kiểm thử hành vi vì chỉ cho biết giá trị khác lựa chọn đã khóa. Chưa thể kết luận dự báo sai. Chỉ tính sai khác mới so với đối chứng vì chính đối chứng đã có lỗi thứ tự thời gian trong bước kiểm chứng.",
+        f"F10 ghi nhiệt độ cao nhất vào cột nhiệt độ thấp nhất. Cả {bugs.loc['F10', 'ci_checks']} mục kiểm tra trước phát hành đã chạy đều qua. Ngay đêm đầu, hệ thống từ chối chạy vì dữ liệu cũ thay đổi. Nếu bỏ phần kiểm tra trước phát hành, các lớp sau không phát hiện thêm gì ở {', '.join(bugs.index[bugs.first_without_ci == 'none observed'])}. Với F03, chương trình kiểm chứng dừng vì lỗi trước khi kết luận.",
+        "Trong T8, nhóm không chạy các kiểm tra cần Docker, PostgreSQL hoặc Terraform. Một đêm dừng vì lỗi cũng được ghi nhận, dù thông báo có thể chưa chỉ đúng nguyên nhân.",
+        f"**Câu có thể dùng.** Trong {len(bugs)} lỗi đã định trước, {first['tests'] + first['file comparison']} lỗi được phát hiện trước phát hành, trong đó {first['file comparison']} lỗi nhờ đối chiếu cấu hình. Lỗi còn lại khiến đêm đầu tiên từ chối chạy. Không lỗi nào trong danh sách lọt qua tất cả các lớp đã chạy.",
+        "**Không được viết.** “Kiểm thử hành vi bắt được mọi lỗi trước phát hành” hoặc “Hệ thống phát hiện được mọi lỗi phần mềm”.",
+        "*Tệp:* `t8_faults.csv`.",
+    )
+
+
 def calibration():
     yr9 = cal[cal.split == "year"]
     add(
@@ -717,7 +782,7 @@ def reaction():
 
     add(
         "### T11. Phát hiện và phản ứng nhanh hơn có giúp dự báo tiểu cầu không?",
-        "C chỉ đếm ngày vượt cận trên. Trong khi ứng viên đang chạy thử, cảnh báo có thể mở lại nhưng không bắt đầu phép so mới. Bản nhạy hơn cho phép so lại sau 7 ngày. Bản huấn luyện ngay giữ nguyên loại mô hình. Hai lần học do cảnh báo phải cách nhau ít nhất 28 ngày.",
+        "Để mở phép so mô hình, C chỉ đếm ngày vượt cận trên. Trong khi ứng viên đang chạy thử, cảnh báo có thể mở lại nhưng không bắt đầu phép so mới. Bản nhạy hơn cho phép so lại sau 7 ngày. Bản huấn luyện ngay giữ nguyên loại mô hình. Hai lần học do cảnh báo phải cách nhau ít nhất 28 ngày.",
         "**Bảng T11a. Chênh lệch với B, trừ dòng cuối** (trung bình bảy mô hình)\n\n"
         + table(
             ["Cách", "2018", "2019"],
@@ -940,14 +1005,157 @@ def hospital():
     )
 
 
-def closing():
+def recovery():
+    cases = {
+        1: "Nối lại PostgreSQL rồi chạy lại",
+        2: "Ngắt trước khi ghi, xóa dấu nhận lượt bằng SQL rồi chạy lại (trước sửa)",
+        3: "Quay từ mô hình 5 về mô hình 4",
+        4: "Tạm dừng rồi bật lại tự đổi mô hình",
+        5: "Nạp bản sao lưu vào hai kho trống",
+        6: "Lùi phiên bản phần mềm rồi đổi lại",
+    }
+
+    def times(values):
+        return " / ".join(n(x) for x in values)
+
+    rows = []
+    for case, group in drills.groupby("drill"):
+        later = times(group.seconds_full) if case in (4, 6) else "–"
+        rows.append(
+            [
+                cases[case],
+                times(group.seconds_first),
+                later,
+                f"{group.forecast_matches.sum()}/{len(group)}",
+            ]
+        )
+        if case == 2:
+            rows.append(
+                [
+                    "Ngắt trước khi ghi, đợi rồi gọi lại (sau sửa)",
+                    times(fixed.seconds_first),
+                    "–",
+                    f"{fixed.exact_baseline.sum()}/{len(fixed)}",
+                ]
+            )
+    history = pd.concat([drills, fixed]).historical_forecasts_unchanged
+    assert history.nunique() == 1 and drills.forecast_matches.all() and fixed.exact_baseline.all()
+    assert set(drills.drill) == set(cases) and fixed.drill.eq(2).all()
+    assert drills.groupby("drill").size().eq(len(fixed)).all()
     add(
         "### O1. Nhật ký vận hành trên Amazon Web Services (AWS)",
-        GAP,
+        "**Đang theo dõi.** " + log_status + " Nhóm sẽ báo số đêm đúng giờ, số đêm lỗi và thời gian mỗi đêm.",
         "### O2. Diễn tập phục hồi trên bản sao",
-        GAP,
+        "**Câu hỏi.** Khi xảy ra sự cố, người vận hành phải làm gì và mất bao lâu để đọc lại được dự báo đúng?",
+        f"**Cách làm.** Từ cùng bản lưu đến hết 30/11/2019, nhóm diễn tập {len(cases)} tình huống, mỗi tình huống {len(fixed)} lần trên một máy chủ dùng PostgreSQL và kho mô phỏng S3. Riêng tình huống ngắt tiến trình được thử lại sau khi sửa. Đồng hồ chạy từ lúc ngắt hoặc từ lệnh đầu tiên đến khi đọc được dự báo chính trong PostgreSQL. Người thực hiện biết trước các bước. Khi cần chạy đêm kế tiếp, nhóm lùi mốc nhận lượt để chạy ngay.",
+        "**Bảng O2. Thời gian tính bằng giây, theo thứ tự lần thử.** Hai cột thời gian cùng tính từ đầu. Dấu gạch ngang chỉ tình huống không cần chạy đêm kế tiếp.",
+        table(["Thao tác", "Đến dự báo đầu", "Đến dự báo kế tiếp", "Lượt khớp"], rows),
+        "**Cách đọc.** Khớp nghĩa là đúng theo mô hình cần dùng. Khi quay về mô hình 4, nhóm đối chiếu với phép tính riêng của mô hình này nên dự báo khác lần chạy bình thường của mô hình 5. Phép thử không đo sai số so với nhu cầu thật.",
+        f"**Ngắt ngay trước khi ghi dự báo.** Gọi lại ngay trả mã thành công nhưng không làm gì. Trước sửa, muốn chạy lại ngay phải kiểm tra kho rồi xóa dấu nhận lượt bằng SQL. Sau sửa, khi đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa, người vận hành có thể gọi lại mà không cần SQL. Tính riêng từ lần gọi lại đó đến khi có dự báo mất {times(retry)} giây. Thời gian từ lúc ngắt trong bảng bao gồm cả thời gian chờ thực.",
+        "Bản sửa [PR #43](https://github.com/octguy/thesis-blood-demand-mlops/pull/43) đã được hợp nhất và triển khai trên AWS. Lịch chỉ khởi chạy tác vụ một lần mỗi ngày lúc 20 giờ Việt Nam. Nếu tiến trình bị ngắt, muốn có lại dự báo trong đêm đó, người vận hành vẫn phải gọi lại.",
+        f"**Câu có thể dùng.** Trên bản sao, cả {len(history)} lượt đều cho dự báo khớp theo mô hình cần dùng và giữ nguyên {history.iloc[0]} dự báo cũ. Phép đo không bao gồm thời gian phát hiện và chẩn đoán sự cố bất ngờ, cũng không đợi sao lưu xong.",
+        "**Không được viết.** “AWS tự khôi phục sau 15 phút” hoặc “Mọi bản sao lưu đều nguyên vẹn”. Chỉ thử ngắt trước lúc ghi. Ở lần cuối sau sửa, PostgreSQL có đủ dấu vết của cả hai mô hình nhưng thiếu tệp truy vết riêng của mô hình chạy thử trong bản sao lưu mới.",
+        "*Tệp:* `o2_drills.csv`, `o2_drill2_fixed.csv`.",
+    )
+
+
+def reproduction():
+    values = csv("o3_reproduction.csv")
+    verified = csv("o3_verification.csv")
+    rows = []
+    for agent, col in (("repro-1", "repro_1"), ("repro-2", "repro_2")):
+        for year, group in values.groupby("year"):
+            if group[col].isna().all():
+                rows.append([agent, year, "Dừng vì thiếu tag", "–"])
+                continue
+            matched = group[col].round(3).eq(group.published)
+            for metric, digits in (("mae", 2), ("coverage_80_percent", 1)):
+                mask = group.metric.eq(metric)
+                matched[mask] = group.loc[mask, col].round(digits).eq(group.loc[mask, "published"])
+            metrics = matched[group.against.isna()]
+            pairs = matched.groupby([group.policy, group.against]).all()
+            assert metrics.all() and pairs.all()
+            rows.append([agent, year, f"{metrics.sum()}/{len(metrics)}", f"{pairs.sum()}/{len(pairs)}"])
+    add(
         "### O3. Tái lập và truy vết bởi tác nhân phần mềm",
-        GAP,
+        "#### O3a. Chỉ đọc hướng dẫn có đủ để tái lập?",
+        "**Cách làm.** Giao thức dự kiến ba tác nhân. Nhóm có kết quả của hai tác nhân bắt đầu từ bản công khai `34d65e2` và dữ liệu Zenodo. Với năm cách vận hành và mốc MA7 + ResQ, nhóm đối chiếu pinball, sai số tuyệt đối trung bình và độ phủ. Với từng cặp, nhóm so chênh lệch và hai đầu khoảng tin cậy theo [bảng 4a và 4b](meetings/2026-12-26-bao-cao-tien-do.md). Tính khớp đến chữ số đã công bố. Riêng repro-2 tự đối chiếu năm cách vận hành. Nhóm kiểm tra thêm mốc dự báo và các cặp so từ tệp tác nhân để lại.",
+        "**Bảng O3a. Kết quả sau khi tác nhân đọc thêm mã nguồn**",
+        table(["Tác nhân", "Năm", "Chỉ số khớp", "Cặp so khớp"], rows),
+        "**Nhận xét của cả hai tác nhân.** Hướng dẫn lúc đó chưa đủ để làm lại nghiên cứu. Cả hai phải tìm lệnh chạy trong mã nguồn và xử lý hai đường dẫn khác nhau đến tệp Zenodo. Kho công khai còn thiếu tag `prod2019-protocol-v2`. Tác nhân repro-2 dừng phép so năm 2019 tại đây. Tác nhân repro-1 tự tạo tag cục bộ ở bản đang có. Lượt này cho số khớp nhưng dùng commit khác bản khóa.",
+        "**Bảng O3b. Kiểm chứng lịch sử do từng tác nhân tự dựng và so với cách C**",
+        table(
+            [
+                "Tác nhân",
+                "Lịch sử",
+                "Đêm",
+                "Kiểm tra đạt",
+                "Ngày chấm",
+                "Độ lệch dự báo lớn nhất (túi)",
+            ],
+            [
+                [
+                    r.agent,
+                    f"{r.history} {r.year}",
+                    f"{r.nights}/{r.planned}",
+                    f"{r.passed}/{r.checks}",
+                    r.scored_days,
+                    f"{r.largest_difference:g}".replace(".", ","),
+                ]
+                for r in verified.itertuples()
+            ],
+        ),
+        "**Cách đọc.** Repro-1 phải tìm cách ghi phiên bản mã, xuất kho và kiểm chứng có huấn luyện lại. Năm 2019 có dự báo cho cả ngày thiếu số thật nhưng ngày đó không được chấm. Độ lệch trong bảng đo giữa lịch sử mới và kết quả nghiên cứu do cùng tác nhân tính. Gói bằng chứng Production gốc chưa công khai.",
+        "**Câu có thể dùng.** "
+        + repro_status
+        + " Sau phép thử, nhóm đã công bố tag gốc, tệp ZIP kết quả và [hướng dẫn mới](tai-lap.md). Các lượt trên chưa đánh giá hướng dẫn mới.",
+        "**Không được viết.** “Chỉ cần làm theo hướng dẫn cũ là tái lập được cả hai năm” hoặc “Đã kiểm chứng độc lập gói Production gốc”.",
+        "*Tệp:* `o3_reproduction.csv` (cột `repro_2` để trống năm 2019 vì chưa chạy được), `o3_verification.csv`.",
+    )
+
+
+def tracing():
+    assert not traces.duplicated(["run", "question"]).any()
+    assert traces.groupby("run").size().eq(5).all()
+    assert trace_scores.loc["A"].equals(trace_scores.loc["system"])
+    assert traces.groupby("run")[["kit", "run_steps", "run_seconds"]].nunique().eq(1).all().all()
+    rows = []
+    for kit, group in runs.groupby("kit"):
+        score = trace_scores.loc[kit]
+        rows.append(
+            [
+                "Chỉ tệp của A" if kit == "A" else "Hệ thống",
+                len(group),
+                score.right,
+                score.get("partial", 0),
+                score.wrong,
+                group.run_steps.sum(),
+                group.run_seconds.sum(),
+            ]
+        )
+    evidence = traces[traces.question.isin([2, 5])]
+    a = evidence[evidence.kit == "A"]
+    system = evidence[evidence.kit == "system"]
+    assert evidence.corrected_mark.eq("right").all()
+    assert a.label.eq("cannot_be_known").all() and system.label.eq("right").all()
+    add(
+        "#### O3b. Hồ sơ nào giúp trả lời câu hỏi truy vết?",
+        f"**Cách làm.** Nhóm mở {len(runs)} phiên mới của cùng mô hình Gemini 4 Neon để đọc hồ sơ dự báo năm 2019. Khác với thiết kế ghép cặp ban đầu, không phiên nào làm cả hai bộ. Mỗi phiên chỉ nhận một bộ hồ sơ và trả lời năm câu về mô hình, dữ liệu, thay đổi, sự cố và tính lại dự báo. Cách A có cả sổ kiểm tra tuần được dựng theo quy trình. Mô hình soạn đáp án cũng là mô hình làm bài. Một mô hình khác kiểm tra lại đáp án. Hai biến thể đề được phân không đều giữa hai bên.",
+        "**Bảng O3c. Điểm theo quy tắc đã định và tổng công việc của từng bên**",
+        table(["Hồ sơ", "Phiên", "Đúng", "Đúng một phần", "Sai", "Bước", "Giây"], rows),
+        "**Cách đọc.** "
+        + trace_status
+        + " Mỗi bước là một mục được đánh số, có thể gồm nhiều lệnh. Nhóm cộng thời gian tự ghi của từng phiên, kể cả chuẩn bị và kết thúc. Một số phiên dùng hệ thống còn thử huấn luyện lại ngoài yêu cầu.",
+        "Cả hai câu sai đều ở câu hỏi về sự cố ngày 09/03. Một phiên của A suy từ thiếu nhật ký ra không ai can thiệp. Một phiên dùng hệ thống phủ nhận mọi sự kiện trong tháng dù có bản ghi xác nhận ngày thiếu.",
+        f"**Mô tả bổ sung, không phải thước đo định trước.** Quy tắc chấm tính đúng cả câu trả lời “không thể biết” nếu tác nhân trả lời đủ phần kiểm tra được và chỉ ra bằng chứng thiếu. Ở câu 2 (dữ liệu có bị sửa hoặc xóa về sau) và câu 5 (căn cứ xác nhận dữ liệu và mã gốc), A trả lời như vậy cho phần này {a.label.eq('cannot_be_known').sum()}/{len(a)} lần. Hệ thống cung cấp bằng chứng {system.label.eq('right').sum()}/{len(system)} lần qua bản chụp DVC và mã băm gói phần mềm lưu cùng mô hình. Phạm vi xác nhận chỉ gồm các mốc và gói mã đã lưu.",
+        "**Câu có thể dùng.** Hai cách hòa điểm và đều tính lại được dự báo đã phát hành. Chỉ dùng tệp của A cần ít bước hơn trong các phiên này, còn hồ sơ hệ thống cho phép kiểm tra thêm nguồn gốc dự báo.",
+        "**Không được viết.** “Hai bộ hồ sơ có khả năng kiểm toán như nhau” hoặc “Nhân viên bệnh viện thao tác nhanh hơn với A”. Đây là các phiên của một mô hình, không có người dùng tham gia. Nhật ký do tác nhân tự ghi. Các phiên của A có tạo rồi xóa tệp đệm. Không có bản ghi công cụ độc lập để xác nhận mọi thao tác và việc cách ly.",
+        "*Tệp:* `o3_tracing.csv`. Các cột `run_*` chỉ tính một lần mỗi phiên.",
+    )
+
+
+def closing():
+    add(
         "## 4. Trả lời ngắn cho hội đồng",
         table(
             ["Nếu hội đồng hỏi", "Trả lời", "Mục"],
@@ -985,16 +1193,23 @@ def closing():
                 ],
                 ["Cảnh báo sớm hơn có giúp không?", "Chưa thấy lợi ích rõ trên chuỗi tiểu cầu.", "T11"],
                 ["Bộ biến có ổn định không?", selection + " " + verdict, "T12"],
-                ["Đã đo khả năng bắt lỗi phần mềm và phục hồi chưa?", fault_status + " " + drill_status, "T8, O2"],
+                ["Có lỗi nào qua hết kiểm thử trước phát hành?", fault_status, "T8"],
+                ["Đã đo độ ổn định trên AWS chưa?", log_status, "O1"],
+                ["Đêm bị ngắt có tự chạy lại không?", "Không. " + drill_status, "O2"],
+                ["Hướng dẫn cũ có đủ để tái lập?", repro_status, "O3a"],
+                ["Hệ thống có giúp trả lời đúng nhiều câu hơn?", trace_status, "O3b"],
             ],
         ),
         "## 5. Hạn chế phải nêu cùng kết quả",
         "- Các phép ★ xét chuỗi tiểu cầu công khai. Nhóm đã xem cả hai năm. Trước khi viết T5, nhóm đã thấy dự báo của mô hình cây thay đổi nhiều hơn mô hình tuyến tính khi huấn luyện lại trên năm 2018.\n"
         "- Khoảng tin cậy theo ngày phụ thuộc vào những đợt đổi đã xảy ra. Số đợt ít nên khoảng có thể quá hẹp. Thử nghiệm trước trong giao thức cho độ bao phủ khoảng 92–94% với khối 14 ngày. Mức ý nghĩa 5% chỉ gần đúng.\n"
-        "- Bảy mô hình là một tập cố định. Bản phát lại không thực thi cổng chặn huấn luyện lại. T3 và T4 đếm riêng các lần cổng sẽ chặn.\n"
+        "- Bảy mô hình là một tập cố định. Bản phát lại thống kê ở T3 và T4 chỉ đếm các lần cổng sẽ chặn huấn luyện lại. Khi thử lỗi phần mềm ở T8, cổng thực sự hoạt động.\n"
         "- T12 dùng cả các đối chiếu biết trước kết quả. Không dùng chúng để dự báo lợi ích khi vận hành. Sự khác nhau về thứ tự cột cũng ảnh hưởng việc chọn biến.\n"
         "- Với hồng cầu, các lượt chạy bắt đầu trước khi khóa giao thức. Phép so theo quy tắc đã khóa chỉ xét chuỗi ở bệnh viện này. Người đọc không thể kiểm tra số liệu riêng.\n"
-        "- T8 và O2 chưa có kết quả hoàn chỉnh. Chưa thể suy ra khả năng bắt lỗi phần mềm hay thời gian phục hồi thực tế.",
+        "- T8 chỉ xét danh sách lỗi đã chọn và đợt phát hành tháng 7. O2 diễn tập theo kịch bản trên bản sao, chưa đo thời gian phục hồi trên AWS. "
+        + log_status
+        + "\n"
+        "- O3 chỉ có hai lượt tái lập, đều cần đọc mã nguồn. Điểm truy vết chấp nhận câu trả lời có căn cứ về thiếu bằng chứng. Các phiên của cùng mô hình không cho biết người dùng sẽ làm nhanh hay chính xác đến đâu.",
         "## 6. Đưa vào khóa luận ở đâu?",
         table(
             ["Nội dung", "Vị trí đề xuất"],
@@ -1009,12 +1224,20 @@ def closing():
                     "Chương 6, phần vận hành",
                 ],
                 ["Đối chiếu bằng lời với hồng cầu tại bệnh viện", "Phần thảo luận và hạn chế"],
-                ["Lỗi phần mềm, diễn tập và tái lập (T8, O2, O3)", "Phần vận hành khi có kết quả"],
+                [
+                    "Lỗi phần mềm và diễn tập phục hồi (T8, O2)",
+                    "Chương 6, phần kiểm soát lỗi và khôi phục",
+                ],
+                [
+                    "Tái lập và truy vết (O3)",
+                    "Chương 6, phần bằng chứng vận hành. Đưa bảng chi tiết vào phụ lục.",
+                ],
+                ["Nhật ký AWS (O1)", "Bổ sung vào chương 6 sau khi kết thúc theo dõi"],
             ],
         ),
         "## 7. Chạy lại",
         "Để dựng lại tài liệu từ các bảng công khai đã lưu, chạy `python tools/write_robustness_results.py` ở thư mục gốc. Phần T10 chỉ chứa lời kết luận đã được phép công bố.",
-        "Để chạy lại các phép tính công khai, cần dữ liệu Zenodo, các dự báo và bằng chứng của nghiên cứu gốc. Chạy phần tập tin cậy mô hình và đối chiếu biến đã dò thông số trên máy giữ dự báo của T3 và T12.",
+        "Các lệnh dưới đây ghi lại cách nhóm tính các bảng thống kê. Ngoài dữ liệu Zenodo, chúng cần tag khóa giao thức độ bền không công khai, dự báo và bằng chứng của nghiên cứu gốc. Phần tập tin cậy mô hình và đối chiếu biến đã dò thông số cần dự báo của T3 và T12. Các lệnh này không cài lại lỗi T8, diễn tập O2 hay chạy các phiên O3.",
         "```bash\npython tools/run_robustness_study.py --stage all --workers 5 --references ~/thesis-runs\npython tools/robustness_statistics.py\npython tools/robustness_statistics.py --stage mcs\npython tools/check_robustness_predictors.py\npython tools/write_robustness_results.py\n```",
         "Các bảng nằm trong [thư mục kết quả](../reports/thesis_study/robustness/). Tệp `result.yaml` của từng bước phát lại ghi phiên bản mã, giao thức, dữ liệu và lệnh chạy. Tệp `result_statistics.yaml` ghi lệnh tạo các bảng thống kê.",
     )
@@ -1030,10 +1253,13 @@ if __name__ == "__main__":
     baseline()
     inference()
     faults()
-    add("### T8. Lỗi trong phần mềm được bắt ở đâu?", GAP)
+    software_faults()
     calibration()
     hospital()
     reaction()
     predictors()
+    recovery()
+    reproduction()
+    tracing()
     closing()
     OUT.write_text("\n\n".join(doc) + "\n")
