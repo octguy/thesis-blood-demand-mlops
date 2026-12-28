@@ -4,7 +4,6 @@
 \usepackage{fontspec,xcolor,setspace}
 \setmainfont{Liberation Serif}\setmonofont[Scale=0.88]{Liberation Mono}
 \onehalfspacing\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}\emergencystretch=3em
-\newcommand{\todo}[1]{{\color{red!75!black}\textbf{[TODO]} #1}}
 \newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
 \input{generated/nc-so-lieu}
 \input{generated/vh2018-chot-so-lieu}
@@ -17,26 +16,26 @@
 \newcommand{\hoi}[2]{\par\textbf{#1}\enspace #2}
 \begin{document}
 {\LARGE\bfseries Kịch bản thuyết trình Bloodcast}\par
-Đi kèm \texttt{slides.pdf}, 14 slide, dự kiến 15 phút, chưa đọc thử. Không đọc phần chữ nghiêng và phần chuẩn bị hỏi đáp. \todo{Xác nhận thời lượng hội đồng cho phép.}
+\textbf{15 phút cho slide 1--14.} Dừng ở slide 14. Chỉ mở slide 15--25 khi hội đồng hỏi. Chữ nghiêng là chỉ dẫn, không đọc thành tiếng.
 
-\textbf{Chuẩn bị.} Kiểm tra bằng \texttt{./demo status}. Có thể mở sẵn trang dự báo, Grafana, MLflow và Prefect của bản Docker Compose. Khi trình bày chỉ xem. \todo{Xác nhận tên đề tài, thông tin trang đầu và phân công.}
+\lam{Xác nhận tên đề tài, thông tin sinh viên, giảng viên và thời lượng trước buổi bảo vệ. Kiểm tra bằng \texttt{./demo status}. Có thể mở sẵn trang dự báo, Grafana, MLflow và Prefect trên Docker Compose.}
 
 \trang{1}{Mở đầu}{30 giây}
-Kính chào hội đồng. Em là \todo{họ tên}. Em xin trình bày Bloodcast, hệ thống dự báo nhu cầu tiểu cầu cho ngày kế tiếp. Nếu đã có một mô hình dự báo thì vận hành nó bằng MLOps giúp thêm được gì? Đó là câu hỏi chính của khóa luận.
+Kính thưa hội đồng, em xin trình bày Bloodcast, hệ thống dự báo nhu cầu tiểu cầu cho ngày kế tiếp. Nếu đã có một mô hình dự báo thì vận hành nó bằng MLOps giúp thêm được gì? Trên chuỗi tiểu cầu này, lợi ích rõ nhất là phát hiện lỗi trước khi phát dự báo, với điều kiện có người sửa kịp.
 
 \trang{2}{Bài toán và dữ liệu}{60 giây}
 Tiểu cầu có hạn dùng ngắn. Chuẩn bị thiếu thì có thể không đáp ứng được nhu cầu, còn nếu thừa thì có thể phải hủy. Bloodcast cung cấp dự báo để nhân viên tham khảo. Muốn tính lượng cần đặt còn phải biết tồn kho, hạn dùng và lịch cung ứng.
 
-Em dùng tổng nhu cầu cấp cứu và thường trong bộ công khai trên Zenodo. Đối chiếu với bài báo gốc, nhiều khả năng dữ liệu đến từ một bệnh viện ở Nam Ninh, Trung Quốc. Đây là nguồn khác với bệnh viện của đề tài. Em gọi một đơn vị trong tệp là một túi, không quy đổi.
+Em cộng nhu cầu cấp cứu và thường trong bộ tiểu cầu công khai của Liang và cộng sự trên Zenodo. Em gọi một đơn vị trong tệp là một túi, không quy đổi. Đây là nguồn khác với bệnh viện của đề tài.
 
-Dữ liệu năm 2016 dùng để học. Nhóm chọn biến và thông số trên năm 2017, chọn mô hình khởi đầu và cách vận hành trên năm 2018. Năm 2019 được phát lại theo giao thức cố định. Trước khi khóa giao thức, nhóm đã xem cả năm này trong lượt chạy của phiên bản cũ.
-\lam{Nếu được hỏi, nêu các lượt ngày 06/12 và 23/12/2026 trước khi khóa ngày 26/12/2026. Xem mục 6.1.}
+Dữ liệu năm 2016 dùng để học. Nhóm chọn biến và thông số trên năm 2017, chọn mô hình khởi đầu và cách vận hành trên năm 2018. Khi bắt đầu dự báo năm 2019, mô hình học từ 1\,067 ngày có đủ dữ liệu đến hết năm 2018. Nhóm phát lại từng ngày theo giao thức cố định. Trước khi khóa giao thức, nhóm đã xem cả năm này trong lượt chạy của phiên bản cũ.
+\lam{Nếu được hỏi, nêu các lượt ngày 06/12 và 23/12/2026 trước khi khóa ngày 26/12/2026. Xem giao thức 2019 v2 và slide 15.}
 
-\trang{3}{Người dùng xem được gì?}{50 giây}
-\lam{Chỉ vào dự báo ngày 30/11/2019, sau đó chỉ các ô đỏ ở hàng dưới.}
-Số dự kiến trên hình là trung vị. Mức thấp và mức cao tạo thành khoảng mà nhóm kỳ vọng sẽ chứa nhu cầu thật trong tám trên mười ngày. Nhân viên có thể xem sai số trung bình của 28 ngày có số thật gần nhất, xem ngày nào vượt mức cao và đối chiếu từng ngày theo tháng.
+\trang{3}{Khi nào cân nhắc vận động hiến máu?}{50 giây}
+\lam{Chỉ vào 98 túi và trung bình 7 ngày. Dùng ảnh này để minh họa một ngày chưa thấy tín hiệu tăng.}
+Đặt mình vào vị trí điều phối viên, em muốn biết có cần vận động hiến máu thêm không. Dự báo ngày 30 tháng 11 là 98 túi ở trung vị, thấp hơn mức trung bình 111 túi của tuần qua. Dù cận trên là 123 túi, em chưa có cơ sở nói nhu cầu dự kiến tăng.
 
-Khi trang ghi “Cần kiểm tra thêm”, trang cũng nêu lý do, chẳng hạn gần đây nhu cầu thường cao hơn mức đã báo. Câu này mô tả những gì đã xảy ra. Nó chưa cho biết ngày mai có vượt cận trên hay không.
+Nếu dự báo tăng, em sẽ kiểm tra tồn còn dùng được và lịch tiếp nhận trong cùng kỳ. Chỉ khi có nguy cơ thiếu sau đối chiếu, người phụ trách mới cân nhắc vận động. Các ô đỏ trên màn hình chỉ cho biết những ngày đã vượt cận trên.
 
 \clearpage
 \trang{4}{Một đêm với đầy đủ chức năng MLOps}{65 giây}
@@ -48,11 +47,11 @@ Dự báo, điểm, quyết định và căn cứ được ghi cùng một lần
 
 \trang{5}{Tách từng phần của MLOps}{80 giây}
 \lam{Chỉ từng cột của bảng. Mỗi dòng thêm một dấu tích.}
-Cả năm cách đều bắt đầu bằng hồi quy phân vị tuyến tính. Ở dòng đầu, nhóm giả định có người kiểm tra số liệu mỗi thứ Hai. Dòng thứ hai chuyển sang kiểm tra tự động mỗi tối và dừng để hỏi khi nghi có lỗi. Dòng thứ ba thêm bước chỉnh hai cận theo \so{nc/chinh} sai số gần nhất. Dòng thứ tư cho mô hình học lại mỗi \so{nc/nhip} ngày và giữ bản cũ nếu dự báo của bản mới lệch quá nhiều.
+Cả năm cách nhận cùng số liệu, cùng ngày và khởi đầu bằng cùng mô hình hồi quy phân vị. Mốc ML học một lần, có người kiểm tra số liệu mỗi thứ Hai. Dòng thứ hai chuyển sang kiểm tra tự động mỗi tối và dừng để hỏi khi nghi có lỗi. Dòng thứ ba thêm bước chỉnh hai cận theo \so{nc/chinh} sai số gần nhất. Dòng thứ tư cho mô hình học lại mỗi \so{nc/nhip} ngày và giữ bản cũ nếu dự báo của bản mới lệch quá nhiều.
 
 Ở dòng cuối, bản đầy đủ còn có thể đổi loại mô hình. Khi nhu cầu vượt cận trên ít nhất \so{nc/canh-bao} ngày trong 28 ngày gần nhất có số thật, hệ thống mở cảnh báo. Nếu đủ điều kiện, nó so bảy mô hình trên 28 ngày gần nhất có số thật. Ứng viên có điểm phạt thấp hơn sẽ chạy song song. Sau \so{nc/song-song} ngày có số thật, hệ thống chỉ thay nếu điểm của ứng viên vẫn thấp hơn. Hòa thì giữ bản cũ.
 
-Nhóm thử 64 bộ biến cho từng mô hình và tám cách bật, tắt ba chức năng của bản đầy đủ. Trong 216 tổ hợp thông số, cấu hình đang dùng từ hạng 10 xuống hạng 81, nhưng điểm chỉ cách mức thấp nhất khoảng một phần trăm năm 2019.
+Vì mỗi dòng chỉ thêm một bước, em có thể so hai dòng liền nhau để biết bước đó giúp gì. Muốn đo riêng lợi ích của học lại, em so dòng thứ tư với dòng thứ ba. Cả hai đều đã chỉnh khoảng.
 \lam{Chỉ cảnh báo vượt cận trên mới dẫn đến so mô hình. Sai số cao cũng làm đổi nhận xét trên trang. PSI chỉ báo người giám sát.}
 
 \clearpage
@@ -76,7 +75,7 @@ Khi thêm bước chỉnh khoảng, độ phủ lên \so{vh2019/S2/phu} phần t
 
 \clearpage
 \trang{8}{Khi số liệu sai}{90 giây}
-Nhóm thử riêng từng lỗi trên bản sao. Mỗi tháng, nhóm lần lượt thử thiếu ngày, trùng ngày, số âm, gõ thừa một chữ số 0 và ghi 0 vào ô trống. Mỗi lần thử đều có một lượt không lỗi để đối chiếu. Chỉ cần dự báo khác đi là nhóm tính một lần. Con số trong bảng là tổng qua các lần thử, không phải số ngày khác nhau trong năm.
+Nếu chưa thấy khác biệt khi số liệu đúng, kiểm tra số liệu có đáng làm không? Để trả lời, nhóm thử riêng từng lỗi trên bản sao. Mỗi tháng, nhóm lần lượt thử thiếu ngày, trùng ngày, số âm, gõ thừa một chữ số 0 và ghi 0 vào ô trống. Mỗi lần thử đều có một lượt không lỗi để đối chiếu. Chỉ cần dự báo khác đi là nhóm tính một lần. Con số trong bảng là tổng qua các lần thử, không phải số ngày khác nhau trong năm.
 
 \lam{Đọc cột 2019 trước. Bảng dùng quy tắc cũ, trước khi thêm kiểm tra tổng thấp ngày 28/12.}
 Năm 2019, nếu có người kiểm tra mỗi tuần thì có \so{vh2019-loi/A/weekly/sai} dự báo bị lệch. Khi có người sửa ngay trong tối, kiểm tra tự động mỗi tối chặn được mọi lỗi đã đưa vào. Nếu có người kiểm tra mỗi tối trước khi dự báo thì lợi thế đó mất đi. Nếu chờ đến thứ Hai mới trả lời, hệ thống có thể để thiếu dự báo trong lúc chờ.
@@ -86,82 +85,154 @@ Năm 2018, gõ 4 thành 40 vẫn lọt. Khi chỉ kiểm tra mỗi tối, số s
 \trang{9}{Vì sao phải thử lại trên từng chuỗi?}{80 giây}
 Mô hình giữ nguyên hệ số vẫn theo được một phần thay đổi của nhu cầu. Mỗi tối, hệ thống cập nhật trung bình của 90 ngày vừa qua. Mô hình chỉ dự báo phần lệch so với trung bình ấy, rồi cộng trung bình trở lại.
 
-Nhóm thử bỏ mức nền, dự báo thẳng nhu cầu, rồi đo lại lợi ích của học lại định kỳ. Gộp hai năm và hai mô hình, học lại giúp nhiều hơn khi dự báo thẳng. Lấy hai mức giảm pinball trừ nhau rồi mới làm tròn, ta được 0.100 túi. Đây là kết quả duy nhất còn rõ sau khi hiệu chỉnh Holm cho sáu phép so chính của vòng đầu. Các câu hỏi này được đặt ra sau khi nhóm đã biết kết quả ban đầu.
+Trong T5, nhóm bỏ mức nền ở cả biến đầu vào và đích dự báo, rồi đo lại lợi ích của học lại định kỳ. Gộp hai năm và hai mô hình, học lại giúp nhiều hơn khi dự báo thẳng. Lấy hai mức giảm pinball trừ nhau rồi mới làm tròn, ta được 0.100 túi. Đây là kết quả duy nhất còn rõ sau khi hiệu chỉnh Holm cho sáu phép so chính của vòng đầu. Các câu hỏi này được đặt ra sau khi nhóm đã biết kết quả ban đầu.
 
-Trên chuỗi hồng cầu tại bệnh viện, học lại định kỳ làm pinball giảm rõ ngay cả khi đã chỉnh khoảng. Nhóm chưa biết vì sao hai chuỗi khác nhau. Cần đo lại ở nơi áp dụng.
-\lam{Chỉ đối chiếu hồng cầu bằng lời. Không suy rộng sang bệnh viện khác.}
+Trên chuỗi hồng cầu tại bệnh viện, học lại định kỳ làm pinball giảm rõ ngay cả khi đã chỉnh khoảng. Khi thử thêm sau chỉnh khoảng trên tiểu cầu, lợi ích của học lại vẫn chưa rõ nếu đã có mức nền. Nhóm chưa thể quy khác biệt cho loại chế phẩm.
+\lam{Mốc 10 phút 10 giây. Nếu hội đồng hỏi, dùng slide 16 và 21. Chỉ đối chiếu hồng cầu bằng lời.}
 
 \clearpage
 \trang{10}{Nếu đổi sang LSTM thì sao?}{50 giây}
 Khi dự báo thẳng nhu cầu, LSTM có điểm phạt cao hơn bản đầy đủ năm 2019. Đây là phép so chính của đợt bổ sung. Nhưng khi dự báo phần lệch so với trung bình 90 ngày, LSTM gần bản đầy đủ ở cả hai năm và chênh lệch chưa rõ.
 
-Cả hai năm, trung bình cùng thứ, san bằng mũ ETS và AutoARIMA đều có điểm cao hơn bản đầy đủ. Riêng năm 2019, hai bản Chronos-Bolt trên hình, rừng ngẫu nhiên dự báo phần lệch và trung bình bảy mô hình có điểm thấp hơn bản đầy đủ. Cả bốn khoảng chênh lệch đều chứa số không.
+Cả hai năm, trung bình cùng thứ, san bằng mũ ETS và AutoARIMA đều có điểm cao hơn bản đầy đủ. Riêng năm 2019, hai bản Chronos-Bolt trên hình, Random Forest dự báo phần lệch và trung bình bảy mô hình có điểm thấp hơn bản đầy đủ. Cả bốn khoảng chênh lệch đều chứa số không.
 \lam{G15 khóa riêng sau vòng đầu. Với G6, Tiny có điểm cao hơn bản đầy đủ năm 2019, chưa rõ sau Holm.}
 
-\trang{11}{Chi phí vận hành}{50 giây}
-Nhóm xét chín khía cạnh riêng, không cộng điểm. Về công của người, kiểm tra tự động bớt việc định kỳ nhưng mỗi lần dừng lại cần có người xem, sửa và chạy lại. Chưa biết tổng thời gian nhân viên sẽ bỏ ra ở bệnh viện.
+\trang{11}{Chi phí máy và thao tác của người}{50 giây}
+Chạy riêng, chương trình ML mất \so{vh2019-loi/kich-ban/giay} giây cho các đêm năm 2019. Đưa cùng mô hình qua vòng lặp đã mất \so{vh2019/A/ca-nam} phút. Thêm kiểm tra mỗi tối mất \so{vh2019/S1/ca-nam} phút. Bật đủ chức năng mất \so{vh2019/C/ca-nam} phút. Vậy phần lớn chênh lệch đến từ chính vòng lặp.
 
-Về thời gian máy, chương trình đơn giản với kiểm tra mỗi tuần chạy các đêm năm 2019 trong \so{vh2019-loi/kich-ban/giay} giây. Nếu cũng cho chương trình đó đi qua cùng vòng lặp như những cách khác thì đã mất \so{vh2019/A/ca-nam} phút, so với \so{vh2019/S1/ca-nam} phút khi kiểm tra mỗi tối và \so{vh2019/C/ca-nam} phút ở bản đầy đủ. Mỗi số chỉ đo một lần. Bản đầy đủ còn cần duy trì bảy bộ biến và thông số.
+Trong kịch bản không thêm lỗi, kiểm tra hằng tuần cần 53 thao tác trong năm. Tự động hóa còn hai. Nhưng mỗi lần thiếu ngày lại tốn thêm ba thao tác thay vì hai, vì phải xem, sửa rồi chạy lại. Đây là số thao tác, chưa đo thời gian nhân viên bỏ ra.
+\lam{T7 tính cả ngày thiếu thật. Thời gian máy chỉ đo một lần, bỏ lần học đầu.}
 
 \trang{12}{Truy vết, làm lại và phục hồi}{75 giây}
 Nếu được hỏi vì sao có một dự báo cụ thể, em có thể tìm lại dữ liệu, mã nguồn và mô hình của đêm đó. Nhóm đã tìm được các căn cứ này cho mọi đêm trong cả hai năm ở ba cách là kiểm tra mỗi tối, học lại và bản đầy đủ. Chương trình đơn giản với kiểm tra mỗi tuần không lưu đủ các phiên bản ấy.
 
-Tìm được hồ sơ và tính lại con số là hai việc khác nhau. Nhóm chọn hai đêm mỗi cách mỗi năm để tính lại và đều khớp. Khi thử tái lập từ bản công khai, hai tác nhân phần mềm đều phải đọc thêm mã nguồn. Chỉ một tác nhân làm lại được năm 2019 sau khi tự tạo nhãn phiên bản trên một commit khác bản đã khóa.
+Tìm được hồ sơ và tính lại con số là hai việc khác nhau. Nhóm chọn hai đêm mỗi cách mỗi năm để tính lại và đều khớp. Trên AWS, tác vụ đêm chạy riêng trên Fargate, còn trang dự báo đọc kết quả đã lưu. Vì thế thêm người xem không đòi hỏi chạy lại mô hình. Tốc độ phát lại cũng chưa cho biết có thể phục vụ bao nhiêu người cùng lúc.
 
 Trong một phép thử riêng trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay chưa có dự báo. Sau khi sửa mã, người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại thủ công. Cả ba lần đều cho dự báo khớp. Đây là diễn tập có kịch bản, chưa đo thời gian phục hồi trên AWS.
 
 \clearpage
-\trang{13}{Giới hạn của kết quả}{55 giây}
-Nhân viên có thể nhìn lại sai số gần đây, nhưng các mức cảnh báo đã thử chưa cho thấy khả năng báo trước ngày nhu cầu vượt cận trên. Phép thử trên năm 2019 dùng quy tắc nhận xét cũ. Nhóm đã đổi quy tắc sau khi xem kết quả và chưa có đánh giá với người dùng.
+\trang{13}{Từ ngày mai đến tổng nhu cầu 7 hoặc 30 ngày}{55 giây}
+\lam{Chỉ vào hai dòng kết quả và giải thích vì sao phải chốt cùng một tối.}
+Giả sử tối 30 tháng 11, nhân viên cần lên kế hoạch cho tuần tới. Họ cần một con số cho cả bảy ngày đầu tháng 12, ngay tối nay. Nếu em cộng bảy dự báo phát từng tối, đến tối mùng hai em đã biết nhu cầu của hai ngày đầu. So như thế sẽ cho mô hình dùng thông tin mà nhân viên chưa có khi lập kế hoạch.
 
-Dữ liệu tiểu cầu chỉ có một nguồn. Nhóm đã xem cả hai năm trước khi đặt các câu hỏi về độ bền. Việc hiệu chỉnh thống kê không xóa được hạn chế đó. Lỗi nhập liệu là giả lập, chưa biết tần suất thật. Lượt chạy trên một máy cũng chưa cho biết toàn hệ thống có hoạt động ổn định trong một năm ở bệnh viện hay không.
+Ở đây, ngày đầu lấy đúng dự báo trên thẻ. Các ngày sau lấy trung bình cùng thứ của tám tuần đã qua. So với giữ nguyên trung bình bảy ngày gần nhất, sai số tổng giảm khoảng hai túi cho một tuần và 29 túi cho 30 ngày. Em chỉ chấm những kỳ đủ số thật. Các kỳ trùng nhau nhiều nên cần thử tiếp trên thời gian mới.
 
 \trang{14}{Khuyến nghị}{60 giây}
-Với chuỗi tiểu cầu này, em khuyên giữ nguyên mô hình và kiểm tra số liệu mỗi tối. Trong các phần thêm vào, chỉ kiểm tra số liệu mỗi tối đạt quy tắc đặt trước. Cần có người trả lời khi hệ thống dừng. Với cách này, mỗi dự báo đã có hồ sơ để truy lại.
+Với chuỗi tiểu cầu này, em khuyên giữ mô hình và kiểm tra số liệu mỗi tối. Chỉ bước kiểm tra đạt tiêu chí trên hai năm 2017 và 2018. Cần có người trả lời khi hệ thống dừng.
 
-Nhóm khóa khuyến nghị trước lượt chạy năm 2019. Ngày 27/12/2026, khi đã biết kết quả năm 2019, nhóm chọn bản đầy đủ cho AWS vì mục tiêu của khóa luận là trình diễn toàn bộ hệ thống MLOps. Chưa thấy bản này dự báo sát hơn cách chỉ kiểm tra mỗi tối.
+Nhóm khóa khuyến nghị trước lượt chạy năm 2019. Sau khi biết kết quả, nhóm chọn bản đầy đủ để trình diễn toàn bộ chức năng trên AWS. Chưa thấy bản này dự báo sát hơn cách chỉ kiểm tra mỗi tối.
 
-Điểm yếu cần xử lý trước là khoảng dự báo còn hẹp. Em đề xuất thử lại cách chỉnh khoảng trên dữ liệu mới, theo dõi cả độ phủ và pinball, và hỏi nhân viên xem họ hiểu và dùng thông tin này ra sao. Còn học lại có đáng làm hay không thì phải đo trên từng chuỗi. Em cảm ơn hội đồng và xin nhận câu hỏi.
+Nhóm mới thử trên một chuỗi tiểu cầu và chưa đánh giá với nhân viên bệnh viện. Em đề xuất thử lại cách chỉnh khoảng trên dữ liệu mới, theo dõi cả độ phủ và pinball. Còn học lại có đáng làm hay không thì phải đo trên từng chuỗi. Em cảm ơn hội đồng và xin nhận câu hỏi.
 
-\bigskip\hrule\bigskip
-\textbf{Ghi chú trước khi bảo vệ}\par
-\todo{Xác nhận lịch sử đã cài trên AWS và số đêm thực sự hoàn thành.}
+\lam{Dừng đồng hồ ở phút 15. Trước khi trình diễn AWS, xác nhận phân công hạ tầng, lịch sử đã cài và số đêm thực sự hoàn thành. Không dùng số đêm phát lại để mô tả thời gian hệ thống đã chạy trên AWS.}
 
-Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo cáo này. Hạ tầng và DevOps do \todo{họ tên thành viên phụ trách} đảm nhiệm. Đối chiếu phân công ở mục 1.4 và 4.11.
+\bigskip\hrule\medskip
+\textbf{Tra nhanh khi hội đồng hỏi}\par
+\begin{tabular}{@{}ll@{}}
+15\quad Nguồn và số mẫu học & 19\quad Biến thay đổi và sai số\\
+16\quad Lịch sử hay 337 ngày & 20\quad Tổng 7 hoặc 30 ngày, tránh rò rỉ\\
+17\quad Các mốc 90, 56, 28 ngày & 21\quad Tiểu cầu và hồng cầu\\
+18\quad Học lại hay tinh chỉnh & 22\quad So sánh ML và MLOps\\
+23\quad Hạ tầng và tải & 24\quad Vận động hiến máu\\
+25\quad Dữ liệu thuê xe & \\
+\end{tabular}
+\clearpage
+\singlespacing
+{\Large\bfseries Hỏi đáp về dữ liệu và thời điểm học lại}\par
+\trang{15}{Mô hình học từ nguồn nào, trong bao lâu?}{Zenodo 14651033}
+\hoi{Chính xác là tệp nào?}{Nhóm lấy \texttt{All16-19\_feature+demand.csv} của Liang và cộng sự, cộng hai cột D1 và D2. Tệp không có cột ngày. Nhóm dựng ngày theo thứ tự dòng và thứ trong tuần, rồi đối chiếu tháng và năm. Tên cột thứ bị lệch một ngày. Ngày thiếu 01/03/2019 là kết quả dựng lịch. Bài báo gợi ý nguồn ở Nam Ninh, Trung Quốc, nhưng Zenodo không xác nhận địa điểm.}
+
+\hoi{Vì sao không lấy đủ 366 ngày năm 2016?}{Bộ tạo biến dành 29 dòng đầu cho lịch sử theo quy tắc cửa sổ dài nhất 28 ngày cộng một. Nhãn đầu tiên là 30/01/2016. Trung bình nền dùng tối đa 90 ngày, chấp nhận từ 28 ngày lúc khởi động. Vì thế còn 337 nhãn năm 2016. Mỗi năm trọn vẹn sau đó thêm 365 nhãn, nên đầu 2018 có 702 và đầu 2019 có 1\,067. Đây là số mẫu khi bắt đầu từng lượt phát lại.}
+
+\hoi{Đến lần học lại đầu năm 2019 thì sao?}{Ví dụ, dự báo ngày 01/04 sau 90 ngày lịch chỉ thêm 89 nhãn thật, thành 1\,156 mẫu đến 31/03. Ngày 01/03 được điền tạm theo cùng thứ tuần trước để tạo biến. Không lấy số tạm làm nhãn, chấm điểm, chỉnh khoảng hay đếm ngày chạy song song.}
+
+\trang{16}{Cửa sổ trượt hay toàn bộ lịch sử?}{T4}
+T4 bắt đầu từ đầu năm 2017, chạy liền ba năm, lấy trung bình bảy mô hình khởi đầu. Giữ cùng nhịp học lại 90 ngày rồi đổi lượng dữ liệu. Cửa sổ 337 ngày lịch giữ độ dài bằng giai đoạn học ban đầu, có thể ít hơn 337 nhãn nếu thiếu ngày. Cửa sổ mở rộng giữ cả những mùa cũ. Với 729 ngày chấm được của hai năm cuối, giữ lịch sử giảm pinball 0.101 túi so với cửa sổ ngắn. Đây là so sánh mô tả, chưa tìm kích thước tối ưu. Khi so với giữ nguyên mô hình có chỉnh khoảng, mức giảm chỉ 0.012 và khoảng tin cậy chứa 0. Hai phép so trả lời hai câu hỏi khác nhau.
+
+\trang{17}{Vì sao chọn các mốc thời gian này?}{Nghiên cứu ngưỡng}
+\hoi{90 ngày có hai nghĩa gì?}{Mỗi tối, dịch cửa sổ trung bình một ngày để mô hình bám mức nhu cầu gần đây. Nếu bật học lại, cứ 90 ngày mới ước lượng lại hệ số. Trong các nhịp có học lại, đây là nhịp thưa nhất chưa kém rõ nhịp tốt nhất trên năm 2018 nên đỡ tốn công chạy.}
+
+\hoi{Vì sao 56 và 28?}{Dùng 56 sai số có số thật giúp độ phủ gần mục tiêu hơn trong phép chọn ngưỡng. Để so ứng viên, 28 ngày tương ứng bốn tuần nếu đủ dữ liệu. Sau khi chọn, chạy song song thêm 28 ngày có số thật vì đây là thời gian ngắn nhất có tỷ lệ lọt bản lỗi chưa cao hơn rõ so với 42 ngày trong phép thử lỗi. Chỉ thay khi pinball gốc thấp hơn. Hòa thì giữ.}
+
+\clearpage
+{\Large\bfseries Hỏi đáp về quyết định vận hành và dự báo dài hơn}\par
+\trang{18}{Khi nào can thiệp vào mô hình?}{Nghiên cứu một ngày}
+\hoi{Nếu độ phủ giảm thì học lại ngay?}{Em xem dữ liệu có nhập sai hay đổi cách ghi nhận không. Nếu trung vị vẫn sát nhưng khoảng quá hẹp, em thử chỉnh hai cận theo sai số mới, giữ nguyên mô hình. Khoảng rộng có thể tăng độ phủ nhưng làm tăng pinball nên phải theo dõi cả hai. Nếu sai số của trung vị tăng kéo dài sau khi kiểm tra dữ liệu, em so bản học lại với bản cũ trên những ngày kế tiếp. Đây là cách đánh giá đề xuất, không phải lệnh tự động theo sai số.}
+
+\hoi{Học lại khác tinh chỉnh thế nào?}{Học lại khởi tạo từ đầu. Tinh chỉnh giữ trọng số mạng và cập nhật bằng nhãn mới. Năm 2019, LSTM tinh chỉnh chỉ hơn bản học lại toàn bộ ở 5 trong 10 lần khởi tạo. Dự báo trung bình giảm pinball 0.00375 túi nhưng thêm bốn ngày vượt cận. Đây là phép thử riêng, bảy mô hình vận hành vẫn học từ đầu.}
+
+\hoi{Có phải lần học lại nào cũng chờ 28 ngày?}{Không. Với bản cùng loại học lại theo lịch, cấu hình vận hành so độ lệch dự báo cũ và mới trên 28 ngày lịch gần nhất. Nếu lệch trung bình quá khoảng 2.6 túi thì giữ bản cũ. Đây là kiểm tra thay đổi bất thường. Chạy song song dành cho ứng viên qua bước so bảy mô hình.}
+
+\trang{19}{Biến nào đổi và biến nào gây lỗi?}{PSI, T11, T12}
+Trong bản vận hành, PSI chỉ báo người giám sát. Trong chế độ thử, mỗi tuần nhóm so phân phối từng biến với 52 tuần trước. Độ nhạy là mức dự báo đổi khi thay riêng biến đó bằng số cùng thứ năm trước. Cần khoảng cách từ 0.40 và độ nhạy từ nửa túi trong hai lần liên tiếp, kèm pinball 28 ngày cao hơn mức khởi động trên 10\%. Chỉ mức nền đạt cả hai ngưỡng tối 28/10. Trong sáu lượt thử, chỉ bản này thắng sau 28 ngày. Mô phỏng dùng bản thắng trong 31 ngày tiếp lại tăng pinball 0.054 túi. Vì vậy hệ thống chỉ ghi đề nghị.
+
+\trang{20}{Dự báo tổng mà không nhìn trước}{Kỳ 7 và 30 ngày}
+Tối 30/11, mốc học muộn nhất cho tổng bảy ngày là 23/11, vì đã biết đủ số từ 24 đến 30/11. Với tổng 30 ngày thì mốc cuối là 31/10. Nếu thiếu một ngày, không lấy số điền tạm làm tổng thật. Hai kỳ liên tiếp có thể trùng nhiều ngày nên không thể coi các sai số là độc lập. Tổng các phân vị từng ngày thường khác phân vị của tổng. Cần kiểm tra độ phủ riêng cho mỗi kỳ.
+
+\trang{21}{Vì sao lợi ích khác nhau?}{T5 và đối chiếu T10}
+T5 đổi cả đầu vào và đích dự báo. Trước chỉnh khoảng, mức chênh về lợi ích học lại là 0.100 túi, khoảng 95\% từ 0.049 đến 0.161, $p$ sau Holm là 0.00564. Trong thử nghiệm thăm dò sau chỉnh khoảng trên cùng các ngày, chênh lệch còn 0.076 túi, khoảng 95\% từ 0.035 đến 0.129.
+
+\hoi{Do đầu vào hay đích dự báo?}{Giữ đầu vào đã trừ nền, chuyển sang học phần lệch làm lợi ích học lại giảm 0.151 túi. Với đầu vào gốc, mức giảm là 0.050 túi và khoảng chênh lệch chứa 0. Biến trễ gốc đã mang thông tin về mức nhu cầu. Tác dụng của cách đặt đích phụ thuộc vào đầu vào.}
+
+\hoi{Có thể kết luận cho hồng cầu không?}{Trên hồng cầu, học lại giúp giảm pinball rõ ngay cả sau hiệu chỉnh. Một bên rõ và một bên chưa rõ vẫn chưa chứng minh hai lợi ích khác nhau. Cần lặp cùng thiết kế ở từng nơi rồi so trực tiếp mức giảm tương đối để tránh khác thang đo. Chưa thể quy chênh lệch cho loại chế phẩm.}
+
+\lam{Đối chiếu T5, T10 và phân tích thăm dò trong \texttt{docs/khac-biet-giua-hai-chuoi.md}.}
+
+\clearpage
+{\Large\bfseries Hỏi đáp về lợi ích, hạ tầng và điều phối}\par
+\trang{22}{So sánh ML với MLOps thế nào cho công bằng?}{Phát lại 2019 v2}
+\hoi{Hai bên có dùng cùng dữ liệu?}{Có. Mốc ML giữ mô hình ban đầu và có người kiểm tra mỗi thứ Hai. Trong lượt không đưa lỗi, nhóm đặt mốc này vào cùng vòng lặp để kiểm soát điều kiện chạy. Kiểm tra mỗi tối cho cùng dự báo với mốc ML ở mọi ngày. Bật đủ chức năng chỉ giảm pinball \so{vh2019/C-A/dau} túi, khoảng tin cậy 95\% \so{vh2019/C-A/khoang}. Chưa phân biệt được hai cách. Độ phủ gần mục tiêu hơn nhưng khoảng rộng hơn.}
+
+\hoi{Vậy 228 dự báo lệch là gì?}{Đó là tổng số dự báo khác lượt không lỗi của chính cách đó qua 60 lần thử riêng. Mỗi lần chỉ đưa một lỗi. Khi có người sửa ngay, kiểm tra mỗi tối chặn được các lỗi thử năm 2019. Nếu người kiểm tra thủ công cũng xem trước mỗi lần phát thì lợi thế mất đi. Năm 2018 vẫn có lỗi lọt. Tần suất lỗi thực chưa biết.}
+
+\hoi{Vì sao có hai thời gian cho cùng mốc ML?}{Đo chương trình chạy riêng cho biết chi phí của giải pháp tối giản. Chạy mốc ML qua cùng vòng lặp có thêm các bước kiểm tra, lưu phiên bản và ghi bằng chứng. Vì vậy cần so \so{vh2019/A/ca-nam} với \so{vh2019/C/ca-nam} phút để xét chi phí tăng thêm của bản đầy đủ khi đã có vòng lặp.}
+
+\trang{23}{Điểm nghẽn khi mở rộng là gì?}{Kiến trúc Bloodcast}
+\hoi{Vì sao tách Fargate và EC2?}{Tách việc học theo lịch khỏi dịch vụ phục vụ cả ngày giúp giảm cạnh tranh CPU. Trên API cục bộ, bốn tác vụ đọc chờ lâu hơn mà thông lượng gần như giữ nguyên. Trong 576 yêu cầu sau lần đọc đầu, không có lỗi. Phép đo chưa gồm mạng, RDS hoặc ghi đồng thời.}
+
+\hoi{Có chạy nhiều đêm song song được không?}{Trong cùng một kho, đêm sau cần sai số, trạng thái mô hình và quyết định của đêm trước. Chạy đồng thời có thể làm sai thứ tự. Với nhiều chuỗi độc lập, có thể thử tách kho và đo lại tài nguyên dùng chung. Cấu hình triển khai chưa chứng minh khả năng chịu tải hay độ ổn định dài hạn.}
+
+\trang{24}{Khi nào điều phối viên cân nhắc vận động?}{Tình huống minh họa}
+\hoi{Nếu nhu cầu tăng, vì sao chưa gửi lời mời?}{Trước hết phải biết tăng so với kỳ nào và tăng bao nhiêu. Đối chiếu lượng còn sử dụng được và lịch tiếp nhận đã xác nhận trong cùng kỳ. Nếu nguồn cung đã đủ thì theo dõi. Nếu vẫn có nguy cơ thiếu, điều phối viên kiểm tra thời gian chuẩn bị và trình người phụ trách cân nhắc vận động. Thiếu dữ liệu nguồn cung thì phải hỏi lại.}
+
+\hoi{Có thể suy ra số người cần mời không?}{Không. Dự báo chỉ cho biết nhu cầu theo đơn vị của tệp. Chưa có dữ liệu về tỷ lệ hưởng ứng, khả năng tiếp nhận và lượng chế phẩm có thể sử dụng kịp. Tình huống này chưa đo hiệu quả vận động thực tế.}
+
+\trang{25}{Quy trình dùng lại được ở đâu?}{UCI Bike Sharing}
+Nhóm dùng lại các hàm tạo biến, dự báo, hiệu chỉnh, chấm điểm và cảnh báo cho lượt thuê xe. Năm 2012 có 278 ngày vượt cận trên nếu giữ nguyên mô hình học năm 2011. Chỉ chỉnh khoảng thì độ phủ tăng nhờ khoảng rộng hơn nhiều. Khi học lại mỗi 28 ngày, sai số trung vị giảm từ khoảng 1.726 còn 858 lượt. Đây là ví dụ cần đo lại hiệu quả từng phần trên chuỗi mới. Chưa thử triển khai ứng dụng cho ngành khác.
 
 \clearpage
 {\Large\bfseries Câu hỏi về nghiên cứu và vận hành}\par
 \singlespacing
-\hoi{Vì sao chỉ kiểm tra mỗi tối dù độ phủ thấp?}{Chỉ kiểm tra số liệu đạt tiêu chí trên 2017--2018. Quy tắc cấm chọn lại theo 2019. Khoảng quá hẹp là lý do để thử lại bước chỉnh khoảng trên dữ liệu mới. (5.17, 6.3.3)}
+\hoi{Vì sao chỉ kiểm tra mỗi tối dù độ phủ thấp?}{Chỉ kiểm tra số liệu đạt tiêu chí trên 2017--2018. Quy tắc cấm chọn lại theo 2019. Khoảng quá hẹp là lý do để thử lại bước chỉnh khoảng trên dữ liệu mới.}
 
-\hoi{Vì sao AWS chạy bản đầy đủ?}{Khóa luận nhằm trình diễn một hệ thống MLOps. Trong năm cách, chỉ bản này có đủ kiểm tra số liệu mỗi đêm, chỉnh khoảng, học lại theo lịch, cảnh báo, so mô hình, chạy song song và xét thay. Với bệnh viện, nhóm khuyên giữ mô hình và kiểm tra mỗi tối theo tiêu chí đã đặt. Chưa thấy bản đầy đủ dự báo sát hơn. (3.2, 6.8)}
+\hoi{Vì sao AWS chạy bản đầy đủ?}{Khóa luận nhằm trình diễn một hệ thống MLOps. Trong năm cách, chỉ bản này có đủ kiểm tra số liệu mỗi đêm, chỉnh khoảng, học lại theo lịch, cảnh báo, so mô hình, chạy song song và xét thay. Với chuỗi tiểu cầu công khai, nhóm khuyên giữ mô hình và kiểm tra mỗi tối theo tiêu chí đã đặt. Chưa thấy bản đầy đủ dự báo sát hơn.}
 
-\hoi{Vì sao chọn khoảng 80\%?}{Đó là mục tiêu nhóm quy ước. Các mức khác đã thử cũng có độ phủ gần mục tiêu riêng. Chưa có căn cứ để chọn duy nhất một mức. (Bảng 3.5)}
+\hoi{Vì sao chọn khoảng 80\%?}{Đó là mục tiêu nhóm quy ước. Các mức khác đã thử cũng có độ phủ gần mục tiêu riêng. Chưa có căn cứ để chọn duy nhất một mức.}
 
-\hoi{Vì sao trang không cho biết khi nào nên tin dự báo?}{Đếm số ngày vượt cận trên gần đây chưa cho thấy khả năng báo trước ngày vượt tiếp theo. Cùng trung vị, chỉ cần chỉnh độ rộng là số ngày cảnh báo đã có thể thay đổi. (5.18, 6.6)}
+\hoi{Vì sao trang không cho biết khi nào nên tin dự báo?}{Đếm số ngày vượt cận trên gần đây chưa cho thấy khả năng báo trước ngày vượt tiếp theo. Cùng trung vị, chỉ cần chỉnh độ rộng là số ngày cảnh báo đã có thể thay đổi.}
 
-\hoi{Nếu khoảng tin cậy chứa 0 thì sao?}{Vẫn có thể bỏ sót một lợi ích nhỏ. Nhóm chưa đủ dữ liệu để phân biệt hai cách. Các ngày gần nhau có thể liên quan nên nhóm lấy mẫu lại theo khối ngày, ghép cặp trên cùng ngày. (2.7, 5.3)}
+\hoi{Nếu khoảng tin cậy chứa 0 thì sao?}{Vẫn có thể bỏ sót một lợi ích nhỏ. Nhóm chưa đủ dữ liệu để phân biệt hai cách. Các ngày gần nhau có thể liên quan nên nhóm lấy mẫu lại theo khối ngày, ghép cặp trên cùng ngày.}
 
-\hoi{Có cần đến học máy không?}{Ở cả hai năm, mô hình học một lần hơn rõ mốc trung bình bảy ngày cộng phân vị sai số. Trước khi chỉnh khoảng, chưa phân biệt được với ARIMA có mùa vụ tuần. (5.15.3, 6.3.2)}
+\hoi{Có cần đến học máy không?}{Ở cả hai năm, mô hình học một lần hơn rõ mốc trung bình bảy ngày cộng phân vị sai số. Trước khi chỉnh khoảng, chưa phân biệt được với ARIMA có mùa vụ tuần.}
 
-\hoi{Vì sao không học lại hằng ngày?}{Nhóm chọn nhịp dài nhất đã thử mà chưa thấy kém rõ so với nhịp có điểm thấp nhất. Nhịp được chọn là 90 ngày. (3.4, 5.7)}
+\hoi{Vì sao không học lại hằng ngày?}{Nhóm chọn nhịp dài nhất đã thử mà chưa thấy kém rõ so với nhịp có điểm thấp nhất. Nhịp được chọn là 90 ngày.}
 
-\hoi{Hệ thống có thay mô hình ngay khi có cảnh báo?}{Không. Giữa hai lần so phải có ít nhất 28 ngày có số thật. Khi đã có ứng viên chạy song song thì không so thêm. Quyết định thay dùng pinball trước chỉnh khoảng. (3.8)}
+\hoi{Hệ thống có thay mô hình ngay khi có cảnh báo?}{Không. Giữa hai lần so phải có ít nhất 28 ngày có số thật. Khi đã có ứng viên chạy song song thì không so thêm. Quyết định thay dùng pinball trước chỉnh khoảng.}
 
-\hoi{Chín khía cạnh gồm những gì?}{Độ chính xác, độ phủ, số liệu sai khi sửa ngay, thay đổi lịch trả lời hay kiểm tra, ngắt giữa đêm, học lại, đổi mô hình, công của người và thời gian máy. Truy vết được xét riêng. (Bảng 6.11)}
+\hoi{Chín khía cạnh gồm những gì?}{Độ chính xác, độ phủ, số liệu sai khi sửa ngay, thay đổi lịch trả lời hay kiểm tra, ngắt giữa đêm, học lại, đổi mô hình, công của người và thời gian máy. Truy vết được xét riêng.}
 
-\hoi{Đêm bị ngắt thì cách nào có dự báo kịp?}{Trong phép thử ngắt trước khi ghi, không cách nào kịp tối đó. Lượt chạy tối kế tiếp đưa cả năm cách trở lại bình thường. (5.16, 6.5)}
+\hoi{Đêm bị ngắt thì cách nào có dự báo kịp?}{Trong phép thử ngắt trước khi ghi, không cách nào kịp tối đó. Lượt chạy tối kế tiếp đưa cả năm cách trở lại bình thường.}
 
-\hoi{Ai được báo khi có lỗi?}{Trên Compose, cảnh báo hiện trên màn hình. Trên AWS, dịch vụ gửi thư nếu lượt chạy lỗi hoặc quá 26 giờ chưa có đêm nào xong. Prefect chạy theo giờ thật có chạy bù theo thứ tự. AWS không chạy bù. (3.6, 3.9, 4.11)}
+\hoi{Ai được báo khi có lỗi?}{Trên Compose, cảnh báo hiện trên màn hình. Trên AWS, dịch vụ gửi thư nếu lượt chạy lỗi hoặc quá 26 giờ chưa có đêm nào xong. Prefect chạy theo giờ thật có chạy bù theo thứ tự. AWS không chạy bù.}
 
-\hoi{Nếu không tải được mô hình từ MLflow?}{Đêm đó thất bại, chưa có dự báo dự phòng. Với hai cách có học lại, nếu còn hồ sơ và tệp của bản trước, người bảo trì có thể quay về từ dự báo kế tiếp. Lệnh này đã được thử với bản đầy đủ. (3.8.4, 7.3.4)}
+\hoi{Nếu không tải được mô hình từ MLflow?}{Đêm đó thất bại, chưa có dự báo dự phòng. Với hai cách có học lại, nếu còn hồ sơ và tệp của bản trước, người bảo trì có thể quay về từ dự báo kế tiếp. Lệnh này đã được thử với bản đầy đủ.}
 
-\hoi{Đã kiểm chứng bản đầy đủ ở đâu?}{Bảng 4.1 dẫn mô tả một lượt phát lại riêng tại \texttt{5ff61cd}, hoàn thành 365 đêm và đạt 19 trên 19 phép kiểm tra. Kết quả nghiên cứu ở chương 6 lấy từ lượt chạy năm cách theo giao thức khóa, tách riêng khỏi lượt đó.}
+\hoi{Đã kiểm chứng bản đầy đủ ở đâu?}{Nhật ký phiên bản ghi một lượt phát lại riêng tại \texttt{5ff61cd}, hoàn thành 365 đêm và đạt 19 trên 19 phép kiểm tra. Kết quả nghiên cứu lấy từ lượt chạy năm cách theo giao thức khóa, tách riêng khỏi lượt đó.}
 
 \clearpage
 {\Large\bfseries Hỏi nhanh về độ bền của kết quả}\par
 {\small Theo \texttt{docs/ket-qua-kiem-tra-do-ben.md} tại \texttt{d3259fa}. Mã trong ngoặc chỉ phép thử.}\par
-\small\setstretch{1.0}\setlength{\parskip}{1pt}
+\small\setstretch{0.97}\setlength{\parskip}{0pt}
 \hoi{Có bỏ sót thiết lập tốt hơn?}{Nhóm chọn lần lượt để bớt học lại, bớt so và chặn bản hỏng. Thử chung để xem các phần ảnh hưởng nhau ra sao. Tắt cảnh báo thì thời gian chạy song song không còn tác dụng. Trong 186 cách khác nhau, bộ (90, 7, 28) xếp thứ 10 năm 2018 và 81 năm 2019, cao hơn điểm thấp nhất 0.27\% và 1.07\%. Cả lưới chỉ chênh 3.5\% và 2.2\%. Năm 2018, 129/186 cách không kém rõ cách đứng đầu. Điểm ít chênh, thứ hạng qua năm ít liên hệ (tương quan 0.14). (T1)}
 \hoi{Có thể bỏ sót chênh lệch nhỏ?}{Có. Năm 2019, để có xác suất phát hiện 80\%, mức giảm ước tính cần tới 3.0\% khi so bản đầy đủ với kiểm tra mỗi tuần. (T6)}
 \hoi{Đã xét việc so nhiều lần?}{Trong sáu phép đầu, chỉ tác động của mức nền còn rõ sau Holm. G5 và G6 chỉnh chung, đều chưa rõ. G15 chỉ có một phép chính riêng nên Holm giữ nguyên $p$.}
@@ -174,11 +245,11 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 \hoi{Thử bật, tắt riêng từng phần?}{Qua tám tổ hợp, chỉnh khoảng giúp độ phủ trung bình gần mục tiêu hơn. Chưa phần nào giảm pinball rõ. (T2)}
 \hoi{Có lỗi phần mềm nào lọt qua?}{Trong 24 lỗi cài thử, kiểm thử hành vi bắt trước 19 lỗi, đối chiếu cấu hình bắt thêm 4, còn một lỗi đến đêm chạy mới bị chặn. (T8)}
 \hoi{Vì sao không chọn LSTM?}{Bản dự báo thẳng chọn theo điểm năm 2017 kém bản đầy đủ năm 2019. Bản dự báo lệch gần bản đầy đủ, chưa rõ chênh lệch. Nhóm chỉ thử LSTM một lớp. (G15)}
-\hoi{Còn rừng ngẫu nhiên và Prophet?}{Rừng dự báo lệch có điểm thấp hơn bản đầy đủ năm 2019, khoảng chênh lệch chứa 0. Prophet có điểm cao hơn bản đầy đủ cả hai năm. Đây là so sánh mô tả. (G15)}
+\hoi{Còn Random Forest và Prophet?}{Random Forest dự báo lệch có điểm thấp hơn bản đầy đủ năm 2019, khoảng chênh lệch chứa 0. Prophet có điểm cao hơn bản đầy đủ cả hai năm. Đây là so sánh mô tả. (G15)}
 \hoi{Mô hình học sẵn lớn hơn thì sao?}{Small và Base được thêm sau khi xem Tiny. Chưa phân biệt được với bản đầy đủ. Chưa loại trừ việc đã gặp chuỗi này khi học trước. (G6)}
 \hoi{ARIMAX có hội tụ?}{Bản gốc không hội tụ. Khi chuẩn hóa biến và dùng SARIMAX, mọi lượt đều hội tụ, chưa thấy điểm khác rõ với bản cũ hay bản đầy đủ. (G15, kiểm tra bổ sung)}
 \hoi{Tệp sai vẫn được nhận?}{Có, 2 trong 20 tệp thử. Bản sửa đã gộp vào \texttt{main} ngày 28/12, hỏi khi tổng dưới $1/5$ mức thường và không đoán tuần thiếu. Tráo D1 và D2 vẫn lọt. (G8)}
-\hoi{Chưa thử gì?}{SVR, TBATS, CatBoost, học Transformer từ đầu, thử tải và kiểm tra trên năm mới.}
+\hoi{Chưa thử gì?}{SVR, TBATS, CatBoost, học Transformer từ đầu, thử tải trên AWS và kiểm tra trên năm mới.}
 \hoi{Khởi động tháng 1 có lợi?}{Chưa thấy lợi thế rõ so với trung bình các lịch còn lại. Các lịch dùng chung dữ liệu. (G5)}
 \hoi{Có dùng thông tin tương lai?}{Đổi nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc thử. Phép thử không bao quát bước chọn biến và thông số. (G9)}
 \hoi{Khôi phục có đủ dữ liệu?}{Khi dừng ghi, cả hai bản thử giữ đủ nội dung trong phạm vi sao lưu. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. (G14)}
