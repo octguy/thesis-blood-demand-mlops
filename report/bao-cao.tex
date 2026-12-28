@@ -842,7 +842,7 @@ Các trang trên AWS chạy thường trực trên một máy EC2 do ECS quản 
 
 \textbf{Lượt chạy đêm.} Trên AWS, EventBridge Scheduler gọi tác vụ Fargate chạy trực tiếp các hàm xử lý đêm, không nạp Prefect. Mỗi đêm đi tiếp một ngày dữ liệu năm 2019. Nếu dự báo đã được lưu, hệ thống bỏ qua lần gọi trùng trong vòng 12 giờ.
 
-Nếu tiến trình bị ngắt trước khi lưu, người vận hành có thể gọi lại khi đã đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa. Cấu hình Terraform có lần gọi thứ hai lúc 20:30 giờ Việt Nam. Lượt này bỏ qua nếu dự báo đã lưu hoặc đêm còn chạy. Nhóm chưa đo kết quả của lịch này trên AWS (Mục~\ref{sec:doben}).
+Nếu tiến trình bị ngắt trước khi lưu, người vận hành có thể gọi lại khi đã đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa. Cấu hình Terraform có lần gọi thứ hai lúc 20:30 giờ Việt Nam. Lượt này bỏ qua nếu dự báo đã lưu hoặc đêm còn chạy. Đến ngày 28/12/2026, lần gọi thứ hai chưa được bật trên AWS (Mục~\ref{sec:doben}).
 
 \textbf{Lịch.} Theo \code{infra/ecs/README.md} và \code{infra/ecs/TRIEN-KHAI.md}, lịch hằng đêm bật từ ngày 27/12/2026, và dữ liệu đủ cho 30 đêm, đến hết ngày 25/01/2027. Ngày này là lúc hết dữ liệu, không phải ngày lịch tự dừng. Khi dựng một môi trường mới, lịch mặc định tắt.
 
@@ -1076,7 +1076,9 @@ Các quyết định dùng mức 95\% và \textbf{không có hiệu chỉnh cho 
 Nhóm cũng lặp lại \so{nc/thong-ke/quyet-dinh} quyết định với số lần lấy mẫu và hạt giống khác. Có \so{nc/thong-ke/doi} quyết định thay đổi, đều về số ngày chạy song song.
 
 \section{Độ bền của các lựa chọn}\label{sec:dobenchon}
-\textbf{Chọn lần lượt có bỏ sót tổ hợp đáng dùng (T1)?} Nhóm thử chéo nhịp huấn luyện lại, mức cảnh báo và thời gian chạy song song. Trong 216 tổ hợp chỉ có 186 cách khác nhau vì thời gian chạy song song không còn tác dụng khi tắt cảnh báo. Cấu hình đang dùng đứng thứ 10 năm 2018, cũng là năm dùng để chọn. Tổ hợp đứng đầu năm đó chỉ đứng thứ 44 năm sau. T1 chưa cho thấy lợi ích rõ khi chuyển sang tổ hợp ấy. Lưới này chỉ xét số liệu đúng, nên không đo được khả năng chặn mô hình hỏng.
+\textbf{Chọn lần lượt có bỏ sót tổ hợp đáng dùng (T1)?} Nhóm chọn từng thông số, giữ các mức đã chọn để xét phần tiếp theo. Mục tiêu là bớt lần học lại, bớt lần so và chặn mô hình hỏng khi chạy song song. Để xem các phần có ảnh hưởng lẫn nhau không, nhóm thử cả 216 tổ hợp trên số liệu đúng. Tắt cảnh báo thì thời gian chạy song song không còn tác dụng, nên chỉ có 186 cách khác nhau. Mỗi cách lấy trung bình pinball qua bảy mô hình khởi đầu.
+
+Cấu hình đang dùng (90, 7, 28) đứng thứ 10/186 năm 2018 và 81/186 năm 2019, cao hơn điểm thấp nhất từng năm 0.27\% và 1.07\%. Từ điểm thấp nhất đến cao nhất chỉ chênh 3.5\% và 2.2\%. Năm 2018, năm dùng để chọn, có 129/186 cách không kém rõ cách đứng đầu. Cách đứng đầu ấy xuống thứ 44 năm sau. Trong phạm vi đã thử, điểm ít thay đổi nhưng thứ hạng không giữ được qua năm (tương quan hạng Spearman 0.14). Phép thử này không đo khả năng chặn mô hình hỏng.
 
 \textbf{Vì sao có thể ít cần học lại (T5)?} Ngay cả khi hệ số không đổi, dự báo vẫn dịch chuyển theo trung bình 90 ngày gần nhất. Nhóm bỏ mức nền này, cho mô hình dự báo thẳng nhu cầu rồi so việc học lại mỗi 90 ngày với giữ nguyên mô hình. Sau đó nhóm lặp phép so khi dự báo phần lệch như hiện nay.
 
@@ -1543,9 +1545,18 @@ Production chạy C, nên cần nói rõ C thêm gì so với S1. Bảng~\ref{ta
 Lượt chạy đã khóa cho thấy C có khoảng dự báo sát mục tiêu hơn A, còn lợi ích về pinball chưa rõ. Phần nào của C tạo ra kết quả này, và nếu ít khi nhập sai thì hệ thống còn giúp gì? Các phép thử dưới đây thuộc vòng kiểm tra sau nghiên cứu chính (Mục~\ref{sec:sauphep}). Các đối chiếu trong mục này ngoài sáu phép ở Bảng~\ref{tab:sauphep} chỉ để mô tả.
 
 \subsection{Tách tác dụng của từng bước vận hành}
-\textbf{Chỉnh khoảng (T2, T9).} Nhóm lần lượt bật và tắt ba phần của C gồm chỉnh khoảng, học lại và cảnh báo kèm đổi mô hình. Khi lấy trung bình qua bảy mô hình khởi đầu và các cách đặt hai phần còn lại, chưa phần nào giảm pinball rõ. Riêng chỉnh khoảng đưa độ phủ trung bình năm 2019 từ 72.5\% lên 79.2\%.
+\textbf{Tách tác dụng của từng phần (T2).} Nhóm thử cả tám cách bật, tắt ba phần của C. Mỗi dòng trong Bảng~\ref{tab:tach-tac-dung} so lúc bật với lúc tắt, lấy trung bình qua bốn cách đặt hai phần còn lại và bảy mô hình khởi đầu. Cả sáu khoảng tin cậy của mức giảm pinball đều chứa 0. Riêng chỉnh khoảng đưa độ phủ trung bình từ 75.4\% lên 79.4\% năm 2018 và từ 72.5\% lên 79.2\% năm 2019.
 
-Với mô hình khởi đầu thật, khi thêm bước chỉnh khoảng, độ phủ năm 2019 tăng từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%. Tuy vậy, ở C, độ phủ là 90\% vào thứ Hai và 73\% vào Chủ nhật. Độ phủ cả năm gần 80\% không bảo đảm từng ngày trong tuần đều đạt mục tiêu.
+\begin{table}[H]\small\singlespacing
+\caption{Mức giảm pinball khi bật từng phần, tính bằng túi, kèm khoảng tin cậy 95\%. Số dương có lợi khi bật}\label{tab:tach-tac-dung}
+\begin{tabularx}{\linewidth}{@{}Yrr@{}}\toprule
+Phần được bật & 2018 & 2019\\\midrule
+Chỉnh khoảng & "'$-0.012$ [$-0.037$; 0.013] & 0.058 [$-0.030$; 0.217]'"\\
+Học lại theo lịch & "'$-0.001$ [$-0.018$; 0.014] & $-0.014$ [$-0.040$; 0.006]'"\\
+Cảnh báo và xét đổi mô hình & 0.031 ["'$-0.003$; 0.078] & $-0.013$ [$-0.039$; 0.009]'"\\\bottomrule
+\end{tabularx}\nguon{\code{robustness/T2/effects.csv} và \code{robustness/T2/scores.csv}}\end{table}
+
+\textbf{Độ phủ (T9).} Với mô hình khởi đầu thật, khi thêm bước chỉnh khoảng, độ phủ năm 2019 tăng từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%. Tuy vậy, ở C, độ phủ là 90\% vào thứ Hai và 73\% vào Chủ nhật. Độ phủ cả năm gần 80\% không bảo đảm từng ngày trong tuần đều đạt mục tiêu.
 
 \textbf{Đổi mô hình hay lấy trung bình (T3, T6)?} Khi thay mô hình khởi đầu, năm 2018 chỉ LightGBM và XGBoost cho thấy lợi ích rõ của C so với B trong các phép so riêng. Bỏ các lần đổi do cảnh báo tháng 4 thì năm đó không còn lần đổi nào. Năm 2019 có bốn đợt đổi trên bảy lượt chạy, chưa thấy C giảm pinball rõ so với B. Lấy trung bình từng phân vị của bảy dự báo rồi chỉnh khoảng như B cũng chưa phân biệt được với C khởi đầu từ hồi quy phân vị. Cách này phải chạy đủ bảy mô hình mỗi đêm.
 

@@ -52,7 +52,7 @@ A học một lần, có người kiểm tra hằng tuần. Lịch này là gi�
 
 C còn có thể đổi loại mô hình. Khi nhu cầu vượt cận trên ít nhất \so{nc/canh-bao} ngày trong 28 ngày gần nhất có số thật, hệ thống mở cảnh báo. Nếu đủ điều kiện, nó so bảy mô hình trên 28 ngày gần nhất có số thật. Ứng viên có điểm phạt thấp hơn sẽ chạy song song. Sau \so{nc/song-song} ngày có số thật, hệ thống chỉ thay nếu điểm của ứng viên vẫn thấp hơn. Hòa thì giữ bản cũ.
 
-Cả năm cách bắt đầu bằng hồi quy phân vị tuyến tính, dùng \so{nc/bien/quantile_regression/cot} cột, có cả thời tiết hôm trước. Mô hình này có điểm phạt thấp nhất trong lần chọn năm 2018. Tuy nhiên, chưa phân biệt được nó với năm trong sáu mô hình còn lại, và thứ tự thay đổi giữa năm 2017 và 2018.
+Cả năm cách bắt đầu bằng hồi quy phân vị tuyến tính. Nhóm thử cả 216 tổ hợp của ba thông số vừa nêu. Cấu hình đang dùng xếp thứ 10 năm 2018, xuống thứ 81 năm sau, nhưng điểm chỉ cách mức thấp nhất khoảng một phần trăm năm 2019.
 \lam{Chỉ cảnh báo vượt cận trên mới dẫn đến so mô hình. Sai số cao cũng làm đổi nhận xét trên trang. PSI chỉ báo người giám sát.}
 
 \clearpage
@@ -161,8 +161,8 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 \clearpage
 {\Large\bfseries Hỏi nhanh về độ bền của kết quả}\par
 {\small Theo \texttt{docs/ket-qua-kiem-tra-do-ben.md} tại \texttt{d3259fa}. Mã trong ngoặc chỉ phép thử.}\par
-\small\setlength{\parskip}{3pt}
-\hoi{Có bỏ sót thiết lập tốt hơn?}{Tổ hợp đứng đầu năm 2018 chưa cho thấy lợi ích rõ năm sau. (T1)}
+\small\setstretch{1.0}\setlength{\parskip}{1pt}
+\hoi{Có bỏ sót thiết lập tốt hơn?}{Nhóm chọn lần lượt để bớt học lại, bớt so và chặn bản hỏng. Thử chung để xem các phần ảnh hưởng nhau ra sao. Tắt cảnh báo thì thời gian chạy song song không còn tác dụng. Trong 186 cách khác nhau, bộ (90, 7, 28) xếp thứ 10 năm 2018 và 81 năm 2019, cao hơn điểm thấp nhất 0.27\% và 1.07\%. Cả lưới chỉ chênh 3.5\% và 2.2\%. Năm 2018, 129/186 cách không kém rõ cách đứng đầu. Điểm ít chênh, thứ hạng qua năm ít liên hệ (tương quan 0.14). (T1)}
 \hoi{Có thể bỏ sót chênh lệch nhỏ?}{Có. Năm 2019, để có xác suất phát hiện 80\%, mức giảm ước tính cần tới 3.0\% khi so C với A. (T6)}
 \hoi{Đã xét việc so nhiều lần?}{Trong sáu phép đầu, chỉ tác động của mức nền còn rõ sau Holm. G5 và G6 chỉnh chung, đều chưa rõ. G15 chỉ có một phép chính riêng nên Holm giữ nguyên $p$.}
 \hoi{Mức cảnh báo có bền?}{Bỏ đợt tháng 4/2018 thì các lượt thử với những mô hình khởi đầu khác nhau không còn lần đổi nào trong năm. (T3)}
@@ -182,7 +182,7 @@ Phần học máy, vòng đời mô hình và giám sát thuộc phạm vi báo 
 \hoi{Có dùng thông tin tương lai?}{Đổi nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc thử. Phép thử không bao quát bước chọn biến và thông số. (G9)}
 \hoi{Khôi phục có đủ dữ liệu?}{Khi dừng ghi, cả hai bản thử giữ đủ nội dung trong phạm vi sao lưu. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. (G14)}
 \hoi{AWS đã chạy ổn định?}{Chưa kết luận. Kế hoạch thu nhật ký kéo dài đến hết 26/01/2027. (O1)}
-\hoi{Nếu tiến trình bị ngắt thì AWS có tự gọi lại trong tối?}{Cấu hình có lần gọi thêm lúc 20:30. Chưa đo trên AWS. Trong diễn tập, người vận hành gọi lại. (O2)}
+\hoi{Nếu tiến trình bị ngắt thì AWS có tự gọi lại trong tối?}{Lần gọi lúc 20:30 có trong cấu hình nhưng chưa bật trên AWS ngày 28/12. Trong diễn tập, người vận hành gọi lại. (O2)}
 \hoi{Chỉ đọc hướng dẫn cũ có đủ?}{Cả hai tác nhân phải đọc thêm mã nguồn. Cả hai làm lại được năm 2018, chỉ một làm lại được năm 2019 sau khi tự tạo nhãn trên commit khác bản khóa. (O3a)}
 \hoi{Hồ sơ hệ thống giúp trả lời đúng hơn?}{Mỗi bên đúng 14/15 câu. Dùng tệp của A nhanh hơn và ít bước hơn. Hệ thống cung cấp thêm căn cứ về nguồn gốc dự báo. (O3b)}
 \end{document}
