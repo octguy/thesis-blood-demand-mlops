@@ -3,9 +3,8 @@
 **Câu hỏi.** Trên bản sao có một lần sửa số liệu mô phỏng, khôi phục
 vào nơi trống giữ được những gì ngoài dự báo tiếp theo?
 
-**Kết luận.** Trong hai phép thử có lần sửa mô phỏng, không phát hiện
-dòng bị mất, thêm, đổi giá trị hay tệp thường bị mất, thêm, đổi tên hoặc
-đổi nội dung trong phạm vi sao lưu. Hai phép thử dùng chung lịch sử nên không độc lập.
+**Kết luận.** Trong phạm vi sao lưu, cả hai lần khôi phục đều giữ nguyên
+từng dòng dữ liệu, đường dẫn và nội dung từng tệp thường. Hai phép thử dùng chung lịch sử nên không độc lập.
 
 ## Cách làm
 
@@ -24,21 +23,21 @@ G14 dùng lịch sử của O2 đến hết 30/11/2019, cách C trên tiểu c�
 Zenodo 14651033. Bản gốc đã có một dòng ghi “chưa biết” cho 01/03.
 Trên mỗi bản riêng, chương trình thêm một lần sửa **mô phỏng** cho
 30/11 qua `entry.save`, có lý do, số cũ và phiên bản DVC. Bản sửa
-mô phỏng dành cho 01/12, chưa chạy đêm đó.
+dành cho 01/12, chưa chạy đêm đó.
 
-1. **Demo, có nhập mô phỏng.** Bốn phần như [lệnh sao lưu](van-hanh.md)
+1. **Demo.** Bốn phần như [lệnh sao lưu](van-hanh.md)
    gồm kho vận hành, MLflow Production, MLflow Dev và Prefect. Tạo kho
    Dev, bản khởi đầu Dev và một lượt Prefect thật bằng cách chạy
    `init_demo_env` tới 01/01/2018 trong một luồng cục bộ. Sau khi dừng
    ghi, gọi `create_backup` rồi `restore_backup` vào bốn thư mục trống.
-2. **PostgreSQL, có nhập mô phỏng và kho đối tượng mô phỏng.** Dùng
+2. **PostgreSQL với kho đối tượng mô phỏng.** Dùng
    PostgreSQL 18 cục bộ, hai cơ sở dữ liệu mới, hai thư mục thay cho hai
-   kho S3 và hai thư mục phiên bản riêng. Nạp lịch sử vào bên nguồn, sửa
-   mô phỏng rồi gọi `cloud.save`. Chỉ đưa tệp tar vừa tạo cho `cloud.load`
+   kho S3 và hai thư mục phiên bản riêng. Nạp lịch sử vào bên nguồn, ghi điều chỉnh
+   rồi gọi `cloud.save`. Chỉ đưa tệp tar vừa tạo cho `cloud.load`
    bên đích. Đối chiếu PostgreSQL với PostgreSQL. Kho phiên bản nguồn
    tính cả đối tượng đã lưu và phiên bản bền vừa tạo trên máy ghi.
    Không gọi AWS.
-3. **Cả hai mẫu có nhập mô phỏng.** Trước sao lưu và ngay sau khôi phục,
+3. **Đối chiếu hai bản.** Trước sao lưu và ngay sau khôi phục,
    liệt kê độc lập hai phía. So tên bảng, tên và kiểu từng cột, số dòng
    và danh sách đã sắp thứ tự của SHA-256 từng bộ giá trị đọc từ SQL,
    giữ cả NULL, dòng lặp và mã dòng vận hành. SQLite được đọc ở chế độ
@@ -49,18 +48,21 @@ mô phỏng dành cho 01/12, chưa chạy đêm đó.
 
 ## Kết quả
 
-**Bảng 1. Hai bản có nhập mô phỏng, số ở nguồn bằng số ở đích.** Số
+Cả hai bản dưới đây đều có một lần sửa số liệu mô phỏng. Riêng bản
+PostgreSQL dùng thư mục cục bộ thay cho kho S3.
+
+**Bảng 1. Số lượng ở nguồn và đích trùng nhau.** Số
 tệp thường không gồm cơ sở dữ liệu. Các cột sai khác tính cả hai chiều.
 
-| Bản có nhập mô phỏng | Bảng | Bảng có dòng | Dòng | Tệp thường | Dòng khác | Tệp khác |
+| Bản sao | Bảng | Bảng có dòng | Dòng | Tệp thường | Dòng khác | Tệp khác |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Demo, 9 tệp SQLite | 223 | 84 | 43.947 | 2.046 | 0 | 0 |
-| PostgreSQL, kho đối tượng mô phỏng | 86 | 39 | 40.858 | 1.959 | 0 | 0 |
+| PostgreSQL | 86 | 39 | 40.858 | 1.959 | 0 | 0 |
 
-**Bảng 2. Chi tiết hai bản có nhập mô phỏng.** Mỗi ô ghi số bảng / số
+**Bảng 2. Phạm vi từng bản sao.** Mỗi ô ghi số bảng / số
 dòng đã đối chiếu. Dấu gạch ngang chỉ phần ngoài phạm vi.
 
-| Phần | Demo có nhập mô phỏng | PostgreSQL có nhập và kho đối tượng mô phỏng |
+| Phần | Demo | PostgreSQL |
 | --- | ---: | ---: |
 | Vận hành Production | 12 / 3.890 | 12 / 3.890 |
 | Nhật ký nhập, đọc, phục hồi | 4 / 339 | 3 / 338 |
@@ -70,16 +72,16 @@ dòng đã đối chiếu. Dấu gạch ngang chỉ phần ngoài phạm vi.
 | Prefect | 37 / 166 | – |
 | Hai cơ sở dữ liệu tạm của DVC | 4 / 367 | – |
 
-Trong mỗi mẫu có nhập mô phỏng, 335 lượt chạy đêm gồm 334 lượt thành công
-và 1 lượt lỗi. Nhật ký của mỗi mẫu có nhập mô phỏng gồm 2 dòng nhập,
+Mỗi bản ghi nhận 335 lượt chạy đêm, gồm 334 lượt thành công
+và 1 lượt lỗi. Nhật ký có 2 dòng nhập,
 335 dòng đọc và 1 dòng phục hồi. SQLite có thêm một dòng `sqlite_sequence`.
-Bản demo có nhập mô phỏng giữ cả 3 lượt MLflow Dev, một phiên bản
+Bản demo giữ cả 3 lượt MLflow Dev, một phiên bản
 mô hình Dev với 66 tệp trong thư mục mô hình và một lượt Prefect.
 
-**Bảng 3. Các liên kết Production trên mỗi bản có nhập mô phỏng.**
+**Bảng 3. Các liên kết Production trước và sau khôi phục.**
 Số đếm tính riêng cho từng đường sao lưu.
 
-| Kiểm tra trên mẫu có nhập mô phỏng | Trước | Sau |
+| Nội dung kiểm tra | Trước | Sau |
 | --- | ---: | ---: |
 | Phiên bản có lượt huấn luyện, MLmodel và python_model.pkl | 6/6 | 6/6 |
 | Dự báo trỏ tới phiên bản và mã truy vết có thật | 372/372 | 372/372 |
@@ -88,12 +90,11 @@ Số đếm tính riêng cho từng đường sao lưu.
 | Đêm có đúng tệp DVC, công thức và tham số tương ứng trong lượt MLflow | 334/334 | 334/334 |
 | Dòng nhập có đúng tệp DVC | 2/2 | 2/2 |
 
-Trong cả hai mẫu có nhập mô phỏng, 371 lượt MLflow Production và
-1.286 tệp đi kèm được giữ nguyên, gồm 390 tệp trong các thư mục mô hình,
-136 tệp truy vết và 760 tệp khác. Cả 372 mã truy vết trong mẫu có nhập
-mô phỏng đều ghi `mlflow.trace.spansLocation=TRACKING_STORE`.
-Có 236 mã trong mẫu có nhập mô phỏng vốn không có tệp JSON riêng
-ở nguồn. Chỉ đếm tệp JSON sẽ bỏ sót dấu vết nằm trong bảng `spans`.
+Cả hai bản giữ nguyên 371 lượt MLflow Production và
+1.286 tệp đi kèm, gồm 390 tệp trong các thư mục mô hình,
+136 tệp truy vết và 760 tệp khác. Cả 372 mã truy vết
+đều ghi `mlflow.trace.spansLocation=TRACKING_STORE`.
+Ngay tại nguồn, 236 mã đã không có tệp JSON riêng. Chỉ đếm tệp JSON sẽ bỏ sót dấu vết nằm trong bảng `spans`.
 Không suy từ mẫu này ra nguyên nhân của lần thiếu tệp sau đêm khác ở O2.
 
 **Câu có thể dùng.** “Khi dừng ghi và khôi phục vào nơi trống, trên
@@ -103,25 +104,25 @@ khớp 43.947 dòng và 2.046 tệp thường của bản demo, 40.858 dòng và
 
 ## Phần không có trong bản sao và giới hạn
 
-- **Demo có nhập mô phỏng** giữ thư mục phiên bản trong kho vận hành,
+- **Demo** giữ thư mục phiên bản trong kho vận hành,
   gồm 334 đối tượng DVC riêng biệt và 334 công thức. Tệp CSV gốc
   gắn ngoài bốn phần không nằm trong bản sao. Tệp phụ SQLite có
   đuôi `-wal`, `-shm`, `-journal` và vùng tạm `.restore-*` ở gốc
   mỗi phần không được chép riêng.
-- **PostgreSQL có nhập và kho đối tượng mô phỏng** giữ cả tệp nguồn,
+- **PostgreSQL với kho đối tượng mô phỏng** giữ cả tệp nguồn,
   MLflow Production, các bảng vận hành và nhập, 334 đối tượng DVC,
   334 công thức cùng 4 tệp phụ trợ bền của thư mục phiên bản. Nhật ký
   đi cùng các bảng, không có bản thứ hai trong kho phiên bản. Không
   mang theo khóa đêm, thư mục tạm DVC, các bản sao lưu trước, kho Dev,
   MLflow Dev, Prefect hay vai trò và quyền của máy chủ PostgreSQL.
-- **Cả hai bản có nhập mô phỏng** không đóng gói kho Git, image,
+- **Cả hai bản** không đóng gói kho Git, image,
   tệp môi trường, cấu hình triển khai bên ngoài, dữ liệu Prometheus,
   volume Grafana hay nhật ký container. Mô hình có thể chứa mã và
   bản ghi cấu hình riêng. Cần cấp lại môi trường và đường dẫn khi
   chuyển máy. Với MLflow Dev cục bộ chỉ so tệp theo đường dẫn trong
   thư mục artifact, không kiểm tra máy chủ mới tự đổi đường dẫn tuyệt đối.
-- Với hai bản có nhập mô phỏng, các bảng rỗng như `gate_evidence` chỉ
-  kiểm tra được sự hiện diện và cột. Không thử tranh chấp lúc ghi,
+- Với bảng rỗng như `gate_evidence`, nhóm chỉ kiểm tra được sự hiện diện
+  của bảng và cấu trúc cột. Không thử tranh chấp lúc ghi,
   khởi động lại dịch vụ, giao diện, chỉ mục, quyền tệp, số tiếp theo
   của sequence PostgreSQL, nạp mô hình để suy luận hay thời gian phục hồi.
   Phép thử demo gọi hàm lõi, không chạy lớp điều phối Docker của `./demo`.
@@ -131,11 +132,11 @@ khớp 43.947 dòng và 2.046 tệp thường của bản demo, 40.858 dòng và
 ## Tệp và cách chạy
 
 Một tác nhân phần mềm độc lập đã tính lại số bảng, số dòng, số tệp và
-các liên kết của hai mẫu có nhập mô phỏng từ danh mục trước và sau
-khôi phục. Các số đếm của hai mẫu có nhập mô phỏng đều khớp.
+các liên kết từ danh mục trước và sau khôi phục của hai bản có lần
+sửa số liệu mô phỏng. Tất cả số đếm đều khớp.
 
 Trong `reports/thesis_study/gaps/D/`, `agreement.csv` lưu phép phát lại.
-Với mỗi bản có nhập mô phỏng, `g14_demo_*.csv` và `g14_postgres_*.csv`
+Hai nhóm tệp `g14_demo_*.csv` và `g14_postgres_*.csv`
 gồm `tables` (từng bảng), `files` (từng nhóm đường dẫn và nội dung)
 và `links` (liên kết). Mã băm của nhóm được tính trên danh sách đã
 sắp xếp. Dòng mới có thời gian và mã lượt riêng nên so nguồn với đích
