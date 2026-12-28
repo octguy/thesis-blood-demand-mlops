@@ -34,7 +34,7 @@ Production prod_zenodo_2019.db · chế độ replay
 
 | Khi nào | Hệ thống làm gì |
 |---|---|
-| Ngày thiếu số, số bằng 0, hoặc cao hơn 5 lần mức thường ngày | **Dừng và hỏi người**, chưa đưa ra dự báo. Người trả lời ở [trang nhập số liệu](#nhập-số-liệu-bằng-tay), rồi đêm chạy lại |
+| Ngày thiếu số, tổng bằng 0, dưới 1/5 hoặc trên 5 lần mức thường ngày | **Dừng và hỏi người**, chưa đưa ra dự báo. Người trả lời ở [trang nhập số liệu](#nhập-số-liệu-bằng-tay), rồi đêm chạy lại |
 | Mỗi 90 ngày, tính từ 01/01 | Huấn luyện lại mô hình đang dùng (và mô hình đang chạy thử, nếu có). Bản mới được dùng ngay, trừ khi dự báo của nó cho 28 ngày gần nhất lệch bản trước trung bình quá 2,6 túi: khi đó giữ bản trước |
 | 7 trong 28 đêm gần nhất vượt mức cao đã báo (`upper_misses`) | So cả bảy loại mô hình trên 28 ngày gần nhất. Mô hình tốt nhất, nếu tốt hơn bản đang dùng, bắt đầu chạy thử song song. Lần so sau cách ít nhất 28 ngày |
 | Chạy thử đủ 28 đêm | Thay nếu mô hình mới vẫn tốt hơn hẳn; bằng nhau hoặc kém thì giữ bản đang dùng |
@@ -42,7 +42,11 @@ Production prod_zenodo_2019.db · chế độ replay
 
 Mô hình khởi đầu là hồi quy phân vị. Căn cứ của từng con số: [so-can-cu.md](so-can-cu.md). Trước ngày 27/12/2026 Production chạy "Adaptive 6" (chỉ Ridge, xét lại khi 6 trong 28 đêm vượt mức cao hoặc mỗi 90 ngày, chạy thử 14 đêm, ứng viên được kém tối đa 5 %); xem nó trong git ở commit `6a2819f` và trong [báo cáo ngày 20/12/2026](meetings/2026-12-20-bao-cao-tien-do.md).
 
-### Đêm 02/03/2019 dừng lại
+### Các đêm dừng để hỏi khi phát lại
+
+Mức thường ngày là trung bình tối đa 90 ngày trước ngày đang xét, tính khi có ít nhất 28 ngày. Tổng đúng bằng một trong hai giới hạn vẫn qua. Chưa đủ ngày thì chỉ hỏi lại số 0. [Căn cứ và giới hạn của quy tắc](so-can-cu.md).
+
+Khi phát lại từ đầu, tổng thấp của các ngày 15 và 16/02/2018 (diễn tập), 04 và 05/02 cùng 09/03/2019 (Production) làm đêm kế tiếp dừng. Chỉ trong chế độ phát lại, `scripted-operator` xác nhận qua nhật ký nhập rồi chạy lại nếu SHA-256 của tệp Zenodo đã nhận đến hết ngày đó khớp bản công khai (`ZENODO_LOW_DAYS` trong `flows.py`). Đổi một trong hai số, kể cả khi tổng giữ nguyên, cũng cần người kiểm tra. Tháng 12/2019 không có ngày nào như vậy.
 
 Ngày 01/03/2019 thật sự không có trong tệp nguồn, nên đêm chuẩn bị cho ngày 02/03 dừng và hỏi. Khi phát lại một năm đã qua thì không có người trực, nên câu trả lời được viết sẵn trong cấu hình (`simulation.answers`: chưa biết, ghi dưới tên `scripted-operator`). Nó chỉ được dùng **sau** khi đêm đã dừng thật, và đi qua đúng đường mà mọi người nhập đều đi. Hệ thống chạy thật (`OPS_MODE=live`) không đọc mục này.
 
@@ -167,8 +171,9 @@ Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi �
 |---|---|
 | Ngày mới | Nhận |
 | Có ngày chưa có số | Dừng và hỏi, cho đến khi có số hoặc có người ghi "chưa biết"; khi đó mới điền tạm và dự báo. Dev (thiết kế trước) điền tạm trong giới hạn `max_missing_days` |
-| Số mới nhất bằng 0 hoặc cao hơn 5 lần mức thường ngày | Dừng và hỏi, cho đến khi số được sửa hoặc được xác nhận là đúng |
-| Ngày đến trễ | Nhận; các đêm sau dùng số thực. Dự báo đã phát hành cho ngày đó được chấm và đánh dấu `late` |
+| Tổng mới nhận, đến trễ hoặc sửa lại bằng 0, dưới 1/5 hoặc trên 5 lần mức thường ngày | Dừng và hỏi, cho đến khi số được sửa hoặc được xác nhận là đúng |
+| Tệp Zenodo thiếu trọn tuần | Không suy ra được vị trí từ cột thứ. Đối chiếu số dòng từng tháng với sổ có ngày, sửa tệp nguồn rồi chạy lại. Không đánh dấu “chưa biết” cho những ngày đoán ở cuối tệp |
+| Ngày đến trễ | Khi đã qua kiểm tra thì nhận, các đêm sau dùng số thực. Dự báo đã phát hành cho ngày đó được chấm và đánh dấu `late` |
 | Ngày quá khứ bị sửa hoặc bị xóa | Dừng, cho đến khi có người chấp nhận bằng `./demo up --release "lý do"` |
 | Cấu hình bị đổi | Dừng, như trên |
 | Kho thuộc một thiết kế khác (khác chính sách, danh sách mô hình hay tên mô hình) | Dừng trước khi ghi gì, **kể cả khi có lý do**. Các trang vẫn hiện lịch sử cũ. Thay bằng lịch sử mới: `./demo backup`, `./demo reset`, `./demo up`; muốn quay lại thì `./demo restore TỆP` cùng bản image cũ |
@@ -209,8 +214,8 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 |---|---|
 | Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
 | "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; đêm sau không còn hỏi về ngày đó |
-| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Ở Production, số chưa xác nhận của ngày mới nhất làm đêm dừng; ở Dev thì không |
-| Số thấp hơn hoặc cao hơn **mọi** ngày trong 90 ngày trước đó | Hỏi xác nhận ngay lúc nhập, để bắt lỗi gõ nhầm. Đêm chạy không dừng vì số này. Trên dữ liệu công khai năm 2017 đến 2019: 10 đến 12 lần hỏi mỗi năm |
+| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, thấp hơn mức nền chia cho `extreme_value_ratio` hoặc cao hơn mức nền nhân với cùng hệ số. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Ở Production, số bất thường chưa xác nhận làm đêm dừng, kể cả số đến trễ hoặc sửa lại; ở Dev thì không |
+| Số thấp hơn hoặc cao hơn **mọi** ngày trong 90 ngày trước đó | Hỏi xác nhận ngay lúc nhập, để bắt lỗi gõ nhầm. Đêm chạy chỉ dừng vì số này nếu cũng vi phạm quy tắc ở dòng trên. Trên dữ liệu công khai năm 2017 đến 2019: 10 đến 12 lần hỏi mỗi năm |
 | Số đã có làm đêm dừng | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
 | Ngày mà tệp nguồn chỉ có một trong hai số | Tính là ngày chưa có số liệu. Nhập đủ hai số, không cần lý do; số đã có được ghi trong nhật ký |

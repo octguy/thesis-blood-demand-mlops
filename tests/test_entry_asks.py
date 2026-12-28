@@ -238,3 +238,35 @@ def test_one_missing_day_reads_as_a_reminder_and_the_page_opens_today_and_yester
     assert f'<a href="./?day={today}">hôm nay {today}</a> · <a href="./?day={before}">hôm qua {before}</a>' in body
     said = body.split('class="note done"')[1].split("</div>")[0]
     assert f"Dự báo ngày {today} đã phát hành, không đổi." in said
+
+
+def test_page_explains_low_total_and_confirms_it_once(store, monkeypatch):
+    client = signed_in(page(store, monkeypatch))
+    ask = post(client, day=vn(1), emergency="6", regular="6")
+    assert ask.status_code == 422 and "Tổng thấp hơn" in ask.text and "4,5" in ask.text
+    key = ask.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
+    assert post(client, day=vn(1), emergency="6", regular="6", confirm=key).status_code == 303
+    store(2)
+    assert [r["confirmed"] for r in log(store)] == [1]
+
+
+def test_first_full_average_is_checked_even_before_all_model_features_exist(store):
+    cfg = yaml.safe_load(open(store.path))
+    path = cfg["pipeline_config"]
+    pipe = yaml.safe_load(open(path))
+    pipe["features"].update(level_window=90, level_min_periods=28, rolling_windows=[7, 28])
+    with open(path, "w") as output:
+        yaml.safe_dump(pipe, output)
+    desk = entry.Desk(store.path)
+    early = FIRST + pd.Timedelta(days=28)
+    content = desk.file({str(early.date()): (0, 6)})
+    assert "Tổng thấp hơn" in desk.unusual(content, [early])[early]
+
+
+def test_page_avoids_guessed_dates_for_a_missing_week(store, monkeypatch):
+    _, source, _ = received.upstream(store.path)
+    raw = pd.read_csv(source["path"])
+    raw.iloc[:-6].to_csv(source["path"], index=False)
+    page_text = signed_in(page(store, monkeypatch)).get("/").text
+    assert "thiếu 7 dòng" in page_text and "không xác định" in page_text
+    assert "Chưa nhập:" not in page_text

@@ -258,6 +258,7 @@ def one_night(config: Path, day: pd.Timestamp, arrived: pd.Timestamp | None = No
         received.give_up(store)
         try:
             ctx = flows._load.fn(str(config), before=day, arrived=day - pd.Timedelta(days=1) if arrived is None else arrived)
+            ctx.study_protocol = True  # S1/S2/B/C and the fault study use the original zero/high check
             flows.night.fn(ctx, str(day.date()))
             refuse_invalid_refit(config)
         except BaseException:  # also when the file could not be read: the night has to read again

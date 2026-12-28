@@ -71,6 +71,13 @@ MONTHS = [
 ]
 
 
+class ZenodoCalendarError(ValueError):
+    def __init__(self, first: int, dates: pd.DatetimeIndex):
+        self.first_mismatch = dates[first]  # Reconstructed, for matching injected faults only.
+        self.last = dates[-1]
+        super().__init__(f"Thứ tự ngày không khớp cột tháng/năm trong file ở dòng {first + 2}. Kiểm tra các dòng thiếu hoặc trùng trong tệp gốc.")
+
+
 @register("zenodo_platelet")
 def load_zenodo_platelet(cfg: dict) -> SourceData:
     """Nhu cầu tiểu cầu theo ngày, 2016–2019 (Zenodo 10.5281/zenodo.14651033, CC BY 4.0).
@@ -111,9 +118,7 @@ def load_zenodo_platelet(cfg: dict) -> SourceData:
     mismatch = (month_from_file != dates.month) | (year_from_file != dates.year)
     if mismatch.any():
         first = int(mismatch.argmax())
-        raise ValueError(
-            f"Ngày dựng lại không khớp cột tháng/năm trong file ở dòng {first} ({dates[first].date()})"
-        )
+        raise ZenodoCalendarError(first, dates)
 
     emergency = raw["D1"].astype(float)
     regular = raw["D2"].astype(float)

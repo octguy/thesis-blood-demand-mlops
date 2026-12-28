@@ -15,6 +15,12 @@ Tóm tắt để đọc nhanh những giá trị có ảnh hưởng đến dự 
 | Báo số cao bất thường khi vượt 5 lần mức thường ngày | 1,5, 2 và 3 lần | 5 là mức nhỏ nhất không báo nhầm ngày nào trong 1.068 ngày, và bắt được 1.031 trên 1.068 lần gõ thừa một số 0. Mức cũ (3) báo nhầm 2 ngày nên đã đổi |
 | Chặn một lần huấn luyện lại khi dự báo của bản mới khác bản đang dùng, trung bình 28 ngày gần nhất, quá 2,5958 túi | Không chặn; hai cách chặn khác | Trên 2018 chặn 2.765 trên 3.311 bản cố ý làm hỏng và 484 trên 602 bản học số liệu hỏng, đổi lại 2 trên 301 lần huấn luyện bình thường. Mức 2,5958 là phân vị 95 của năm 2017; tỷ lệ chặn nhầm 5% do nhóm chấp nhận, không phải dữ liệu tìm ra. Nguồn: [`II/result.yaml`](../reports/thesis_study/method_review/II/result.yaml) |
 
+**Giới hạn dưới khi vận hành.** Ngày 28/12/2026, phép thử G8 làm mất chữ số cuối của 60, khiến tổng 66 còn 12 mà hệ thống vẫn nhận. Từ đó hệ thống hỏi thêm khi tổng dưới 1/5 mức thường ngày. Nhóm dùng lại hệ số 5 theo chiều ngược lại. **Không có nghiên cứu chọn giới hạn dưới.** [Phép so F.1](giao-thuc-can-cu.md) và [quyết định 6](giao-thuc-can-cu-bo-sung.md) chỉ xét số quá cao và lỗi gõ thừa số 0. Kết quả không báo nhầm ở bảng trên chỉ áp dụng cho phía cao.
+
+**Quy tắc khi tái lập.** Các kết quả đã lưu của S1, S2, B, C, các bảng lỗi và số thao tác của người ở [T7](ket-qua-kiem-tra-do-ben.md) dùng quy tắc cũ cho tổng mới nhất (bằng 0 hoặc trên 5 lần mức nền). `run_policy_study.py` giữ quy tắc đó cho cả `run_fault_study.py`, và `run_method_review.py` cũng dùng quy tắc cũ khi tạo lỗi. A giữ danh sách kiểm tra cũ. Các bảng này không tính những lần xác nhận số thấp theo quy tắc vận hành mới.
+
+**Đối chiếu sau khi sửa.** Chạy lại `daily.run_day` với cấu hình diễn tập 2018 và Production 2019, xác nhận đúng các số thấp của Zenodo và ghi “chưa biết” cho 01/03/2019. So với `daily_scores.csv` của C, cả 730 dự báo dùng cùng mô hình theo từng ngày. Sai lệch tuyệt đối lớn nhất của ba phân vị trước và sau chỉnh khoảng là $7{,}11 \times 10^{-14}$ túi năm 2018 và $2{,}13 \times 10^{-13}$ túi năm 2019, trong biên $10^{-8}$.
+
 ## 2. Giữ vì không mức nào tốt hơn rõ ràng
 
 | Giá trị | Đã so với | Kết quả thay đổi bao nhiêu |

@@ -93,7 +93,6 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
@@ -608,18 +607,14 @@ def difference(shown, clean) -> float:
     return float(np.abs(np.asarray(shown, dtype=float) - np.asarray(clean, dtype=float)).max())
 
 
-def loader_refused(error: Exception) -> bool:
-    """The loader read rows as days of another month or year than they say. Its own code raised that, not a bug elsewhere."""
-    raised_in = [frame.filename for frame in traceback.extract_tb(error.__traceback__)][-1:]
-    return isinstance(error, ValueError) and "tháng/năm" in str(error) and raised_in == [sources.__file__]
-
-
 def is_the_fault(error: Exception, fault: str, day: pd.Timestamp) -> bool:
     """Did the data check for this fault stop the night, about this day? Nothing else is a detection."""
     if fault == MISSING:
         return isinstance(error, policies.UnknownDays) and error.days == [day]
     if fault == TWICE:  # the second row is read as the same weekday of the next week, which may be in the next month
-        return isinstance(error, received.LaterRow) and error.days == [day + WEEK] or loader_refused(error) and str((day + WEEK).date()) in str(error)
+        if isinstance(error, sources.ZenodoCalendarError):
+            return error.first_mismatch == day + WEEK
+        return isinstance(error, received.LaterRow) and error.days == [day + WEEK]
     if fault == NEGATIVE:
         return isinstance(error, DataValidationError) and error.failed == {"non_negative": [day]}
     return isinstance(error, policies.UnusualValue) and error.day == day and (error.value == 0) == (fault == ZERO)
@@ -809,10 +804,10 @@ def traditional_case(home: Path, case: Case) -> dict:
         else:
             try:
                 traditional_night(home, tomorrow)
-            except ValueError as error:  # nobody is told that the script failed
-                if not (case.in_file and case.fault == TWICE and loader_refused(error)):
+            except sources.ZenodoCalendarError as error:  # nobody is told that the script failed
+                if not (case.in_file and case.fault == TWICE):
                     raise
-                why = f"script failed: {type(error).__name__}: {str(error).splitlines()[0]}"
+                why = f"script failed: ValueError: {error}"  # Preserve the study's original failure category.
         shown = traditional_forecast(home, tomorrow)
         if case.fault == OUTAGE and today == case.day:
             case.extra["forecast_same_evening"] = shown is not None
