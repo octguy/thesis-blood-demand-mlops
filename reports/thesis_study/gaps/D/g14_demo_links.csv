@@ -1,0 +1,11 @@
+lock,command,sample,check,source_total,source_present,restored_total,restored_present
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,database_spans,372,372,372,372
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,dev_models,1,1,1,1
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,entry_dvc,2,2,2,2
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,forecast_model,372,372,372,372
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,forecast_trace,372,372,372,372
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,models,6,6,6,6
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,night_dvc,334,334,334,334
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,night_mlflow,334,334,334,334
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,night_recipe,334,334,334,334
+a77a70977139c1c0a70e502c307a04d8eac0092d,python tools/gaps_d_restore.py demo,simulated_entry,separate_json,372,136,372,136
