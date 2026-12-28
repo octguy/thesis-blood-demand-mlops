@@ -1,6 +1,6 @@
-# Độ nhạy với ngày bắt đầu và so sánh với ba mốc dự báo mới
+# Độ nhạy với ngày bắt đầu và so sánh với bốn mốc dự báo mới
 
-**Trên cùng 364 ngày năm 2019, chưa đủ bằng chứng cho thấy bắt đầu vào tháng 1/2018 có lợi hay bất lợi cho C so với trung bình mười một tháng còn lại.** Ở cả 12 lịch, điểm phạt của C cao hơn B. Khi bắt đầu lại vào đầu năm 2019, C có điểm thấp hơn Chronos-Bolt Tiny, nhưng chênh lệch chưa rõ sau hiệu chỉnh Holm.
+**Trên cùng 364 ngày năm 2019, chưa đủ bằng chứng cho thấy bắt đầu vào tháng 1/2018 có lợi hay bất lợi cho C so với trung bình mười một tháng còn lại.** Ở cả 12 lịch, điểm phạt của C cao hơn B. Khi bắt đầu lại vào đầu năm 2019, C có điểm thấp hơn Chronos-Bolt Tiny, nhưng chênh lệch chưa rõ sau hiệu chỉnh Holm. Ở phép so mô tả bổ sung, Chronos-Bolt Small đạt điểm thấp hơn cả B và C năm 2019.
 
 ## 1. Cách đọc kết quả
 
@@ -17,7 +17,7 @@ Trước khi chạy, nhóm phát lại A, S1, S2, B và C trên tổng nhu cầu
 | Phép so | Chênh lệch | Khoảng 95%, khối 14 ngày | p hai phía | p Holm | p khối vòng |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | G5. C tháng 2–12 trung bình so với C tháng 1, bắt đầu năm 2018 | +0,00011 | [−0,0162 đến 0,0211] | 0,991 | 0,991 | 0,991 |
-| G6. C so với Chronos, bắt đầu năm 2019 | +0,05173 | [−0,0755 đến 0,2016] | 0,460 | 0,921 | 0,470 |
+| G6. C so với Chronos-Bolt Tiny, bắt đầu năm 2019 | +0,05173 | [−0,0755 đến 0,2016] | 0,460 | 0,921 | 0,470 |
 
 Lấy mẫu lại theo cặp trong từng năm bằng khối liền, hạt giống 42. Khối 14 ngày không bắc qua ngày thiếu. Với phép ★, dùng 50.000 lần và p hai phía quy tâm, hiệu chỉnh Holm chung cho hai phép ở mức 5%. Khối 7 và 28 ngày đều cho khoảng chứa 0 ở cả hai phép. p khối vòng chỉ để đối chiếu. Các phép còn lại dùng 10.000 lần, chỉ mô tả. Khoảng theo ngày phụ thuộc các lần đổi mô hình đã xảy ra và có thể quá hẹp khi số lần đổi ít. Chưa đủ bằng chứng không có nghĩa là hai cách tương đương.
 
@@ -54,13 +54,15 @@ Chênh lệch được tính trước khi làm tròn. Không lịch nào đổi 
 
 ## 3. G6. B và C so với dự báo cùng thứ, ETS và mô hình học sẵn
 
-**Cách làm.** [Nghiên cứu trước](giao-thuc-2019-v2.md) đã dùng trung bình bảy ngày và ARIMA. T3 đã xét trung bình đều bảy mô hình. Ở đây chỉ thêm ba mốc, chạy riêng từ 01/01 mỗi năm như nghiên cứu gốc. Vì vậy, điểm C năm 2019 ở đây khác G5, nơi lịch học và các quyết định được giữ từ 2018.
+**Cách làm.** [Nghiên cứu trước](giao-thuc-2019-v2.md) đã dùng trung bình bảy ngày và ARIMA. T3 đã xét trung bình đều bảy mô hình. Ở đây chấm thêm bốn mốc, chạy riêng từ 01/01 mỗi năm như nghiên cứu gốc. Vì vậy, điểm C năm 2019 ở đây khác G5, nơi lịch học và các quyết định được giữ từ 2018.
 
-Cả ba mốc chỉ nhận lịch sử nhu cầu từ 01/01/2016 đến hết ngày trước ngày đích, không nhận thời tiết hay lịch nghỉ lễ. B và C giữ bộ biến đã chọn. Với mọi mốc, nhóm sắp phân vị, chặn dưới tại 0 và **chỉnh khoảng bằng đúng 56 sai số gần nhất như B và C**, không đổi trung vị. Phép so xét toàn bộ cách dự báo, không tách riêng tác động của biến đầu vào.
+Cả bốn mốc chỉ nhận lịch sử nhu cầu từ 01/01/2016 đến hết ngày trước ngày đích, không nhận thời tiết hay lịch nghỉ lễ. B và C giữ bộ biến đã chọn. Với mọi mốc, nhóm sắp phân vị, chặn dưới tại 0 và **chỉnh khoảng bằng đúng 56 sai số gần nhất như B và C**, không đổi trung vị. Phép so xét toàn bộ cách dự báo, không tách riêng tác động của biến đầu vào.
 
 - **Cùng thứ** lấy trung bình bốn tuần gần nhất. Hai cận lấy thêm phân vị sai số có dấu của các dự báo trước đó.
 - **ETS** dùng san bằng mũ với sai số cộng, không xu thế, mùa cộng bảy ngày. Ước lượng mỗi 90 ngày, giữ cả phương sai giữa hai lần học. Bộ lọc cập nhật từng ngày, bỏ qua quan sát bị thiếu. Cả hai năm đều không gặp lần tối ưu không hội tụ.
-- **Chronos** dùng [Chronos-Bolt Tiny](https://huggingface.co/amazon/chronos-bolt-tiny/tree/b2a474ce261ca45f27a2113e01fc731cf34f9095) trên CPU, đọc trực tiếp ba phân vị, không học thêm. Toàn bộ lịch sử tại mỗi lần phát nằm trong giới hạn 2.048 ngày. Trong ba mốc, chỉ mốc cùng thứ và Chronos dùng số điền làm đầu vào.
+- **Chronos-Bolt** dùng các bản [Tiny](https://huggingface.co/amazon/chronos-bolt-tiny/tree/b2a474ce261ca45f27a2113e01fc731cf34f9095), [Small](https://huggingface.co/amazon/chronos-bolt-small/tree/a910a04544e1ca518777f0ebc30f0ca2a0ea08bb) và [Base](https://huggingface.co/amazon/chronos-bolt-base/tree/64e60f42d25e2774fb7b95e1f6ea8d9999d6dcd3) trên CPU, đọc trực tiếp ba phân vị, không học thêm. Toàn bộ lịch sử tại mỗi lần phát nằm trong giới hạn 2.048 ngày. Trong bốn mốc, chỉ ETS bỏ qua quan sát ngày khuyết thay vì dùng số điền.
+
+**Phần bổ sung sau khi xem kết quả Tiny.** Nhóm khóa thêm Small và Base tại `fb56645b14ebccbed4e7fccae606b9ac967652c5` trước khi chạy hai bản này. Cả ba bản dùng cùng quy tắc cắt lịch sử và chỉnh khoảng. Small hoàn tất trong khoảng 99 giây. Base chạm giới hạn 600 giây trên một luồng CPU ARM trước khi có tệp dự báo đầy đủ. Nhóm dừng ở đó và không chấm Base ở năm nào. Bốn đối chiếu với Small chỉ để mô tả, không thay đổi hai phép ★ hay hiệu chỉnh Holm. Trong các tệp CSV, `Chronos` là Tiny, `Chronos-Small` và `Chronos-Base` là hai bản bổ sung.
 
 **Bảng G6a. Điểm sau chỉnh khoảng**
 
@@ -69,12 +71,14 @@ Cả ba mốc chỉ nhận lịch sử nhu cầu từ 01/01/2016 đến hết ng
 | 2018 | B và C | 3,918 | 12,15 | 80,3% | 38,42 |
 | 2018 | Cùng thứ | 4,896 | 15,13 | 78,9% | 47,24 |
 | 2018 | ETS | 4,083 | 12,63 | 80,8% | 39,64 |
-| 2018 | Chronos | 3,963 | 12,29 | 80,8% | 38,17 |
+| 2018 | Tiny | 3,963 | 12,29 | 80,8% | 38,17 |
+| 2018 | Small | 3,962 | 12,34 | 80,3% | 37,86 |
 | 2019 | B | 4,760 | 14,39 | 80,8% | 46,02 |
 | 2019 | C | 4,772 | 14,37 | 79,7% | 45,24 |
 | 2019 | Cùng thứ | 5,862 | 17,87 | 78,0% | 55,96 |
 | 2019 | ETS | 5,026 | 14,96 | 79,7% | 46,49 |
-| 2019 | Chronos | 4,824 | 14,58 | 79,7% | 46,40 |
+| 2019 | Tiny | 4,824 | 14,58 | 79,7% | 46,40 |
+| 2019 | Small | 4,734 | 14,29 | 79,1% | 46,27 |
 
 **Bảng G6b. Chênh lệch pinball và khoảng 95% với khối 14 ngày**
 
@@ -82,13 +86,14 @@ Cả ba mốc chỉ nhận lịch sử nhu cầu từ 01/01/2016 đến hết ng
 | --- | ---: | ---: | ---: |
 | Cùng thứ | 0,978 [0,562 đến 1,480] | 1,101 [0,641 đến 1,440] | 1,090 [0,620 đến 1,431] |
 | ETS | 0,165 [0,019 đến 0,302] | 0,266 [0,092 đến 0,499] | 0,254 [0,104 đến 0,464] |
-| Chronos | 0,045 [−0,023 đến 0,118] | 0,063 [−0,061 đến 0,199] | ★ 0,052 [−0,076 đến 0,202] |
+| Tiny | 0,045 [−0,023 đến 0,118] | 0,063 [−0,061 đến 0,199] | ★ 0,052 [−0,076 đến 0,202] |
+| Small | 0,044 [−0,025 đến 0,127] | −0,026 [−0,166 đến 0,115] | −0,037 [−0,202 đến 0,125] |
 
-C không đổi mô hình năm 2018 và đổi hai lần năm 2019. Năm 2019, ETS, C và Chronos cùng đạt độ phủ 79,7%. Độ rộng trung bình của khoảng dự báo ở C nhỏ hơn ở hai mốc này. Độ phủ chung không cho biết mức sai từng phía hay từng ngày.
+C không đổi mô hình năm 2018 và đổi hai lần năm 2019. Năm 2019, ETS, C và Tiny cùng đạt độ phủ 79,7%. Độ rộng trung bình của khoảng dự báo ở C nhỏ hơn ở hai mốc này. Độ phủ chung không cho biết mức sai từng phía hay từng ngày.
 
-**Câu có thể dùng.** Trong các đối chiếu mô tả, B và C có điểm phạt thấp hơn trung bình cùng thứ và ETS ở cả hai năm. So với Chronos-Bolt Tiny, mức giảm của C năm 2019 là 0,052 túi, chưa đủ bằng chứng về lợi ích sau hiệu chỉnh Holm. Kết quả này không xác định được phương pháp nào tốt hơn trên một chuỗi khác.
+**Câu có thể dùng.** Trong các đối chiếu mô tả, B và C có điểm phạt thấp hơn trung bình cùng thứ và ETS ở cả hai năm. So với Chronos-Bolt Tiny, mức giảm của C năm 2019 là 0,052 túi, chưa đủ bằng chứng về lợi ích sau hiệu chỉnh Holm. Khi thay Tiny bằng Small, hướng chênh lệch năm 2019 đổi chiều. Small có điểm thấp hơn C 0,037 túi và thấp hơn B 0,026 túi. Năm 2018, Small cao hơn cả hai 0,044 túi. Với khối 7, 14 và 28 ngày, mọi khoảng 95% của các chênh lệch với Small đều chứa 0. Chưa thể kết luận mô hình lớn hơn dự báo tốt hơn. Chưa có điểm của Base.
 
-**Giới hạn về tập học trước.** [Trọng số ngày 13/11/2024](https://huggingface.co/amazon/chronos-bolt-tiny/commit/6904c2c38d12fb281d38cbf589c9171bfc050066) có [cùng mã SHA-256](https://huggingface.co/api/models/amazon/chronos-bolt-tiny/tree/6904c2c38d12fb281d38cbf589c9171bfc050066) với bản đã dùng. [Bản ghi Zenodo](https://zenodo.org/records/14651033) được công bố ngày 15/01/2025, sau mốc này. Do đó trọng số không thể học từ lần công bố đó. [Mô tả của tác giả](https://huggingface.co/amazon/chronos-bolt-tiny) không cho phép loại trừ một bản khác của cùng chuỗi đã có trước đó.
+**Giới hạn về tập học trước.** Cả ba bộ trọng số có mã SHA-256 trùng với bản công bố ngày 13/11/2024 của từng mô hình ([Tiny](https://huggingface.co/api/models/amazon/chronos-bolt-tiny/tree/6904c2c38d12fb281d38cbf589c9171bfc050066), [Small](https://huggingface.co/api/models/amazon/chronos-bolt-small/tree/0e96a1377adca89eebae3bbde4f859dc3b9f4b46), [Base](https://huggingface.co/api/models/amazon/chronos-bolt-base/tree/083dedcc4658bae426028d1bb6cbb940bcde10b9)). [Bản ghi Zenodo](https://zenodo.org/records/14651033) được công bố ngày 15/01/2025, sau mốc này. Do đó trọng số không thể học từ lần công bố đó. [Mô tả của tác giả](https://huggingface.co/amazon/chronos-bolt-tiny) không cho phép loại trừ một bản khác của cùng chuỗi đã có trước đó.
 
 *Tệp* [baselines.csv](../reports/thesis_study/gaps/B/baselines.csv), [scores.csv](../reports/thesis_study/gaps/B/scores.csv), [primary.csv](../reports/thesis_study/gaps/B/primary.csv), [descriptive.csv](../reports/thesis_study/gaps/B/descriptive.csv), các dòng tương ứng G6.
 
@@ -101,8 +106,16 @@ set -e
 python tools/run_gaps_b.py --source "$SOURCE" --work "$WORK" --references "$REFS" --workers 5 --verify-only
 python -m venv "$WORK/env"
 "$WORK/env/bin/pip" install chronos-forecasting==2.2.2 torch==2.9.1 transformers==4.57.3 pandas==3.1.2 numpy==2.4.6
-"$WORK/env/bin/python" tools/gaps_b_bolt.py --source "$SOURCE" --work "$WORK"
-python tools/run_gaps_b.py --source "$SOURCE" --work "$WORK" --references "$REFS" --workers 5
+for size in tiny small; do
+  "$WORK/env/bin/python" tools/gaps_b_bolt.py --source "$SOURCE" --work "$WORK" --size "$size"
+done
+option=()
+timeout 600 "$WORK/env/bin/python" tools/gaps_b_bolt.py --source "$SOURCE" --work "$WORK" --size base || {
+  code=$?
+  [ "$code" -eq 124 ] || exit "$code"
+  option=(--base-timed-out)
+}
+python tools/run_gaps_b.py --source "$SOURCE" --work "$WORK" --references "$REFS" --workers 5 "${option[@]}"
 ```
 
-Chương trình tải cấu hình và trọng số từ kho công khai của Amazon trên Hugging Face, kiểm tra SHA-256 trước khi dùng. Dự báo Chronos được tính theo lô 16 chuỗi trên CPU ARM với số thực 32 bit. Đổi CPU hay kích thước lô có thể làm khác chữ số cuối. Chương trình chính có thể dùng lại dự báo đã lưu theo từng mô hình. Mỗi lần chạy đều đối chiếu với nghiên cứu gốc trước khi chấm G5 và G6. Khi tính lại độc lập từ ba phân vị đã phục vụ, nhóm đối chiếu được cả 70 dòng điểm, 80 phép so với ba độ dài khối và hai giá trị p đã hiệu chỉnh. Các bảng tổng hợp nằm trong [thư mục kết quả](../reports/thesis_study/gaps/B/). Dự báo từng ngày ở `$WORK/daily.csv.gz`, trọng số và bộ nhớ đệm đều nằm ngoài kho mã.
+Lệnh Bash trên ghi nhận Base không có điểm nếu hết 600 giây. Nếu Base chạy xong trên máy khác, chương trình chấm thêm Base theo cùng quy tắc mô tả. Chương trình tải cấu hình và trọng số từ kho công khai của Amazon trên Hugging Face, kiểm tra SHA-256 trước khi dùng. Dự báo Chronos được tính theo lô 16 chuỗi trên CPU ARM với số thực 32 bit. Đổi CPU hay kích thước lô có thể làm khác chữ số cuối. Chương trình chính có thể dùng lại dự báo đã lưu theo từng mô hình. Mỗi lần chạy đều đối chiếu với nghiên cứu gốc trước khi chấm G5 và G6. Nhóm đã kiểm tra độc lập 70 dòng điểm, 80 phép so ban đầu và hai giá trị p đã hiệu chỉnh từ các phân vị đã phục vụ. Với Small, nhóm tính lại từ ba phân vị gốc, kể cả chỉnh khoảng theo từng ngày. Hai dòng điểm và bốn chênh lệch với cả ba độ dài khối đều khớp. Các bảng tổng hợp nằm trong [thư mục kết quả](../reports/thesis_study/gaps/B/). Dự báo từng ngày ở `$WORK/daily.csv.gz`, trọng số và bộ nhớ đệm đều nằm ngoài kho mã.
