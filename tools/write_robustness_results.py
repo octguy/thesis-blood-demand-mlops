@@ -102,6 +102,7 @@ drill_status = (
     f"Trên bản sao, sau khi sửa và đợi đủ 15 phút từ lúc nhận lượt, {fixed.exact_baseline.sum()}/{len(fixed)} lần thử "
     f"cho dự báo khớp sau {n(retry.min())}–{n(retry.max())} giây kể từ lúc gọi lại. Trong diễn tập, người vận hành gọi lại thủ công."
 )
+g15_status = "LSTM dự báo thẳng kém C. Rừng ngẫu nhiên dự báo lệch có điểm phạt thấp hơn C 0,007 túi, nhưng khoảng 95% chứa 0."
 repro_status = "Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag."
 traces = csv("o3_tracing.csv")
 runs = traces.drop_duplicates("run")
@@ -116,7 +117,7 @@ def introduction():
     add(
         "# Kết quả kiểm tra độ bền của phương pháp",
         "Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằng ngày của Zenodo 14651033. Nhóm đã biết kết quả chính của tiểu cầu năm 2018 và 2019 trước khi viết [giao thức kiểm tra độ bền](giao-thuc-kiem-tra-do-ben.md). Nhóm giữ nguyên các lựa chọn dự báo. Sau diễn tập O2, nhóm đã sửa cách xử lý lượt chạy bị ngắt.",
-        "Nhóm lập kế hoạch cho vòng bổ sung sau khi đã biết kết quả của các phép thử trước đó. G5 và G6 dùng nhu cầu thực. G8 và G9 giả lập thay đổi dữ liệu đầu vào. G14 thêm một lần sửa số liệu mô phỏng vào lịch sử đã lưu.",
+        "Nhóm lập kế hoạch cho vòng bổ sung sau khi đã biết kết quả của các phép thử trước đó. G5, G6 và G15 dùng nhu cầu thực. G8 và G9 giả lập thay đổi dữ liệu đầu vào. G14 thêm một lần sửa số liệu mô phỏng vào lịch sử đã lưu.",
         "## 1. Tóm tắt",
         "**Trong sáu phép chính ★ của vòng đầu, chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.",
         table(
@@ -174,6 +175,7 @@ def introduction():
                 ["G8. Có tệp sai nào lọt qua?", "Trong 20 tệp giả lập, hệ thống nhận hai tệp sai mà không cảnh báo. Một tệp làm sai tổng, một tệp làm sai thành phần."],
                 ["G9. Dự báo có đổi khi thay dữ liệu tương lai?", "Không đổi tại 17 mốc giả lập, kể cả khi chạy quy trình hằng đêm của C."],
                 ["G14. Khôi phục có giữ đủ nội dung?", "Cả hai bản thử có điều chỉnh mô phỏng đều khớp từng dòng và từng tệp trong phạm vi sao lưu."],
+                ["G15. LSTM và ba mốc bổ sung so với C?", "Năm 2019, " + g15_status],
             ],
         ),
         "**Kết luận chung có thể bảo vệ.** Lợi ích của huấn luyện lại phụ thuộc vào chuỗi. Trên tiểu cầu, khi đã có mức nền tự cập nhật thì lợi ích tăng thêm chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Hệ thống cần đo liên tục hiệu quả từng bước.",
@@ -1173,8 +1175,8 @@ def extra_forecasts():
     g5, g6 = main.loc["G5"], main.loc["G6"]
     add(
         "### Vòng bổ sung sau T1–T12 và O1–O3",
-        "Khi lập kế hoạch bổ sung, nhóm đã biết toàn bộ kết quả trước đó. Nhóm đã dùng năm 2018 để chọn thiết lập và đã xem kết quả năm 2019. Nhóm khóa riêng [G5 và G6](giao-thuc-bo-sung-B.md), [G8 và G9](giao-thuc-bo-sung-C.md) và [G14](giao-thuc-bo-sung-D.md). Không thay đổi thiết lập hay khuyến nghị đang dùng.",
-        "Mỗi nhóm phép thử bắt đầu bằng việc đối chiếu dự báo của cả năm cách vận hành trong hai năm với nghiên cứu gốc. Mô hình và ngày đều khớp, sai lệch dự báo dưới ngưỡng $10^{-8}$ túi. G5 và G6 khởi đầu bằng hồi quy phân vị. Với hai phép so chính G5 và G6, nhóm lấy mẫu lại theo cặp bằng khối 14 ngày và hiệu chỉnh Holm chung ở mức 5%, tách khỏi sáu phép ★ trước đó. G8, G9 và G14 kiểm tra từng trường hợp, không kiểm định chênh lệch trung bình.",
+        "Khi lập kế hoạch bổ sung, nhóm đã biết toàn bộ kết quả trước đó. Nhóm đã dùng năm 2018 để chọn thiết lập và đã xem kết quả năm 2019. Nhóm khóa riêng [G5 và G6](giao-thuc-bo-sung-B.md), [G8 và G9](giao-thuc-bo-sung-C.md), [G14](giao-thuc-bo-sung-D.md) và [G15](giao-thuc-bo-sung-E.md). Không thay đổi thiết lập hay khuyến nghị đang dùng.",
+        "Mỗi nhóm phép thử bắt đầu bằng việc đối chiếu dự báo của cả năm cách vận hành trong hai năm với nghiên cứu gốc. Mô hình và ngày đều khớp, sai lệch dự báo dưới ngưỡng $10^{-8}$ túi. Trong G5, G6 và G15, B và C khởi đầu bằng hồi quy phân vị. Với hai phép so chính G5 và G6, nhóm lấy mẫu lại theo cặp bằng khối 14 ngày và hiệu chỉnh Holm chung ở mức 5%, tách khỏi sáu phép ★ trước đó. G8, G9 và G14 kiểm tra từng trường hợp, không kiểm định chênh lệch trung bình.",
         "### G5. Ngày bắt đầu có làm thay đổi kết quả của C?",
         f"**Cách làm.** Cho cả năm cách vận hành bắt đầu vào ngày đầu từng tháng năm 2018 và chạy liên tục qua năm mới. Chấm cùng {g5.days} ngày năm 2019. Với C, lấy trung bình điểm từng ngày của các lịch từ tháng 2 đến tháng 12 rồi so với lịch tháng 1.",
         "**Bảng G5. Pinball của C năm 2019** (túi). Chênh lệch bằng điểm của lịch bắt đầu vào tháng 1 trừ điểm trung bình của các lịch còn lại.",
@@ -1296,6 +1298,27 @@ def extra_restore():
     )
 
 
+def extra_models():
+    primary = csv("../gaps/E/primary.csv").iloc[0]
+    scores = csv("../gaps/E/scores.csv")
+    points = scores.pivot(index="policy", columns="year", values="pinball")
+    chosen = scores[scores.year.eq(2019) & scores.selected.eq(True)].policy.tolist()
+    assert primary.verdict == "harm" and primary.candidate == "LSTM-direct" and "RF-deviation" in chosen
+    assert len(chosen) == 4 and primary.candidate in chosen and primary.reference == "C" and primary.year == 2019
+    labels = {"LSTM-direct": "LSTM thẳng", "LSTM-deviation": "LSTM lệch", "RF-direct": "Rừng ngẫu nhiên thẳng",
+              "RF-deviation": "Rừng ngẫu nhiên lệch", "Prophet": "Prophet", "ARIMAX": "ARIMA có biến ngoài"}
+    add(
+        "### G15. Bốn mốc bổ sung có dự báo tốt hơn C?",
+        "**Cách làm.** Dò 12 cấu hình mỗi họ trên 2017. Rừng ngẫu nhiên và LSTM thử cả nhu cầu và phần lệch so với mức nền 90 ngày. Bảng chỉ ghi phương án thắng trong từng họ trên 2017. Cả bốn mốc có lịch nghỉ và thời tiết hôm trước. Bốn mốc học lại mỗi 90 ngày, chỉnh khoảng bằng 56 sai số thật và bắt đầu lại đầu mỗi năm. Phép chính duy nhất của G15 so dự báo trung bình mười mạng LSTM với C năm 2019.",
+        "**Bảng G15. Pinball sau chỉnh khoảng** (túi, thấp hơn là tốt hơn)",
+        table(["Cách dự báo", *YEARS], [[labels.get(key, key), *(n(points.at[key, year], 4) for year in YEARS)]
+                                       for key in ["B", "C", *chosen]]),
+        f"**Câu có thể dùng.** Năm 2019, lấy điểm C trừ điểm LSTM được {ci(primary)} túi (p Holm = {n(primary.p_holm, 5)}). " + g15_status,
+        "**Giới hạn.** Ít ngày học là bất lợi cho LSTM. Chuỗi này không có biến lâm sàng như trong nghiên cứu của Motamedi và cộng sự. ARIMA có biến ngoài cho dự báo hữu hạn nhưng trình tối ưu không xác nhận hội tụ ở cả 14 lượt học hai năm, kể cả khởi động. Ngoài phép chính, các đối chiếu chỉ để mô tả.",
+        "*Tệp* [Cả hai đích, từng hạt và đối chiếu với bốn mốc](ket-qua-bo-sung-E.md), [bảng G15](../reports/thesis_study/gaps/E/).",
+    )
+
+
 def closing():
     add(
         "## 4. Trả lời ngắn cho hội đồng",
@@ -1310,8 +1333,8 @@ def closing():
                 ["Nhóm có đủ dữ liệu để kết luận không có khác biệt?", "Không. " + power, "T6"],
                 [
                     "Nhóm đã hiệu chỉnh khi so nhiều lần chưa?",
-                    "Có. Trong sáu phép chính ban đầu, chỉ T5 còn rõ sau Holm. Hai phép chính G5 và G6 được hiệu chỉnh chung trong vòng bổ sung và đều chưa rõ.",
-                    "★, G5, G6",
+                    "Có. Trong sáu phép chính ban đầu, chỉ T5 còn rõ sau Holm. Hai phép chính G5 và G6 được hiệu chỉnh chung trong vòng bổ sung và đều chưa rõ. G15 khóa sau, có một phép chính riêng nên Holm giữ nguyên p.",
+                    "★, G5, G6, G15",
                 ],
                 [
                     "Bằng chứng cho mức cảnh báo đang dùng có bền không?",
@@ -1336,7 +1359,7 @@ def closing():
                 ["Cảnh báo sớm hơn có giúp không?", "Chưa thấy lợi ích rõ trên chuỗi tiểu cầu.", "T11"],
                 ["Bộ biến có ổn định không?", selection + " " + verdict, "T12"],
                 ["Có lỗi nào qua hết kiểm thử trước phát hành?", fault_status, "T8"],
-                ["Vì sao không dùng AI hiện đại?", "Nhóm đã thử Chronos-Bolt không học thêm. Năm 2019, Small và Base có điểm phạt thấp hơn C, còn Tiny cao hơn C. Chưa thấy lợi ích rõ khi thay C. Nhóm bổ sung Small và Base sau khi xem kết quả Tiny.", "G6"],
+                ["Vì sao không dùng AI hiện đại?", "Nhóm đã thử LSTM và Chronos-Bolt. Năm 2019, LSTM dự báo thẳng được chọn trên 2017 kém C. Chưa phân biệt được LSTM dự báo lệch với C. Chronos-Bolt Small và Base có điểm thấp hơn C, Tiny cao hơn C. Cả ba khoảng 95% đều chứa 0. Nhóm bổ sung Small và Base sau khi xem kết quả Tiny.", "G6, G15"],
                 ["Ngày bắt đầu có phải do may mắn?", "Trên cùng các ngày năm 2019, chưa thấy lợi thế rõ của tháng 1 so với trung bình các tháng khác. Các lịch dùng chung dữ liệu.", "G5"],
                 ["Có rò rỉ tương lai không?", "Thay nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc giả lập. Phép thử không bao quát việc chọn biến và thông số.", "G9"],
                 ["Bản sao lưu có đủ không?", "Hai bản thử có điều chỉnh mô phỏng giữ đủ nội dung thuộc phạm vi sao lưu khi dừng ghi. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS.", "O2, G14"],
@@ -1356,14 +1379,15 @@ def closing():
         + log_status
         + "\n"
         "- O3 chỉ có hai lượt tái lập, đều cần đọc mã nguồn. Điểm truy vết chấp nhận câu trả lời có căn cứ về thiếu bằng chứng. Các phiên của cùng mô hình không cho biết người dùng sẽ làm nhanh hay chính xác đến đâu.",
-        "**Phạm vi vòng bổ sung.** Trong 14 câu hỏi ban đầu, chủ đề tài giữ G5, G6, G8, G9 và G14. Đây là quyết định sau khi đã biết kết quả các vòng trước. Các mục còn lại được xử lý như sau.",
+        "**Phạm vi vòng bổ sung.** Trong 14 câu hỏi ban đầu, chủ đề tài giữ G5, G6, G8, G9 và G14. Ngày 28/12/2026, chủ đề tài bổ sung G15. Đây là quyết định sau khi đã biết kết quả các vòng trước. Các mục còn lại được xử lý như sau.",
         "- **Tạm hoãn G1** về biến động nhu cầu để hỏi ý kiến giảng viên hướng dẫn.\n"
         "- **Bỏ G2, G3 và G7.** Theo nhận định của chủ đề tài, số liệu đến muộn (G2) và lỗi khó nhận biết (G7) ít có khả năng xảy ra, nhu cầu dự báo thêm các chuỗi khác (G3) cũng ít có khả năng phát sinh. Nhóm chưa đo các khả năng này.\n"
         "- **Bỏ G4** vì dự báo trước từ 2 đến 7 ngày nằm ngoài phạm vi khóa luận.\n"
         f"- **Bỏ G11** vì chủ đề tài coi T8 đã đáp ứng nhu cầu kiểm tra phần mềm. T8 chỉ thử {len(bugs)} lỗi cài trước. Nhóm chưa đo khả năng phát hiện lỗi nói chung của bộ kiểm thử.\n"
         "- **Bỏ G10, G12 và G13** theo quyết định của chủ đề tài. Nhóm không kết luận về tác động lên tồn kho (G10), khả năng chịu tải (G12) hay quyền truy cập và điểm yếu bảo mật (G13).",
         "Khi thu hẹp phạm vi, G3 đã có một phần dự báo, G4 mới đối chiếu ở tầm một ngày, G10 đã chạy mô phỏng tồn kho, G11 đã bắt đầu chạy đối chứng và G13 đã quét thư viện. Các phần này dừng trước khi dùng kết quả. G7 và G12 chưa chạy.",
-        "G5 và G6 dùng lại năm đã xem. G8 và G9 chỉ xét các tình huống giả lập đã chọn. G14 chỉ đối chiếu khi đã dừng ghi trên hai bản dùng chung lịch sử. Các kết quả này không cho biết tần suất lỗi trong vận hành.",
+        "G15 chỉ xét bốn họ bổ sung, mỗi họ có 12 cấu hình. Nhóm ưu tiên các họ trong bài báo chính về tiểu cầu nên chưa mở rộng lưới sang SVR, TBATS và CatBoost, còn với Transformer chỉ thử mô hình học sẵn ở G6 vì chuỗi ngắn ít dữ liệu để học từ đầu.",
+        "G5, G6 và G15 dùng lại năm đã xem. G8 và G9 chỉ xét các tình huống giả lập đã chọn. G14 chỉ đối chiếu khi đã dừng ghi trên hai bản dùng chung lịch sử. Các kết quả này không cho biết tần suất lỗi trong vận hành.",
         "## 6. Đưa vào khóa luận ở đâu?",
         table(
             ["Nội dung", "Vị trí đề xuất"],
@@ -1377,7 +1401,7 @@ def closing():
                     "Thành phần của C, cách lấy trung bình, tuổi mô hình, thao tác, độ phủ và phản ứng nhanh (T2–T4, T7, T9, T11)",
                     "Chương 6, phần vận hành",
                 ],
-                ["Ngày bắt đầu và các mốc dự báo mới (G5, G6)", "Chương 5, phần kiểm tra độ bền và so sánh mô hình"],
+                ["Ngày bắt đầu và các mốc dự báo mới (G5, G6, G15)", "Chương 5, phần kiểm tra độ bền và so sánh mô hình"],
                 ["Tệp đầu vào và nguy cơ rò rỉ dữ liệu tương lai (G8, G9)", "Chương 6, phần kiểm tra dữ liệu trước dự báo"],
                 ["Đối chiếu bằng lời với hồng cầu tại bệnh viện", "Phần thảo luận và hạn chế"],
                 [
@@ -1397,8 +1421,9 @@ def closing():
         "Dùng [hướng dẫn tái lập](tai-lap.md) để chuẩn bị môi trường, tệp Zenodo và kết quả từng ngày của hai năm. Trở về phiên bản chứa các chương trình bổ sung. Dùng thư mục làm việc riêng ngoài kho mã. Trong [các bảng công khai](../reports/thesis_study/gaps/), mỗi nhóm có `agreement.csv` để kiểm tra phát lại trước khi đọc kết quả.",
         "- [G5 và G6](ket-qua-bo-sung-B.md) dùng `tools/run_gaps_b.py` và môi trường riêng cho Chronos. Chạy bước `--verify-only` trước khi tải trọng số.\n"
         "- [G8 và G9](ket-qua-bo-sung-C.md) dùng `tools/run_gaps_c.py`. Ba kiểm thử đánh dấu `xfail` ghi nhận hai tệp lọt qua và một lần báo sai tuần.\n"
-        "- [G14](ket-qua-bo-sung-D.md) dùng `tools/gaps_d.py`, rồi `tools/gaps_d_restore.py` cho demo và PostgreSQL. Có thể đối chiếu các bảng công khai. Muốn chạy lại đúng mẫu cần thêm gói lịch sử O2 chưa công bố.",
-        "Để kiểm tra các chương trình bằng dữ liệu nhân tạo, chạy `python -m pytest -q tests/test_gaps_b.py tests/test_gaps_c.py tests/test_gaps_d_restore.py`.",
+        "- [G14](ket-qua-bo-sung-D.md) dùng `tools/gaps_d.py`, rồi `tools/gaps_d_restore.py` cho demo và PostgreSQL. Có thể đối chiếu các bảng công khai. Muốn chạy lại đúng mẫu cần thêm gói lịch sử O2 chưa công bố.\n"
+        "- [G15](ket-qua-bo-sung-E.md) dùng `tools/run_gaps_e.py` trong môi trường riêng có PyTorch và Prophet.",
+        "Để kiểm tra các chương trình bằng dữ liệu nhân tạo, chạy `python -m pytest -q tests/test_gaps_b.py tests/test_gaps_c.py tests/test_gaps_d_restore.py tests/test_gaps_e.py`.",
         "### Vòng đầu",
         "Các lệnh dưới đây ghi lại cách nhóm tính các bảng thống kê. Ngoài dữ liệu Zenodo, chúng cần tag khóa giao thức độ bền không công khai, dự báo và bằng chứng của nghiên cứu gốc. Phần tập tin cậy mô hình và đối chiếu biến đã dò thông số cần dự báo của T3 và T12. Đặt `REFS` trỏ đến thư mục chứa các kết quả gốc. Các lệnh này không cài lại lỗi T8, diễn tập O2 hay chạy các phiên O3.",
         "```bash\npython tools/run_robustness_study.py --stage all --workers 5 --references \"$REFS\"\npython tools/robustness_statistics.py\npython tools/robustness_statistics.py --stage mcs\npython tools/check_robustness_predictors.py\npython tools/write_robustness_results.py\n```",
@@ -1427,5 +1452,6 @@ if __name__ == "__main__":
     extra_forecasts()
     extra_inputs()
     extra_restore()
+    extra_models()
     closing()
     OUT.write_text("\n\n".join(doc) + "\n")
