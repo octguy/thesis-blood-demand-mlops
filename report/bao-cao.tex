@@ -1086,7 +1086,7 @@ Gộp hai năm và hai mô hình, học lại giảm pinball 0.092 túi khi dự
 
 \textbf{Ngày bắt đầu (G5).} Khi khởi động lần lượt vào đầu từng tháng năm 2018 rồi chạy liên tục, C có pinball cao hơn B ở cả 12 lịch trên cùng 364 ngày chấm được năm 2019. Các khoảng riêng đều chứa 0. Chưa thấy C khởi động tháng 1 khác rõ so với trung bình điểm của các lịch còn lại ($p$ sau Holm là 0.991). Các lịch chồng lấn nên không phải các lần lặp độc lập.
 
-\textbf{Các mốc chỉ dùng lịch sử nhu cầu (G6).} B và C giữ bộ biến đã chọn và có pinball thấp hơn trung bình cùng thứ và ETS trong cả hai năm (Bảng~\ref{tab:mocbosung}). Năm 2019, C thấp hơn Chronos-Bolt Tiny 0.052 túi, chưa rõ sau Holm ($p=0.921$). Nhóm dùng nguyên mô hình học sẵn, chỉ thêm Small và Base sau khi thấy điểm Tiny. Cả hai có điểm cao hơn C năm 2018 và thấp hơn C năm 2019. Cả bốn khoảng tin cậy của chênh lệch đều chứa 0.
+\textbf{Các mốc chỉ dùng lịch sử nhu cầu (G6).} B và C giữ bộ biến đã chọn và có pinball thấp hơn trung bình cùng thứ và ETS trong cả hai năm (Bảng~\ref{tab:mocbosung}). Năm 2019, C thấp hơn Chronos-Bolt Tiny 0.052 túi, chưa rõ sau Holm ($p=0.921$). Nhóm dùng nguyên mô hình học sẵn, chỉ thêm Small và Base sau khi thấy điểm Tiny. Cả hai có điểm cao hơn C năm 2018 và thấp hơn C năm 2019. Cả bốn khoảng 95\% đều chứa~0.
 
 \begin{table}[H]\caption{Pinball sau chỉnh khoảng trên cùng ngày của G6 và G15 (túi)}\label{tab:mocbosung}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}l Y rr@{}}\toprule
@@ -1110,7 +1110,7 @@ LSTM & Dự báo thẳng & 4.241 & 5.146\\
 LSTM & Dự báo phần lệch & 3.956 & 4.796\\
 \bottomrule
 \end{tabularx}
-\nguon{\code{scores.csv} trong \code{gaps/B} và \code{gaps/E} (Phụ lục~\ref{app:doben}). Chấm 365 ngày năm 2018 và 364 ngày năm 2019. Điểm thấp hơn là tốt hơn.}
+\nguon{\code{scores.csv} trong \code{gaps/B} và \code{gaps/E} (Phụ lục~\ref{app:doben}). Chấm 365 và 364 ngày. Điểm càng thấp càng tốt.}
 \end{table}
 
 \textbf{Đổi mô hình hay đổi đại lượng cần dự báo (G15)?} Theo điểm năm 2017, nhóm chọn LSTM dự báo thẳng và rừng ngẫu nhiên dự báo phần lệch. Trong phép so chính đã khóa cho năm 2019, \textbf{LSTM dự báo thẳng nhu cầu có pinball cao hơn C}. Lấy C trừ LSTM được $-0.375$ túi, khoảng 95\% $[-0.679;\,-0.065]$, $p$ sau Holm là 0.017. LSTM dự báo phần lệch gần C ở cả hai năm, chưa rõ chênh lệch. Năm 2019, rừng dự báo phần lệch và trung bình bảy mô hình có điểm thấp hơn C nhưng cả hai khoảng đều chứa 0. Prophet có điểm cao hơn C ở cả hai năm. Riêng với LSTM và rừng ngẫu nhiên, kết quả mô tả gợi ý rằng cách dùng mức nền có thể quan trọng hơn việc chọn giữa hai họ này. Bộ tối ưu ARIMAX trả dự báo hữu hạn nhưng báo không hội tụ ở cả 60 lượt dò và 14 lượt học của cấu hình giữ lại. Khi giữ nguyên bậc, chuẩn hóa biến và dùng SARIMAX trong phép thử ngoài giao thức, cả 14 lượt đều hội tụ, song chưa thấy điểm khác rõ với bản cũ hay C ở cả hai năm.
