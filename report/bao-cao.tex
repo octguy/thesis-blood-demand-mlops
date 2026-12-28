@@ -679,7 +679,7 @@ Gói niêm phong & Hai gói năm 2018 và 2019 thuộc thiết kế cũ, không 
 \end{tabularx}\end{table}
 \todo{thành viên phụ trách hạ tầng xác nhận, kèm ngày: lịch sử trên AWS đã được thay bằng lịch sử của cách C chưa, và lịch hằng đêm đã chạy xong được bao nhiêu đêm.}
 
-Các ảnh chụp cũ không còn minh họa đúng thiết kế hiện tại. Những chỗ cần ảnh mới được đánh dấu trong bài.
+Các ảnh chụp ngày 28/12/2026 dùng giao diện ở commit \code{f3d6b13} và bản sao lịch sử phát lại tiểu cầu Zenodo theo cách C đến ngày 30/11/2019. Hai ảnh cũ của API và Prefect có ghi ngày chụp riêng.
 
 \section{Dữ liệu và biến đầu vào}
 Trong hệ thống, một hàm duy nhất tạo biến cho cả huấn luyện, đánh giá và dự báo hằng đêm. Riêng chương trình kiểm chứng độc lập tự tạo biến bằng mã của nó. Cách này tránh việc mô hình học trên một định nghĩa và dự báo trên một định nghĩa khác. Biến của ngày $T$ chỉ dùng nhu cầu và thời tiết đến ngày $T-1$, cùng lịch đã biết trước.
@@ -732,9 +732,9 @@ Khi phát lại một năm từ kho trống, lý do thứ ba không thể xuất
 
 Câu ``Chưa có cảnh báo sai số'' chỉ nói rằng chưa có lý do nào ở trên. Nó không bảo đảm dự báo của ngày mai sẽ đúng. Trong ba quy tắc đếm ngày vượt đã thử trên năm 2017 và 2018 (3 trên 7, 7 trên 28 và 15 trên 90 ngày), chưa quy tắc nào báo trước được một ngày vượt cận trên (Mục~\ref{sec:dotincay}). Vì vậy trang chỉ tả điều đã xảy ra. Hai điểm của quy tắc được sửa ngày 26/12/2026, sau khi đã thấy kết quả năm 2019: thêm lý do thứ hai, và bỏ nhãn ``Có thể tham khảo''. Năm 2019 vì vậy không phải là phép thử độc lập cho quy tắc này \mbox{(\code{docs/giao-thuc-do-tin-cay.md})}.
 
-\cho{ảnh trang dự báo với nhận xét về sai số và dải 28 ngày.}
+\hinh[0.94]{web-du-bao}{Dự báo ngày 30/11/2019, nhận xét về sai số và kết quả 28 ngày gần nhất}{trang dự báo Production}
 
-\cho{ảnh bảng đối chiếu theo tháng.}
+\hinh[0.89]{web-thang}{Đối chiếu theo tháng từ đầu năm đến hết ngày 29/11/2019}{mục Xem theo tháng trên trang dự báo}
 
 \section{Trang nhập số liệu}\label{sec:nhaplieu}
 Trang nhập số liệu là một ứng dụng FastAPI riêng, chạy ở cổng khác với trang dự báo. Trang mặc định tắt. Người bảo trì bật trang bằng một lệnh và đặt mật khẩu cho một người dùng. Trang hiện:
@@ -760,11 +760,11 @@ Hai trường hợp đầu dùng chung quy tắc với lượt chạy đêm. Tr�
 
 Dự báo đã phát hành không đổi khi số được sửa. Nếu số của một ngày đã được nhận từ trước bị sửa hoặc bị xóa, đêm kế tiếp dừng cho đến khi kỹ sư ghi lý do chấp nhận thay đổi. Số đến trễ của một ngày còn thiếu thì không làm đêm dừng. Dòng lệnh dành cho kỹ sư dùng cùng đoạn mã lưu và xác nhận với trang, nhưng không có phần nhập nhiều ngày.
 
-\cho{ảnh trang nhập số liệu: nhập một ngày và danh sách ngày còn thiếu.}
+\hinh[0.87]{nhap-ngay}{Nhập số túi một ngày và xem các ngày còn thiếu số liệu}{trang nhập số liệu, mô phỏng trước khi nhận số ngày 30/11/2019}
 
-\cho{ảnh trang nhập số liệu: nhập nhiều ngày bằng bảng, có một dòng bị từ chối.}
+\hinh[0.8]{nhap-bang}{Một dòng có số âm nên cả bảng chưa được lưu}{trang nhập số liệu, ví dụ nhập sai trong bảng CSV}
 
-\cho{ảnh trang nhập số liệu: hỏi xác nhận một số khác thường.}
+\hinh[0.93]{nhap-xac-nhan}{Yêu cầu xác nhận khi tổng số túi bằng 0}{trang nhập số liệu, ví dụ mô phỏng chưa lưu}
 
 \section{API chỉ đọc}
 API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã \cite{fastapi}. Hình~\ref{fig:api} chụp trang tài liệu của phiên bản cũ. Mười đường dẫn đọc có trong tài liệu trả về danh sách môi trường, tình trạng, dự báo mới nhất, lịch sử dự báo, giám sát, cảnh báo, sự kiện mô hình, trạng thái, gói xuất toàn bộ lịch sử và ảnh chụp dữ liệu cho trang dự báo. Ngoài ra còn các đường dẫn không nằm trong tài liệu, gồm số đo cho Prometheus và trang \code{/operations}. API mở kho Production ở chế độ chỉ đọc. Các thao tác trình diễn trên Dev nằm ở nhóm đường dẫn riêng và cần khóa của người trình bày.
@@ -777,11 +777,11 @@ Bảng Operations đọc trực tiếp kho vận hành, là SQLite trên Docker 
 
 Bảng Operations đọc quy tắc từ kho của từng môi trường. Với cách C, bảng cho biết khi nào đến lịch huấn luyện lại và khi nào có thể so bảy mô hình. Biểu đồ PSI giúp người giám sát theo dõi thay đổi của nhu cầu. Phần chạy song song luôn hiện trọn một lần chạy, theo ngày thật của dữ liệu. Trang \code{/operations} của API dùng cùng truy vấn với Grafana.
 
-\cho{ảnh bảng Operations của Production: trạng thái và cảnh báo.}
+\hinh[0.89]{grafana-trang-thai}{Trạng thái Production và cảnh báo thay đổi phân bố nhu cầu}{bảng Operations của Production trên Grafana}
 
-\cho{ảnh bảng Operations của Production: các biểu đồ chất lượng và PSI.}
+\hinh[0.97]{grafana-chat-luong}{Độ phủ, số ngày ngoài khoảng và PSI từ tháng 1 đến tháng 11/2019}{bảng Operations của Production trên Grafana}
 
-\cho{ảnh bảng Service.}
+\hinh[0.85]{grafana-dich-vu}{Tình trạng dịch vụ, số yêu cầu mỗi giây và thời gian trả lời của API}{bảng Service trên Grafana, số đo trong 5 phút trên máy chạy bản sao}
 
 \section{MLflow cho kỹ sư học máy}\label{sec:mlflow}
 Trên Docker Compose có hai bản MLflow với kho, vùng lưu trữ và mạng riêng. Trên AWS chỉ có bản Production.
@@ -793,7 +793,7 @@ Bản ghi hay mô hình không được chép từ bàn làm việc sang Product
 
 Mỗi bản ghi huấn luyện của Production lưu khoảng dữ liệu, thông số, danh sách biến, phiên bản thư viện, commit, mã băm dữ liệu và mã băm cấu hình. Mỗi đêm hoàn thành có một bản ghi mang mã DVC của tệp số liệu, để có thể làm lại đêm đó. Nếu MLflow không trả lời, bản ghi được công bố ở một đêm sau. Ở cách vận hành C, mỗi lần so bảy mô hình được ghi lại cùng kết quả, kể cả khi không mô hình nào được đề xuất.
 
-\cho{ảnh bản ghi huấn luyện của hồi quy phân vị tuyến tính trên MLflow, có danh sách biến và mã băm dữ liệu.}
+\hinh[0.97]{mlflow-huan-luyen}{Mã băm dữ liệu và danh sách biến của hồi quy phân vị tuyến tính}{mục Parameters của bản ghi huấn luyện phiên bản 1 trên MLflow Production}
 
 \section{Prefect cho người bảo trì}
 Prefect điều phối bản Docker Compose, với các công việc ở Bảng~\ref{tab:prefect} và Hình~\ref{fig:prefect-deployments}. Bản trên AWS không dùng Prefect (Mục~\ref{sec:hatang}).
