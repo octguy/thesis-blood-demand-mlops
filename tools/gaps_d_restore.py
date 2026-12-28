@@ -3,12 +3,9 @@ from __future__ import annotations
 
 import argparse
 import csv
-from collections import Counter, defaultdict
-from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
-from pathlib import Path
 import secrets
 import shutil
 import sqlite3
@@ -16,6 +13,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter, defaultdict
+from contextlib import closing, contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 from gaps_d import LOCK, OUT, ROOT, write
@@ -59,8 +59,8 @@ def correction():
 
 
 def demo_source(home, history):
-    from prefect import flow
     from init_demo_env import init_demo_env
+    from prefect import flow
 
     for part in ("ops", "mlflow"):
         shutil.copytree(history / part, home / part)
@@ -100,7 +100,7 @@ def read_tables(conn, schema=None, rowids=False):
         columns = [(d[0], d[1]) for d in cursor.description]
         if not schema:
             columns = [r[1:3] for r in conn.execute(f"PRAGMA table_xinfo({quoted})")]
-        result[name] = dict(columns=columns, rows=fingerprint(cursor))
+        result[name] = {"columns": columns, "rows": fingerprint(cursor)}
     return result
 
 
@@ -166,7 +166,7 @@ def inventory_demo(root):
             sqlite(root / "mlflow/mlflow.db") as tracking, sqlite(root / "mlflow-dev/mlflow.db") as dev:
         checks = links(ops, log, tracking, files(versions), files(root / "mlflow/artifacts"))
         checks["dev_models"] = links(None, None, dev, {}, files(root / "mlflow-dev/artifacts"))["models"]
-    return dict(tables=tables, files=regular, links=checks)
+    return {"tables": tables, "files": regular, "links": checks}
 
 
 @contextmanager
@@ -214,7 +214,7 @@ def inventory_pg(url, bucket, local):
     with psycopg.connect(url) as ops, psycopg.connect(url) as tracking:
         tables = {"ops": read_tables(ops, PROD), "mlflow": read_tables(tracking, "public")}
         checks = links(ops, ops, tracking, versions, files(bucket / "mlflow/artifacts"))
-    return dict(tables=tables, files=regular, links=checks)
+    return {"tables": tables, "files": regular, "links": checks}
 
 
 def demo(work, history):
@@ -232,9 +232,10 @@ def demo(work, history):
 
 
 def cloud_copy(work, history):
+    import psycopg
+
     from bloodcast import cloud
     from bloodcast.ops import database
-    import psycopg
 
     sys.path.insert(0, str(ROOT / "tests"))
     from test_postgres_store import FolderS3
@@ -280,8 +281,8 @@ def file_groups(files):
 
 def difference(a, b):
     left, right = Counter(a), Counter(b)
-    return dict(source=len(a), restored=len(b), missing=(left-right).total(), extra=(right-left).total(),
-                source_sha256=digest(repr(a).encode()), restored_sha256=digest(repr(b).encode()))
+    return {"source": len(a), "restored": len(b), "missing": (left-right).total(), "extra": (right-left).total(),
+                "source_sha256": digest(repr(a).encode()), "restored_sha256": digest(repr(b).encode())}
 
 
 def compare(before, after):
@@ -297,8 +298,8 @@ def compare(before, after):
         files.append(dict(group=group, **difference(left.get(group, []), right.get(group, []))))
     for name in sorted(before["links"].keys() | after["links"].keys()):
         a, b = (item["links"].get(name, []) for item in (before, after))
-        links.append(dict(check=name, source_total=len(a), source_present=sum(a), restored_total=len(b), restored_present=sum(b)))
-    return dict(tables=tables, files=files, links=links)
+        links.append({"check": name, "source_total": len(a), "source_present": sum(a), "restored_total": len(b), "restored_present": sum(b)})
+    return {"tables": tables, "files": files, "links": links}
 
 
 def require_replay():

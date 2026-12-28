@@ -1,7 +1,7 @@
 """Synthetic negative controls for the G14 inventory, independent of Docker or O2."""
-from pathlib import Path
 import sqlite3
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import gaps_d_restore as audit
@@ -17,7 +17,7 @@ def test_equal_counts_can_hide_changed_duplicates_nulls_and_schema(tmp_path):
     c.close()
 
     def snap(tables):
-        return dict(tables={"ops": tables}, files={}, links={})
+        return {"tables": {"ops": tables}, "files": {}, "links": {}}
 
     rows = {r["table"]: r for r in audit.compare(snap(before), snap(after))["tables"]}
     assert rows["x"]["source"] == rows["x"]["restored"] == 3
@@ -41,7 +41,7 @@ def test_committed_wal_is_part_of_the_database(tmp_path):
 
 def test_inventory_checks_both_path_and_bytes(tmp_path):
     def snap():
-        return dict(tables={}, files=audit.files(tmp_path), links={})
+        return {"tables": {}, "files": audit.files(tmp_path), "links": {}}
 
     (tmp_path / "a").write_bytes(b"old")
     (tmp_path / "b").write_bytes(b"keep")
