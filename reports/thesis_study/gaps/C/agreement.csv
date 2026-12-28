@@ -1,0 +1,11 @@
+year,policy,days,max_abs_error,scenario,protocol,command
+2018,A,365,1.4210854715202004e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2018,S1,365,1.4210854715202004e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2018,S2,365,2.1316282072803006e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2018,B,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2018,C,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019,A,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019,S1,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019,S2,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019,B,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019,C,365,2.842170943040401e-14,real,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK

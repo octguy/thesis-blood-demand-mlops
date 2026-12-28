@@ -1,0 +1,18 @@
+date,alert,model,shadow,events,reference_error,same_file,same_alerts,same_calibration,same_features,same_roles,same_model,same_shadow,same_events,scenario,protocol,command
+2018-03-31,False,quantile_regression,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2018-04-01,False,quantile_regression,,train,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2018-04-02,False,quantile_regression,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-02-28,False,quantile_regression,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-03-01,False,quantile_regression,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-03-02,False,quantile_regression,,value_confirmed,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-03-31,False,quantile_regression,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-04-01,False,quantile_regression,,train,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-04-02,False,quantile_regression,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-08-23,True,quantile_regression,lasso,comparison|train|proposal,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-09-19,False,quantile_regression,lasso,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-09-20,False,lasso,,promote,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-09-21,False,lasso,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-11-21,True,lasso,ridge,comparison|train|proposal,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-12-18,True,lasso,ridge,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-12-19,False,ridge,,promote,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
+2019-12-20,False,ridge,,,0.0,True,True,True,True,True,True,True,True,simulated,b08fb3955ec5fd00f78a2769d6a8fd465a67e76d,python tools/run_gaps_c.py --references REF --work WORK
