@@ -129,11 +129,11 @@ Tiểu cầu có hạn dùng ngắn và nhu cầu thay đổi từng ngày. Khó
 
 So với một mô hình huấn luyện một lần và được người kiểm tra số liệu hằng tuần (A), MLOps giúp gì? Nhóm lần lượt thêm kiểm tra hằng đêm (S1), chỉnh khoảng (S2), huấn luyện lại theo lịch (B), rồi cảnh báo và đổi mô hình (C). Nhóm phát lại dữ liệu tiểu cầu công khai Zenodo 14651033 trên năm 2018 và 2019, rồi thử riêng các tình huống có lỗi. Nhóm đã xem năm 2019 trước khi khóa giao thức của năm đó.
 
-Năm 2019, năm loại lỗi giả lập làm sai \so{vh2019-loi/A/weekly/sai} dự báo của A và \so{vh2019-loi/S1/sai} dự báo của S1 khi có người sửa ngay trong tối. Lợi ích này mất đi nếu người của A cũng kiểm tra mỗi tối. Chưa rõ tần suất lỗi thực tế. Chỉnh khoảng đưa độ phủ từ \so{vh2019/S1/phu}\% ở S1 lên \so{vh2019/S2/phu}\% ở S2. Hệ thống còn lưu bằng chứng để truy lại dữ liệu, mã nguồn và mô hình từng đêm, đổi lại tốn thêm thời gian máy.
+Năm 2019, năm loại lỗi giả lập làm sai \so{vh2019-loi/A/weekly/sai} dự báo của A và \so{vh2019-loi/S1/sai} dự báo của S1 khi có người sửa ngay trong tối. Lợi ích này mất đi nếu người của A cũng kiểm tra mỗi tối. Chưa rõ tần suất lỗi thực tế. Chỉnh khoảng đưa độ phủ từ \so{vh2019/S1/phu}\% ở S1 lên \so{vh2019/S2/phu}\% ở S2. Tính cả thiết lập, phát lại 365 đêm mất 20.4 giây với A đơn giản và 347.7 giây với C. Với 12 lỗi giả định mỗi năm, nhóm ước tính A cần 77 thao tác và C cần 38. Đến 51 lỗi, cả hai cùng cần 155 thao tác. Nhóm chưa đo thời gian của nhân viên.
 
 Nhóm lập kế hoạch kiểm tra độ bền sau khi biết kết quả chính. Trong sáu phép so chính ban đầu trên tiểu cầu, chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình đã thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ. Trong đối chiếu riêng trên chuỗi hồng cầu tại bệnh viện, huấn luyện lại giảm rõ pinball. Vì vậy cần đánh giá lại bước này trên từng chuỗi.
 
-Trong thử nghiệm riêng, MAE tổng 30 ngày giảm từ 264.10 xuống 221.51 túi khi dự báo trực tiếp. Tự chọn mô hình không cải thiện thêm kết quả này.
+Trong thử nghiệm riêng, MAE tổng 30 ngày giảm từ 264.10 xuống 221.51 túi khi dự báo trực tiếp. Tự chọn mô hình không cải thiện thêm kết quả này. Khi mô phỏng biến động nhu cầu trên tiểu cầu và lượt thuê xe đạp, cả 1\,620 dự báo ngày của nhánh tự chọn đều trùng với bản giữ nguyên trọng số và cập nhật đặc trưng mỗi đêm.
 
 Khuyến nghị đã khóa cho tiểu cầu vẫn là S1 dù khoảng dự báo còn hẹp. Sau khi biết kết quả, nhóm chọn C để trình diễn đầy đủ hệ thống MLOps. Chưa có đánh giá với người dùng để kết luận hệ thống sẵn sàng cho bệnh viện.
 
@@ -144,11 +144,11 @@ Platelets have a short shelf life and demand varies daily. This thesis presents 
 
 What does MLOps add to a model trained once with weekly manual data checks (A)? We added nightly checks (S1), interval adjustment (S2), scheduled retraining (B), then alerts and model replacement (C). We replayed public platelet demand data from Zenodo 14651033 for 2018 and 2019 and injected data errors in separate trials. We had already seen 2019 before locking its protocol.
 
-In 2019, five types of injected error affected \so{vh2019-loi/A/weekly/sai} forecasts under A and \so{vh2019-loi/S1/sai} under S1 with same-evening corrections. This advantage disappeared when A also included nightly checks. Actual error frequencies remain unknown. Interval adjustment brought coverage from \so{vh2019/S1/phu}\% under S1 to \so{vh2019/S2/phu}\% under S2. The system also records the data, code and model behind each forecast. These capabilities cost additional computing time.
+In 2019, five types of injected error affected \so{vh2019-loi/A/weekly/sai} forecasts under A and \so{vh2019-loi/S1/sai} under S1 with same-evening corrections. This advantage disappeared when A also included nightly checks. Actual error frequencies remain unknown. Interval adjustment brought coverage from \so{vh2019/S1/phu}\% under S1 to \so{vh2019/S2/phu}\% under S2. Including setup, the 365-night replay took 20.4 seconds for standalone A and 347.7 seconds for C. At 12 simulated faults per year, we estimated 77 operator actions for A and 38 for C. At 51 faults both required 155 actions. Staff time was not measured.
 
 We planned the robustness checks after seeing the main results. Of the six initial primary platelet comparisons, only the effect of the moving baseline on the gain from retraining remained significant after Holm correction. Across the two models tested, retraining helped more when forecasting demand directly. Its additional benefit was unclear when forecasting deviations from the rolling 90-day mean. In a separate hospital red cell series, retraining clearly reduced pinball loss. Its value therefore needs to be assessed for each series.
 
-In an exploratory comparison, forecasting the 30-day total directly reduced MAE from 264.10 to 221.51 bags. Automated model selection yielded no additional gain at this horizon.
+In an exploratory comparison, forecasting the 30-day total directly reduced MAE from 264.10 to 221.51 bags. Automated model selection yielded no additional gain at this horizon. Under simulated shifts in platelet demand and bicycle rentals, all 1,620 next-day predictions from automated selection matched those from a model with fixed weights and updated features.
 
 The original recommendation for platelets remains S1 despite its narrow intervals. After seeing the results, we chose C to demonstrate the full MLOps system. Readiness for hospital use remains uncertain without a user evaluation.
 
@@ -1209,7 +1209,7 @@ Khi khởi động riêng từng năm, 10 lần đổi thuộc năm đợt. Tron
 
 \textbf{Phản ứng sớm (T11).} Trong 3 trên 8 đợt nhu cầu trung bình 28 ngày tăng ít nhất 10\%, không mô hình nào mở cảnh báo mới. Cho phép so lại sớm hơn hoặc học lại ngay khi cảnh báo chưa cho thấy lợi ích rõ. Thời gian quan sát cần để tránh đổi nhầm cũng có thể dài hơn chính đợt tăng. Ngay cả với 33 lần học thêm do cảnh báo, mức giảm so với B chỉ là 0.003 túi năm 2018 và $-0.002$ năm 2019. Nếu biết trước mô hình nào sẽ có điểm thấp nhất trong từng khối 28 ngày, mức giảm đạt 4.6\% và 4.3\%. Chỉ có thể tính mốc này sau khi đã biết tương lai.
 
-\textbf{Khi lỗi hiếm (T7).} Nếu không có lỗi giả lập trong năm 2019, C bớt 51 thao tác so với A kiểm tra hằng tuần. Giả sử công sửa từng lỗi cộng dồn, với lỗi thiếu ngày thì hai cách cần số thao tác như nhau ở mức 51 lỗi mỗi năm. Đây là kịch bản tính công, chưa đo tần suất lỗi thực tế, thời gian hay chi phí ở bệnh viện. Năm 2018, với mỗi lỗi gõ thừa số 0, C giảm trung bình 353 túi lệch tích lũy so với A nhưng lại làm lệch thêm 15.6 dự báo. S1 giảm được 3.5 dự báo lệch mỗi lỗi. Cần theo dõi cả độ lớn lẫn thời gian ảnh hưởng của lỗi.
+\textbf{Bao nhiêu thao tác (T7)?} Theo quy tắc khi nghiên cứu, với $n$ lỗi dữ liệu cộng dồn trong năm 2019, A kiểm tra tuần cần $53+2n$ thao tác, C cần $2+3n$. C bớt 39 thao tác khi có 12 lỗi, ngang A ở 51 lỗi và thêm 9 thao tác ở 60 lỗi. Đây là giả định, chưa đo công lao động. Năm 2018, với mỗi lỗi gõ thừa số 0, C giảm trung bình 353 túi lệch tích lũy so với A nhưng tăng 15.6 dự báo lệch. S1 giảm 3.5 dự báo lệch mỗi lỗi.
 
 \subsection{Kiểm tra dữ liệu trước khi dự báo}
 \textbf{Kiểm tra tệp đầu vào (G8).} Nhóm chạy lại 20 tình huống của G8 bằng bộ đọc đang dùng, với sổ nhập trống và mốc 20/06/2018. Hai tệp hợp lệ đổi thứ tự cột hoặc cách mã hóa đều cho đúng số. Trong 18 tệp lỗi, hệ thống chặn 17 tệp (\nolinkurl{exploratory/ingestion.csv}). Khi D2 bị gõ từ 60 thành 6, tổng từ 66 còn 12 túi. Để phát hiện trường hợp này, hệ thống hỏi lại tổng dưới $1/5$ mức nền, gồm 9 ngày thật trong 2016--2019, trong đó 5 ngày thuộc 2018--2019 và không ngày nào thuộc tháng 12/2019. Sau xác nhận, cả 730 dự báo của C vẫn khớp trong sai số cho phép. Phép gây lỗi trên vòng lặp đêm không tính lần hỏi này. Thiếu trọn tuần thì phải đối chiếu ngày với nguồn. Tráo nhãn D1 và D2 làm sai thành phần ở cả 902 ngày nhưng vẫn lọt vì tổng giữ nguyên. Muốn dự báo riêng nhu cầu cấp cứu và thường cần kiểm tra từng cột.
@@ -1219,7 +1219,7 @@ Khi khởi động riêng từng năm, 10 lần đổi thuộc năm đợt. Tron
 \subsection{Kiểm soát lỗi phần mềm và phục hồi}
 \textbf{Lỗi nào lọt qua trước phát hành (T8)?} Nhóm cài riêng từng lỗi trong danh sách 24 lỗi vào bản sao của đợt phát hành tháng 7/2019. Kiểm thử hành vi phát hiện trước tiên 19 lỗi. Đối chiếu cấu hình phát hiện thêm 4 trường hợp lệch giá trị đã khóa, chưa cho biết dự báo có sai hay không. Lỗi còn lại ghi nhiệt độ cao nhất vào cột thấp nhất. Đêm đầu tiên bị chặn vì dữ liệu cũ thay đổi. Phép thử này có chạy cổng kiểm tra bản học lại, còn T3 và T4 chỉ đếm số lần cổng sẽ chặn. Không có lỗi nào trong danh sách lọt qua mọi lớp đã chạy. Nếu bỏ kiểm tra trước phát hành, hai lỗi không bị các lớp sau phát hiện. Phép thử không bao gồm Docker, PostgreSQL hay Terraform.
 
-\textbf{Sau khi bị ngắt, phải chờ bao lâu (O2)?} Trên bản sao dùng PostgreSQL và kho mô phỏng S3, nhóm ngắt tiến trình ngay trước khi ghi dự báo. Gọi lại ngay không tạo dự báo. Người vận hành đợi đủ 15 phút từ lúc nhận lượt rồi gọi lại khi khóa đã được nhả. Cả ba lần đều cho dự báo khớp sau 16.609--22.108 giây \emph{từ lúc gọi lại}. Thời gian này chưa tính thời gian chờ, phát hiện và chẩn đoán sự cố. Ở lần cuối, bản sao lưu mới thiếu tệp truy vết riêng của mô hình chạy thử dù PostgreSQL có bản ghi của cả hai mô hình.
+\textbf{Sau khi bị ngắt, phải chờ bao lâu (O2)?} Trên bản sao dùng PostgreSQL và kho mô phỏng S3, nhóm ngắt tiến trình ngay trước khi ghi dự báo. Gọi lại ngay không có kết quả. Phải chờ hết khóa 15 phút tính từ lúc nhận lượt. Cả ba lần, dự báo khớp sau 16.609--22.108 giây từ lúc gọi lại, hay 902.430--908.876 giây từ đầu diễn tập, gồm cả chờ. Nhóm chưa đo thời gian phát hiện và chẩn đoán. Lần cuối, bản sao lưu thiếu tệp truy vết riêng của mô hình chạy thử dù PostgreSQL có bản ghi của cả hai mô hình.
 
 \textbf{Nội dung khôi phục (G14).} Sau khi dừng ghi và khôi phục vào nơi trống, cả bản trình diễn và bản PostgreSQL dùng kho đối tượng mô phỏng đều khớp từng dòng dữ liệu, đường dẫn và nội dung từng tệp thường trong phạm vi sao lưu. Hai bản dùng chung lịch sử có một lần sửa số liệu mô phỏng. Cấu hình bên ngoài phải cấp lại. Nhóm không thử ghi đồng thời, khởi động lại dịch vụ hay khôi phục trên AWS. Bản SQLite khớp 43\,947 dòng và 2\,046 tệp. Bản PostgreSQL khớp 40\,858 dòng và 1\,959 tệp. Ở cả hai, đủ 372 mã truy vết trong cơ sở dữ liệu nhưng chỉ 136 mã có tệp JSON riêng ngay tại nguồn. Vì vậy phải so với nguồn và kiểm tra cả bảng lưu dấu vết trước khi kết luận mất tệp.
 
@@ -1374,20 +1374,27 @@ Nhóm đặt quy tắc sau khi xem năm 2019. Các khoảng trên dùng 10\,000 
 \chapter{Kết luận và hướng phát triển}\label{ch:ketluan}
 
 \section{Điều kiện để tự động hóa có ích}\label{sec:traloi}
-Trong năm 2019, năm loại lỗi dữ liệu giả lập làm sai \so{vh2019-loi/A/weekly/sai} dự báo của A và \so{vh2019-loi/S1/sai} dự báo của S1 khi có người sửa ngay trong tối. Lợi ích đến từ việc phát hiện và sửa trước lúc dự báo. Nếu người của A cũng kiểm tra mỗi tối, chênh lệch mất đi. Nếu không có người trả lời, dừng phát hành chuyển rủi ro từ dự báo sai sang thiếu dự báo. Vì vậy điều kiện đầu tiên khi áp dụng là có người xử lý cảnh báo kịp thời.
+\textbf{Ai sửa số liệu, vào lúc nào?} Năm 2019, năm loại lỗi giả lập làm lệch \so{vh2019-loi/A/weekly/sai} dự báo của A kiểm tra tuần và \so{vh2019-loi/S1/sai} của S1 nếu có người sửa ngay trong tối. Khi A cũng kiểm tra mỗi tối, chênh lệch mất đi.
 
-Nhu cầu trung bình tăng \so{nc-ket-qua/nhu-cau/tang}\% từ năm 2018 đến năm 2019. Mô hình học một lần có pinball thấp hơn MA7 + ResQ \so{nc-ket-qua/2018/A/giam-phan-tram/chenh}\% năm 2018 và \so{nc-ket-qua/2019/A/giam-phan-tram/chenh}\% năm 2019, đều rõ.
+Trong thử nghiệm riêng với Huber cố định, nhóm đưa từng lỗi vào một ngày rồi đếm số dự báo khác với lượt không lỗi trong bảy ngày sau đó. Mỗi chuỗi có 48 lỗi, tức 336 lượt dự báo. Bảng dưới ghi \emph{số lệch / số thiếu} theo cách xử lý (Phụ lục~\ref{app:doben}, trang~\pageref{sec:opsvalue}).
 
-\textbf{Trong các lượt gốc trên tiểu cầu, lợi ích về độ chính xác của học lại hay đổi mô hình chưa rõ.} Mức giảm pinball của C so với A là \so{vh2018-chot/C-A/dau} năm 2018, khoảng tin cậy \so{vh2018-chot/C-A/khoang}, và \so{vh2019/C-A/dau} năm 2019, khoảng tin cậy \so{vh2019/C-A/khoang}. Cả hai đều chưa phân biệt được. Lần đổi mô hình duy nhất có đủ \so{nc-ket-qua/2019/doi/2019-09-20/theo-doi} ngày theo dõi cho kết quả kém hơn một chút, chưa có khoảng tin cậy (Mục~\ref{sec:hoatdong2019}).
+\begin{center}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}Yrr@{}}\toprule
+Cách phát hiện và sửa lỗi & Tiểu cầu & Thuê xe đạp\\\midrule
+Chỉ rà soát sáng thứ Hai & 190 / 0 & 164 / 0\\
+Chỉ kiểm tra tự động, sửa ngay khi có cảnh báo & 88 / 0 & 84 / 0\\
+Chỉ kiểm tra tự động, chờ đến thứ Hai mới sửa & 88 / 143 & 84 / 123\\
+Sửa ngay khi có cảnh báo và vẫn rà soát thứ Hai & 47 / 0 & 41 / 0\\\bottomrule
+\end{tabularx}
+\end{center}
+Kiểm tra tự động phát hiện 35/48 lỗi tiểu cầu và 36/48 lỗi thuê xe, bỏ sót cả 24 lần nhập cao hơn 30\%. Giữ lịch rà soát giúp tìm phần còn sót. Với tiểu cầu, thời gian phát hiện trung bình giảm từ 4 xuống 1.02 ngày khi kết hợp hai cách. Nếu chỉ chặn và chờ, 143 lượt không có dự báo.
 
-Trên tiểu cầu, mức nền đã cập nhật một phần nhu cầu mỗi tối. Trên hồng cầu, học lại còn giúp giảm rõ pinball sau hiệu chỉnh. Hai kết quả riêng lẻ chưa đủ để kết luận rằng lợi ích khác nhau giữa hai chuỗi. Để kiểm tra, cần lặp bốn cách biểu diễn ở Mục~\ref{sec:coche} trên từng chuỗi với cùng cỡ mẫu ban đầu. Có thể chia mức giảm pinball cho điểm của bản cố định để đưa về cùng thang đo, rồi lấy mẫu lại theo khối để so hai tỷ lệ.
+\textbf{Đổi mô hình có giảm sai số?} Mức giảm pinball của C so với A là \so{vh2018-chot/C-A/dau} năm 2018, khoảng tin cậy \so{vh2018-chot/C-A/khoang}, và \so{vh2019/C-A/dau} năm 2019, khoảng \so{vh2019/C-A/khoang}. Cả hai khoảng đều chứa 0. Lần đổi duy nhất có đủ \so{nc-ket-qua/2019/doi/2019-09-20/theo-doi} ngày theo dõi cho kết quả kém hơn một chút (Mục~\ref{sec:hoatdong2019}).
 
 \section{Khuyến nghị và giới hạn}\label{sec:khuyennghi}\label{sec:hanche}
-Với chuỗi tiểu cầu này, nhóm khuyên dùng S1 theo quy tắc đã đặt. Khi khoảng dự báo hẹp, cần kiểm tra số ngày vượt từng cận và đánh giá cả độ rộng sau khi chỉnh. Nhóm dùng C để trình diễn đủ các quyết định MLOps. Chi phí tăng phần lớn ở việc chạy vòng lặp và ghi bằng chứng mỗi đêm. Có thể truy lại một dự báo sai để tìm lỗi, nhưng lưu đủ hồ sơ không bảo đảm dự báo đúng.
+Nhóm khuyên dùng S1 với tiểu cầu theo quy tắc đã đặt, theo dõi độ rộng và số ngày vượt từng cận. C dùng để trình diễn đủ các bước MLOps. Phát lại 365 đêm kể cả thiết lập mất 20.4 giây với A đơn giản và 347.7 giây với C, phần lớn chênh lệch đến từ vòng lặp và ghi bằng chứng. Số thao tác giảm hay tăng còn tùy tần suất lỗi.
 
-Cùng dự báo 90 túi, tăng nguồn cung giả định từ 80 lên 100 túi làm gợi ý chuyển từ cân nhắc vận động sang theo dõi. Điều phối viên cần xác minh lượng có thể dùng kịp trước khi quyết định.
-
-Nghiên cứu chính chỉ có một chuỗi tiểu cầu, ít đợt cảnh báo độc lập và một năm cuối đã xem. Hiệu chỉnh Holm không loại được ảnh hưởng của việc biết kết quả khi đặt câu hỏi. Khi thử học lại, cần giữ đối chứng là bản cố định vẫn nhận biến mới và cùng cách chỉnh khoảng. Khi thử đổi họ mô hình, cần so thêm với chính họ đang dùng đã học lại.
+Trên tiểu cầu, mức nền đã cập nhật mỗi đêm. Trên hồng cầu, học lại giảm rõ pinball sau hiệu chỉnh. Muốn so mức lợi ích giữa hai chuỗi, cần lặp bốn cách biểu diễn ở Mục~\ref{sec:coche} với cùng cỡ mẫu ban đầu. Năm cuối đã xem và ít đợt cảnh báo độc lập hạn chế khả năng khái quát.
 
 \section{Hướng phát triển}\label{sec:huongphattrien}
 Với dự báo tuần, nhóm giữ Huber theo lịch làm đối chứng. Trước khi tăng số Challenger, cần đo lại lợi ích và chi phí trên giai đoạn chưa dùng để thiết kế. Nhóm cần đo thời gian phản hồi thực và kiểm tra cách nhân viên hiểu khoảng dự báo. Trước khi dùng tại bệnh viện cần xác nhận đơn vị, quyền truy cập, phương án khi không tải được mô hình và khả năng khôi phục. Đánh giá tác động lên thiếu hụt hay hủy hàng còn cần dữ liệu tồn kho và chi phí.
@@ -1489,5 +1496,14 @@ Hệ thống & 3 & 14/15 & 83 & 1\,225\\\bottomrule
 \end{table}
 
 Mỗi phiên chỉ đọc một bộ hồ sơ. Các phiên không ghép cặp như dự kiến, hai biến thể câu hỏi cũng không chia đều. Mô hình soạn đáp án cũng làm bài, một mô hình khác kiểm tra đáp án. Số bước và thời gian do tác nhân tự ghi, có phiên còn thử học lại ngoài yêu cầu. Cả hai câu sai đều liên quan đến việc suy diễn từ nhật ký sự cố.
+
+\subsection*{Đối chiếu trên hai chuỗi công khai}\phantomsection\label{sec:opsvalue}
+Nhóm chạy nhánh một ngày ở Mục~\ref{sec:direct-horizons} trên tiểu cầu (học từ 2016 đến hết 2018, chấm năm 2019) và lượt thuê xe UCI (học năm 2011, chấm năm 2012). Ngày 15 mỗi tháng, nhóm lần lượt thay một số bằng 0, nhân 10, chia 10 hoặc tăng 30\%. Hệ thống hỏi lại khi số bằng 0, trên 5 lần hoặc dưới 1/5 mức nền. Giả sử người rà soát tìm đủ lỗi. Khi không thêm lỗi, cần xác nhận 3/364 và 5/366 ngày có số liệu.
+
+Riêng với biến động nhu cầu, nhóm tăng hoặc giảm ngay 30\%, hoặc tăng dần tới 30\% trong 28 ngày, từ đầu tháng 5, 7 hoặc 9. Các đoạn 90 ngày có phần trùng nhau. Sai số khiến hệ thống xét lại mô hình ở 5/9 và 8/9 đoạn, ngay cả khi không thêm biến động cũng có 2/3 đoạn ở mỗi chuỗi. Không lần nào đổi mô hình. Cả 1\,620 dự báo trùng với Huber giữ nguyên trọng số. Độ trễ trung vị đến lần xét đầu do sai số là 50 và 20 ngày trong các đoạn có xét.
+
+Nhóm chia tổng sai số tuyệt đối cho tổng nhu cầu (WAPE). Sau khi vượt mức của 56 ngày trước biến động, WAPE trượt 14 ngày trở về bằng hoặc dưới mức đó bảy ngày liền ở 9/9 và 8/9 đoạn. Trung vị đến ngày xác nhận là 26 và 34 ngày trong các đoạn đạt. Huber cố định cũng vậy.
+
+Ba lượt đo trong bộ nhớ trên năm gốc cho thấy tự chọn tốn 10.15--10.80 giây CPU với tiểu cầu và 9.39--9.93 giây với xe đạp. Giữ trọng số tốn 3.15--3.32 và 3.18--3.29 giây. Xem \nolinkurl{docs/dinh-luong-van-hanh.md}.
 
 \end{document}

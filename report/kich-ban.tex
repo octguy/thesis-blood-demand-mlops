@@ -106,7 +106,7 @@ Tính cả thiết lập, phát lại 365 đêm mất 20,4 giây khi chạy riê
 
 \lam{Nếu có $n$ lỗi thiếu ngày, hai cách lần lượt cần $53+2n$ và $2+3n$ thao tác. Số gốc đã tính ngày thiếu thật.}
 
-\lam{Đo riêng CPU dự báo một ngày, hai lượt trên dữ liệu gốc. Tiểu cầu mất 3,19--3,32 giây với Huber cố định và 10,18--10,80 giây nếu tự xét mô hình. Thuê xe lần lượt là 3,18 và 9,39--9,56 giây. Hai cách cho cùng 731 dự báo trên hai chuỗi.}
+\lam{Đo riêng CPU dự báo một ngày, ba lượt trên dữ liệu gốc. Tiểu cầu mất 3,15--3,32 giây với Huber cố định và 10,15--10,80 giây nếu tự xét mô hình. Thuê xe lần lượt là 3,18--3,29 và 9,39--9,93 giây. Hai cách cho cùng 731 dự báo trên hai chuỗi.}
 
 \trang{12}{Truy vết và phục hồi}{75 giây}
 Nếu nói hệ thống có lại dự báo sau 22 giây thì em đã bỏ qua gần 15 phút chờ. Trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay không có dự báo vì lượt cũ vẫn giữ khóa. Người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại. Tính từ đầu diễn tập, cả ba lần đều mất hơn 900 giây. Đây chưa phải thời gian phục hồi trên AWS.
