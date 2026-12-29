@@ -196,19 +196,20 @@ Sau khi sửa và chờ đủ 15 phút từ lúc nhận lượt, người vận 
 Cả ba lần đều khớp dự báo. Chưa đo thời gian phục hồi trên AWS.
 \end{frame}
 
-\begin{frame}{Chưa thấy lợi thế so với Huber định kỳ}\nguon{Thử nghiệm cục bộ trên tiểu cầu. Nhóm chọn quy tắc sau khi xem kết quả năm 2019. Các kỳ có thể chồng lấn.}
-MAE tính bằng túi mỗi kỳ. So sánh trong cùng một cột.\par\vspace{.3cm}
+\begin{frame}{Thử thêm Challenger vẫn cho cùng 1.022 dự báo}\nguon{Thử nghiệm cục bộ sau khi xem kết quả năm 2019. Chấm 364, 352 và 306 kỳ. Hai đối chứng là Champion và Huber định kỳ.}
+MAE tính bằng túi mỗi kỳ. So sánh trong cùng một cột.\par\vspace{.23cm}
 \centering
 \begin{tabular}{@{}lrrr@{}}\toprule
 Cách dự báo & 1 ngày & 7 ngày & 30 ngày\\\midrule
 Mặc định & 14,37 & 79,39 & 264,10\\
 Huber cố định & 14,25 & 71,51 & 221,51\\
 Huber huấn luyện lại mỗi 90 ngày & 14,34 & 70,28 & 221,07\\
-Chỉ so với Champion & 14,25 & \textbf{77,04} & 221,51\\
-So với Champion và Huber định kỳ & 14,25 & \textbf{71,74} & 221,51\\\bottomrule
-\end{tabular}\par\vspace{.36cm}\raggedright
-\textbf{Ở tầm 7 ngày,} hai chính sách chọn mô hình chênh nhau 5,30 túi.\par\vspace{.18cm}
-Không Challenger nào vượt cả hai mốc. Hệ thống hai lần quay về Huber.
+Chỉ so với Champion & 14,25 & 77,04 & 221,51\\
+Hai đối chứng, một Challenger & 14,25 & \textbf{71,74} & 221,51\\
+Hai đối chứng, tối đa 5 Challenger & 14,25 & \textbf{71,74} & 221,51\\\bottomrule
+\end{tabular}\par\vspace{.25cm}\raggedright
+\textbf{Trong 7 đợt, không Challenger nào thay được Champion.}\par
+Hệ thống hai lần tự quay về Huber định kỳ khi dự báo tuần.
 \end{frame}
 
 \begin{frame}{Với chuỗi tiểu cầu này, nên kiểm tra mỗi tối}\nguon{Quy tắc chọn chức năng trên 2017--2018, giao thức 2019 v2 và quyết định trình diễn AWS.}
@@ -288,17 +289,18 @@ Chỉ mức nền vượt cả hai ngưỡng hai lần liên tiếp. Pinball cũ
 Chế độ thử ghi đề nghị để người phụ trách xem lại.
 \end{frame}
 
-\begin{frame}{Challenger phải vượt cả Champion và Huber định kỳ}\hoidap{Thử nghiệm cục bộ. Mỗi ngày có một dự báo. Sáu kỳ 7 ngày không trùng nhau cần các mốc 1, 8, 15, 22, 29, 36.}
-\textbf{Vì sao cần hai mốc?} Trên 28 kỳ dự báo tuần, MAE của Challenger là 72,57 túi, thấp hơn Champion (73,46) nhưng cao hơn Huber định kỳ (53,11).\par\vspace{.32cm}
+\begin{frame}{Sau 57 kỳ, Challenger không còn dẫn đầu}\hoidap{Thử nghiệm ngày 17/08/2019. Cả hai lần đều tính từ kỳ đầu. 36 và 57 mốc lần lượt cho 6 và 9 tuần không chồng lấn.}
+Hệ thống thử cả Huber hạng 12 vì bản này dùng bộ đặc trưng khác.\par\vspace{.3cm}
 \centering
-\begin{tabular}{@{}lrrr@{}}\toprule
-Tầm dự báo & 1 ngày & 7 ngày & 30 ngày\\\midrule
-Ngưỡng số kỳ chạy song song & 28 & 28 & 60\\
-Số kỳ để có 6 kỳ không trùng ngày & 6 & 36 & 151\\
-\textbf{Số kỳ cần nếu đủ dữ liệu} & \textbf{28} & \textbf{36} & \textbf{151}\\\bottomrule
-\end{tabular}\par\vspace{.36cm}\raggedright
-\textbf{Chỉ thay khi MAE giảm hơn 1\% so với cả hai.}\par\vspace{.15cm}
-Trị tuyệt đối của sai số trung bình không được tăng. Nhóm dùng bootstrap trên các kỳ không trùng ngày để kiểm tra mức giảm MAE.
+\begin{tabular}{@{}lrr@{}}\toprule
+MAE (túi/tuần) & Sau 36 kỳ & Sau 57 kỳ\\\midrule
+Champion & 37,25 & 49,11\\
+Huber định kỳ & 36,92 & 47,98\\
+Challenger & \textbf{36,72} & \textbf{48,12}\\
+Quyết định & Theo dõi thêm & Loại\\\bottomrule
+\end{tabular}\par\vspace{.3cm}\raggedright
+\textbf{Sau 36 kỳ, MAE chỉ thấp hơn Huber định kỳ 0,53\%.}\par
+Chưa đạt ngưỡng giảm trên 1\%. Sau 21 kỳ nữa, MAE đã cao hơn Huber định kỳ.
 \end{frame}
 
 \begin{frame}{Vì sao lợi ích của học lại có thể khác nhau?}\hoidap{Phân tích thăm dò trên tiểu cầu, 729 ngày, hồi quy phân vị và LightGBM. Đối chiếu định tính T10.}

@@ -151,17 +151,17 @@ Từ 7/28 ngày vượt cận trên & Xét so bảy mô hình & Chưa có bản 
 {Trang dự báo, mốc 11/10/2019. Khoảng chỉ hiện sau khi đã có ít nhất 60 sai số tổng hợp lệ cho từng kỳ.}
 {Đây là giao diện mặc định. Ngày đầu dùng dự báo của mô hình đang phục vụ. Với ngày xa hơn, cách dùng trung bình cùng thứ giữ nhịp tuần và chỉ cần số liệu đã có. Đổi lại, có thể bỏ lỡ một ngày lễ bất thường. Tuần tới là 12 đến 18 tháng 10, tháng tới là 12 tháng 10 đến 10 tháng 11. Người dùng có thể mở chi tiết từng ngày. Hai tổng chồng lên nhau, không cộng hai số để lập nhu cầu.}
 
-\cau{Vì sao phải so thêm với Huber định kỳ?}
-{Challenger có thể vượt Champion nhưng vẫn kém Huber định kỳ.}
-{\bang{lr}{
-352 kỳ dự báo 7 ngày & MAE (túi/kỳ)\\\midrule
-Chỉ so với Champion & 77,04\\
-So với Champion và Huber định kỳ & \textbf{71,74}\\
-Huber huấn luyện lại mỗi 90 ngày & 70,28\\}
-\ket{Không Challenger nào vượt cả hai mốc. Hệ thống hai lần quay về Huber.}
-\ket{Chưa phân biệt được chính sách dùng hai mốc với Huber định kỳ.}}
-{Thử nghiệm cục bộ trên tiểu cầu. Nhóm chọn quy tắc sau khi xem kết quả năm 2019.}
-{Trên 28 kỳ dự báo tuần, MAE của Challenger là 72,57 túi, thấp hơn Champion (73,46) nhưng cao hơn Huber định kỳ (53,11). Nhóm em thử so thêm với Huber huấn luyện lại mỗi 90 ngày và mở rộng cách chọn ứng viên. Hai chính sách chênh nhau 5,30 túi. Vì nhiều điều kiện cùng thay đổi, chưa thể tách riêng tác dụng của bước so thêm. Hệ thống tự quay về Huber ngày 16/06 và 19/11 khi MAE của Champion vượt mức của Huber trên 10\% trong cả hai khối 14 kỳ. So với Huber định kỳ, MAE cao hơn 1,46 túi, khoảng 95\% từ $-0{,}07$ đến 3,41. Ở tầm 1 và 30 ngày, hai chính sách cho cùng dự báo.}
+\cau{Vì sao phải theo dõi Challenger lâu hơn?}
+{Sau 21 kỳ nữa, Challenger mất lợi thế trước Huber định kỳ.}
+{\bang{lrr}{
+MAE (túi/tuần) & Sau 36 kỳ & Sau 57 kỳ\\\midrule
+Champion & 37,25 & 49,11\\
+Huber định kỳ & 36,92 & 47,98\\
+Challenger & \textbf{36,72} & \textbf{48,12}\\
+Quyết định & Theo dõi thêm & Loại\\}
+\ket{Thử một hay tối đa năm Challenger với hai đối chứng đều cho cùng 1.022 dự báo.}}
+{Thử nghiệm cục bộ ngày 17/08/2019. Mỗi cột tính MAE từ kỳ đầu, các kỳ có thể chồng lấn.}
+{Ngày 17/08, nhóm thử năm ứng viên, trong đó có Huber xếp thứ 12 vì bản này dùng bộ đặc trưng khác. Sau 36 kỳ dự báo tuần, MAE thấp hơn Huber định kỳ 0,53\%, chưa vượt ngưỡng giảm 1\%. Sau 57 kỳ, bản này dự báo kém hơn Huber định kỳ nên bị loại. Trên 352 kỳ cả năm, MAE là 77,04 túi nếu chỉ so với Champion, 71,74 túi khi dùng hai đối chứng với một hoặc tối đa năm ứng viên, và 70,28 túi nếu chỉ dùng Huber định kỳ. Nhóm thiết kế quy tắc sau khi xem kết quả năm 2019.}
 
 \cau{Khi nào giao diện gợi ý vận động hiến tiểu cầu?}
 {Chỉ cân nhắc vận động sau khi đối chiếu nguồn cung.}

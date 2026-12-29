@@ -242,30 +242,31 @@ Số 1/6 bên trái là kết quả 28 ngày đầu. Nhấn kết quả đảo c
 
 Trong thử nghiệm riêng cho dự báo một ngày, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Hệ thống còn kiểm tra xem đã đủ dữ liệu của cùng phiên bản và có trùng lịch huấn luyện hay không. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Vì vậy, hệ thống chỉ ghi đề xuất để nhóm xem xét và tính năng này chưa bật mặc định.
 
-## Slide 10 — Weekly MAE comparison
+## Slide 10 — Paired MAE comparison
 
 **Headline:**
 
-Chưa thấy lợi thế so với Huber định kỳ
+Sau 57 kỳ, Challenger không còn dẫn đầu
 
 **On-Slide Content:**
 
 ```text
-352 kỳ 7 ngày    MAE (túi/kỳ)
-Chỉ so với Champion    77,04
-So với Champion và Huber định kỳ    71,74
-Huber huấn luyện lại mỗi 90 ngày    70,28
-Hệ thống quay về Huber hai lần.
+MAE (túi/tuần)    Sau 36 kỳ    Sau 57 kỳ
+Champion    37,25    49,11
+Huber định kỳ    36,92    47,98
+Challenger    36,72    48,12
+Quyết định    Theo dõi thêm    Loại
+Cả 1.022 dự báo trùng với phương án một Challenger.
 10
 ```
 
 **Visual Spec:**
 
-So sánh hai chính sách chọn mô hình với Huber huấn luyện lại định kỳ. Tô đỏ MAE của chính sách dùng cả hai mốc so sánh.
+So sánh MAE của cùng một Challenger với hai đối chứng ở hai lần đánh giá. Tô đỏ kết quả của Challenger để thấy thứ hạng thay đổi.
 
 **Speaker Notes:**
 
-Trên AWS, hệ thống dự báo ngày mai chỉ đổi loại mô hình khi Challenger có Pinball loss thấp hơn Champion sau 28 ngày chạy song song. Trong 28 kỳ dự báo tuần, Challenger có MAE 72,57 túi, thấp hơn Champion ở mức 73,46 túi nhưng vẫn cao hơn nhiều so với 53,11 túi của Huber định kỳ. Sau khi xem kết quả năm 2019, nhóm em thử so với cả hai, mở rộng tập ứng viên và tự quay về Huber khi MAE của Champion vượt mức của Huber trên 10% trong hai khối 14 kỳ liên tiếp. Không Challenger nào thay được Champion, còn mức chênh 1,46 túi so với Huber định kỳ chưa đủ rõ để kết luận.
+Ngày 17 tháng 8, nhóm em thử song song năm Challenger cho tầm 7 ngày, trong đó có một bản Huber xếp thứ 12 khi kiểm tra trên dữ liệu quá khứ. Sau 36 kỳ, bản này có MAE thấp hơn cả hai đối chứng, nhưng chỉ hơn Huber định kỳ 0,53%, chưa đạt ngưỡng giảm trên 1%. Nhóm theo dõi thêm 21 kỳ và tính lại trên cả 57 kỳ thì bản này đã kém Huber định kỳ. Trên 352 kỳ cả năm, MAE là 77,04 túi nếu chỉ so với Champion, 71,74 túi khi dùng hai đối chứng dù thử một hay tối đa năm Challenger, còn riêng Huber định kỳ là 70,28 túi.
 
 ## Slide 11 — Evidence and interpretation
 

@@ -111,15 +111,15 @@ Tìm được hồ sơ và tính lại con số là hai việc khác nhau. Nhóm
 Trong một phép thử riêng trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay chưa có dự báo. Người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại thủ công. Cả ba lần đều cho dự báo khớp. Đây là diễn tập có kịch bản, chưa đo thời gian phục hồi trên AWS.
 
 \clearpage
-\trang{13}{Vì sao so thêm với Huber định kỳ?}{55 giây}
-\lam{Chỉ vào cột 7 ngày. Bốn dòng cuối dự báo trực tiếp tổng của từng tầm.}
-Trong 28 kỳ dự báo tuần, Challenger có MAE 72,57 túi, thấp hơn Champion ở mức 73,46 túi. Nếu chỉ so hai mô hình thì nhóm em sẽ chọn Challenger. Nhưng trên chính 28 kỳ ấy, Huber huấn luyện lại mỗi 90 ngày chỉ sai 53,11 túi.
+\trang{13}{Thử nhiều Challenger có giúp ích không?}{55 giây}
+\lam{Chỉ vào hai dòng cuối. Mở slide 20 khi hội đồng hỏi vì sao cần theo dõi lâu hơn.}
+Nếu chỉ so với Champion, mình có thể chọn một bản vẫn kém Huber huấn luyện lại mỗi 90 ngày. Vì vậy nhóm em dùng cả hai làm đối chứng. Ở tầm 7 ngày, cách chỉ so với Champion có MAE 77,04 túi. Khi dùng hai đối chứng và thay cả cách chọn ứng viên, MAE là 71,74 túi.
 
-Nhóm em thử so với cả hai và mở rộng tập ứng viên. Không Challenger nào được chọn. Hệ thống hai lần tự quay về Huber. Cả năm, MAE là 71,74 túi, thấp hơn 5,30 túi so với cách chỉ xét Champion. Nhóm đặt quy tắc sau khi xem kết quả năm 2019 và thay nhiều điều kiện cùng lúc, nên chưa thể quy mức giảm cho riêng bước so thêm.
+Mỗi tầm có thể thử đến năm Challenger. Nhóm siết ngưỡng thay mô hình và có thể theo dõi lâu hơn. Cả 1.022 dự báo vẫn trùng với khi chỉ thử một bản. Không Challenger nào thay được Champion. Hệ thống hai lần tự quay về Huber định kỳ. Nếu cứ dùng Huber định kỳ thì MAE là 70,28 túi. Nhóm đặt quy tắc sau khi xem kết quả năm 2019.
 
-\hoi{Khoảng tin cậy 95\%?}{Mức giảm 5,30 túi nằm trong khoảng 0,06 đến 12,48. So với Huber định kỳ, MAE tăng 1,46 túi, khoảng từ $-0{,}07$ đến 3,41 nên chưa phân biệt được. Nhóm dùng bootstrap theo khối, chưa hiệu chỉnh cho nhiều phép so.}
+\hoi{Khoảng tin cậy 95\%?}{Hai chính sách dùng một và hai đối chứng chênh 5,30 túi, khoảng từ 0,06 đến 12,48. So với Huber định kỳ, MAE tăng 1,46 túi, khoảng từ $-0{,}07$ đến 3,41 nên chưa phân biệt được. Dùng bootstrap theo khối, chưa hiệu chỉnh cho nhiều phép so.}
 
-\lam{Chấm số túi đã làm tròn trên 364, 352 và 306 mốc. Hai chính sách cho cùng dự báo ở tầm 1 và 30 ngày. So với mặc định, tầm 30 ngày giảm 42,60 túi, khoảng 95\% từ 5,32 đến 66,63. Huber cố định cũng đạt mức đó. Độ phủ tuần giảm từ 86,0\% còn 81,1\%, tầm 30 ngày từ 79,3\% còn 77,9\%.}
+\lam{Chấm số túi đã làm tròn trên 364, 352 và 306 mốc. So với mặc định, tầm 30 ngày giảm 42,60 túi, khoảng 95\% từ 5,32 đến 66,63. Huber cố định cũng đạt mức đó. Độ phủ tuần giảm từ 86,0\% còn 81,1\%, tầm 30 ngày từ 79,3\% còn 77,9\%.}
 
 \trang{14}{Khuyến nghị}{60 giây}
 Với chuỗi tiểu cầu này, em khuyên giữ mô hình và kiểm tra số liệu mỗi tối. Chỉ bước kiểm tra đạt tiêu chí trên hai năm 2017 và 2018. Cần có người trả lời khi hệ thống dừng.
@@ -155,7 +155,11 @@ T4 bắt đầu từ đầu năm 2017, chạy liền ba năm, lấy trung bình 
 
 \hoi{Còn dự báo 7 ngày?}{Trên 352 kỳ, giữ nguyên đặc trưng và huấn luyện lại Huber mỗi 90 ngày. Dùng cả lịch sử cho MAE 70,28 túi. Dùng 90, 180, 337 và 365 ngày gần nhất lần lượt cho 74,57, 72,32, 70,57 và 71,24 túi. Chưa xác định được độ dài tối ưu.}
 
-\hoi{Kỳ tuần chồng lấn có làm đổi kết luận?}{Nhóm tách theo thứ bắt đầu, mỗi nhóm có 50 hoặc 51 kỳ không trùng ngày. Trong cả bảy nhóm, MAE của Huber định kỳ thấp hơn cách so với cả hai, còn cách chỉ xét Champion cho MAE cao nhất trong ba cách.}
+\hoi{Kỳ tuần chồng lấn có làm đổi kết luận?}{Nhóm tách theo thứ bắt đầu, mỗi nhóm có 50 hoặc 51 kỳ không trùng ngày. Ở cả bảy nhóm, so với hai đối chứng cho MAE thấp hơn chỉ xét Champion nhưng cao hơn dùng Huber định kỳ.}
+
+\hoi{Có bao nhiêu lượt thử?}{Bảy đợt, 21 lượt Challenger. Loại 11, trong đó hai lượt kéo dài. Năm lượt dừng khi quay về Huber ngày 19/11. Năm lượt chưa kết thúc.}
+
+\hoi{Có bỏ sót bản nào tốt hơn?}{Sau thử nghiệm, nhóm chấm lại cả 14 bản đủ điều kiện ngày 17/08. Trên 57 kỳ, không bản nào giảm MAE hơn 1\% so với Huber định kỳ.}
 
 \trang{17}{Vì sao chọn các mốc thời gian này?}{Nghiên cứu ngưỡng}
 \hoi{90 ngày có hai nghĩa gì?}{Mỗi tối, dịch cửa sổ trung bình một ngày để mô hình bám mức nhu cầu gần đây. Nếu bật học lại, cứ 90 ngày mới ước lượng lại hệ số. Trong các nhịp có học lại, đây là nhịp thưa nhất chưa kém rõ nhịp tốt nhất trên năm 2018 nên đỡ tốn công chạy.}
@@ -163,6 +167,7 @@ T4 bắt đầu từ đầu năm 2017, chạy liền ba năm, lấy trung bình 
 \hoi{Vì sao 56 và 28?}{Dùng 56 sai số có số thật giúp độ phủ gần mục tiêu hơn trong phép chọn ngưỡng. Để so ứng viên, 28 ngày tương ứng bốn tuần nếu đủ dữ liệu. Sau khi chọn, chạy song song thêm 28 ngày có số thật vì đây là thời gian ngắn nhất có tỷ lệ lọt bản lỗi chưa cao hơn rõ so với 42 ngày trong phép thử lỗi. Chỉ thay khi pinball gốc thấp hơn. Hòa thì giữ.}
 
 \clearpage
+\begingroup\setlength{\parskip}{4pt}
 {\Large\bfseries Hỏi đáp về quyết định vận hành và dự báo dài hơn}\par
 \trang{18}{Khi nào can thiệp vào mô hình?}{Nghiên cứu một ngày}
 \hoi{Nếu độ phủ giảm thì học lại ngay?}{Em kiểm tra dữ liệu trước. Nếu trung vị vẫn sát, em thử chỉnh hai cận, theo dõi cả độ phủ lẫn pinball. Nếu sai số trung vị tăng kéo dài, em so bản học lại với bản cũ trên những ngày kế tiếp. Đây là đề xuất, chưa tự động hóa.}
@@ -174,10 +179,10 @@ T4 bắt đầu từ đầu năm 2017, chạy liền ba năm, lấy trung bình 
 \trang{19}{Biến nào đổi và biến nào gây lỗi?}{PSI, T11, T12}
 PSI chỉ báo cho người giám sát. Trong thử nghiệm, mỗi tuần nhóm so từng biến với 52 tuần trước. Hai tuần liền cần thống kê KS từ 0.40 và dự báo lệch từ nửa túi khi thay riêng biến đó, kèm pinball 28 ngày tăng trên 10\% so với ban đầu. Chỉ mức nền đạt cả hai ngưỡng tối 28/10. Trong sáu lượt thử, chỉ bản này thắng sau 28 ngày, nhưng pinball tăng 0.054 túi trong 31 ngày sau. Vì vậy hệ thống chỉ ghi đề nghị.
 
-\trang{20}{Vì sao phải vượt hai mốc?}{Thử nghiệm cục bộ}
-\hoi{So trên dữ liệu nào?}{Chỉ chấm kỳ đã đủ dữ liệu thực tế. Chọn sáu khối 14 kỳ sau lần huấn luyện Champion, trong tối đa một năm. MAE phải giảm hơn 1\% mới chạy song song.}
-\hoi{Khi nào thay?}{So với cả Champion lẫn Huber định kỳ, MAE phải giảm hơn 1\% và trị tuyệt đối của sai số trung bình không tăng. Trên ít nhất sáu kỳ không trùng ngày, phân vị 95\% của chênh lệch MAE qua bootstrap theo cặp phải âm với cả hai mốc.}
-\hoi{Khi nào quay về Huber?}{Khi MAE của Champion cao hơn Huber định kỳ trên 10\% ở cả hai khối gần nhất. Mỗi khối có 14 kỳ, riêng tầm 30 ngày có 30 kỳ. Tầm 7 ngày quay về Huber ngày 16/06 và 19/11.}
+\trang{20}{Vì sao theo dõi thêm?}{Thử nghiệm cục bộ}
+\hoi{Vì sao thử bản xếp thứ 12?}{So sáu khối 14 kỳ trong tối đa một năm sau khi huấn luyện Champion. Chọn tối đa năm bản giảm MAE hơn 1\% so với Champion. Sau bản đứng đầu, ưu tiên loại mô hình, đặc trưng hoặc độ dài lịch sử chưa có.}
+\hoi{Khi nào thay?}{MAE phải giảm hơn 1\% và trị tuyệt đối của sai số trung bình không tăng so với cả hai đối chứng. Với $K$ ứng viên ban đầu, phân vị $1-0{,}05/(4K)$ của chênh lệch MAE phải âm với cả hai (bootstrap theo cặp 10.000 lần trên các kỳ không trùng ngày). Hệ số 4 do hai đối chứng và hai lần xét.}
+\hoi{Khi nào kéo dài?}{Xét sau ít nhất $\max(28,2h)$ kỳ, trong đó sáu kỳ không trùng ngày. Nếu chưa bản nào đạt, chỉ giữ những bản có MAE thấp hơn cả hai. Chờ thêm ít nhất $\max(14,3h)$ kỳ, đủ chín kỳ không trùng ngày rồi xét lần cuối. Dự báo $h=7$ ngày cần thêm 21 kỳ. Nếu nhiều bản đạt, lấy MAE thấp nhất.}
 
 \trang{21}{Vì sao lợi ích khác nhau?}{T5 và đối chiếu T10}
 T5 đổi cả đầu vào và đích. Lợi ích học lại chênh 0.100 túi trước chỉnh khoảng (khoảng 95\% từ 0.049 đến 0.161, $p$ sau Holm 0.00564). Sau chỉnh khoảng, chênh lệch còn 0.076 túi (thăm dò cùng ngày, khoảng 95\% từ 0.035 đến 0.129).
@@ -188,14 +193,15 @@ T5 đổi cả đầu vào và đích. Lợi ích học lại chênh 0.100 túi 
 
 \lam{Đối chiếu T5, T10 và phân tích thăm dò trong \texttt{docs/khac-biet-giua-hai-chuoi.md}.}
 
+\endgroup
 \clearpage
 {\Large\bfseries Hỏi đáp về lợi ích, hạ tầng và điều phối}\par
 \trang{22}{So sánh ML với MLOps thế nào cho công bằng?}{Phát lại 2019 v2}
-\hoi{Hai bên có dùng cùng dữ liệu?}{Có. Mốc ML giữ mô hình ban đầu và có người kiểm tra mỗi thứ Hai. Trong lượt không đưa lỗi, nhóm đặt mốc này vào cùng vòng lặp để kiểm soát điều kiện chạy. Kiểm tra mỗi tối cho cùng dự báo với mốc ML ở mọi ngày. Bật đủ chức năng chỉ giảm pinball \so{vh2019/C-A/dau} túi, khoảng tin cậy 95\% \so{vh2019/C-A/khoang}. Chưa phân biệt được hai cách. Độ phủ gần mục tiêu hơn nhưng khoảng rộng hơn.}
+\hoi{Hai bên có dùng cùng dữ liệu?}{Có. Mốc ML giữ nguyên mô hình, có người kiểm tra mỗi thứ Hai. Cùng vòng lặp, nếu không có lỗi, kiểm tra mỗi tối cho dự báo trùng mốc ML. Bật đủ chức năng chỉ giảm pinball \so{vh2019/C-A/dau} túi, khoảng tin cậy 95\% \so{vh2019/C-A/khoang}. Chưa phân biệt được hai cách. Độ phủ gần mục tiêu hơn nhưng khoảng rộng hơn.}
 
-\hoi{Vậy 228 dự báo lệch là gì?}{Đó là tổng số dự báo khác lượt không lỗi của chính cách đó qua 60 lần thử riêng. Mỗi lần chỉ đưa một lỗi. Khi có người sửa ngay, kiểm tra mỗi tối chặn được các lỗi thử năm 2019. Nếu người kiểm tra thủ công cũng xem trước mỗi lần phát thì lợi thế mất đi. Năm 2018 vẫn có lỗi lọt. Tần suất lỗi thực chưa biết.}
+\hoi{Vậy 228 dự báo lệch là gì?}{Tổng dự báo khác lượt không lỗi qua 60 lần thử, mỗi lần một lỗi. Sửa ngay thì chặn hết lỗi thử năm 2019. Nếu cũng kiểm tra thủ công mỗi tối, lợi thế mất đi. Năm 2018 vẫn lọt lỗi. Chưa biết tần suất lỗi thực.}
 
-\hoi{Vì sao có hai thời gian cho cùng mốc ML?}{Chạy riêng đo chi phí tối giản. Qua cùng vòng lặp còn có kiểm tra, lưu phiên bản và bằng chứng. Cần so \so{vh2019/A/ca-nam} với \so{vh2019/C/ca-nam} phút để xét chi phí tăng thêm của bản đầy đủ khi đã có vòng lặp.}
+\hoi{Vì sao có hai thời gian cho cùng mốc ML?}{Chạy riêng đo chi phí tối giản. So \so{vh2019/A/ca-nam} với \so{vh2019/C/ca-nam} phút để đo phần tăng thêm trong cùng vòng lặp.}
 
 \trang{23}{Điểm nghẽn khi mở rộng là gì?}{Kiến trúc Bloodcast}
 \hoi{Vì sao tách Fargate và EC2?}{Để tránh tranh CPU. Khi bốn tác vụ đọc đồng thời, API cục bộ phản hồi chậm hơn, thông lượng gần như giữ nguyên. Cả 576 yêu cầu sau lần đầu đều thành công. Chưa đo mạng, RDS hay ghi đồng thời.}
@@ -206,13 +212,15 @@ T5 đổi cả đầu vào và đích. Lợi ích học lại chênh 0.100 túi 
 
 \hoi{Thử gì?}{Huber, Ridge và cây quyết định, ba bộ đặc trưng và năm cách lấy lịch sử (toàn bộ, 90, 180, 337 hoặc 365 ngày). Trong 45 tổ hợp có cả huấn luyện lại Champion. Với Huber, thử thêm Fine-tuning.}
 
+\hoi{Khi nào quay về Huber?}{Nếu MAE của Champion vượt Huber định kỳ trên 10\% ở hai khối liên tiếp, mỗi khối $\max(14,h)$ kỳ. Tầm 7 ngày quay về Huber ngày 16/06 và 19/11.}
+
 \trang{24}{Khi nào điều phối viên cân nhắc vận động?}{Tình huống minh họa}
 \hoi{Thử trực tiếp thế nào?}{Chọn ngày 12/10/2019 ở mục Xem ngày khác. Mở phần mô phỏng, nhập 80 rồi xác nhận. Bỏ xác nhận và lần lượt thử 100 và 108. Nguồn cung bằng cận trên vẫn có thể thiếu nếu nhu cầu vượt khoảng. Đổi sang 19/10, dự báo 80 thấp hơn mức 108 của tuần trước nên ô nhập không hiện.}
 
 \hoi{Vì sao chọn 20\%?}{Đây là ngưỡng minh họa. Trong 236 ngày đủ điều kiện, có 62 ngày nhu cầu thực tăng ít nhất 20\% so với cùng thứ tuần trước. Trang nhận ra 33 ngày, nhắc không trúng 13 lần và bỏ sót 29 ngày. Hạ ngưỡng dự báo xuống 10\% bắt thêm 15 ngày nhưng nhắc không trúng thêm 9 lần. Chưa có số liệu nguồn cung thực để quy mức tăng thành số người cần mời.}
 
 \trang{25}{Quy trình dùng lại được ở đâu?}{UCI Bike Sharing}
-Nhóm dùng lại các hàm tạo biến, dự báo, hiệu chỉnh, chấm điểm và cảnh báo cho lượt thuê xe. Năm 2012 có 278 ngày vượt cận trên nếu giữ nguyên mô hình học năm 2011. Chỉ chỉnh khoảng thì độ phủ tăng nhờ khoảng rộng hơn nhiều. Khi học lại mỗi 28 ngày, sai số trung vị giảm từ khoảng 1.726 còn 858 lượt. Đây là ví dụ cần đo lại hiệu quả từng phần trên chuỗi mới. Chưa thử triển khai ứng dụng cho ngành khác.
+Nhóm dùng lại quy trình cho lượt thuê xe. Giữ mô hình năm 2011 thì năm 2012 có 278 ngày vượt cận trên. Chỉnh khoảng tăng độ phủ nhưng khoảng rộng hơn nhiều. Học lại mỗi 28 ngày giảm sai số trung vị từ khoảng 1.726 còn 858 lượt. Chưa triển khai ngoài ngành.
 
 \clearpage
 {\Large\bfseries Câu hỏi về nghiên cứu và vận hành}\par
