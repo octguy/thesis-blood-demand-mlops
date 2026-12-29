@@ -26,10 +26,27 @@ def comparisons(scores):
         draws = contiguous_block_indices(
             pd.DatetimeIndex(errors.index), max(14, h), 10000, np.random.default_rng(42)
         )
-        for other in ("current", "fixed", "scheduled"):
+        for other in ("current", "fixed", "scheduled", "single_control"):
             diff = (errors[other] - errors["adaptive"]).to_numpy()
             low, high = np.quantile(diff[draws].mean(axis=1), [0.025, 0.975])
             yield {"h": h, "reference": other, "gain": diff.mean(), "low": low, "high": high}
+
+
+def weekly_windows(y, scores):
+    """Change only the training history, holding the 90-day Huber refit schedule fixed."""
+    weekly = scores[(scores.h == 7) & (scores["mode"] == "scheduled")]
+    for window in horizons.WINDOWS:
+        errors = []
+        for cutoff, group in weekly.groupby("cutoff"):
+            start = pd.Timestamp(cutoff)
+            model = horizons.fit(horizons.design(y, start), 7, start, "huber", "recent", window)
+            origins = pd.DatetimeIndex(group["first"])
+            frame, _ = horizons.design(y, origins.max())
+            forecast = horizons.predict(model, frame.loc[origins], 7)
+            if not window:
+                np.testing.assert_array_equal(forecast, group.forecast)
+            errors.extend(abs(forecast - group.actual.to_numpy()))
+        yield {"window_days": window or "all", "n": len(errors), "mae": np.mean(errors)}
 
 
 def run(csv, database, output, workers):
@@ -89,8 +106,11 @@ def run(csv, database, output, workers):
                             "proposal": updates.get(h, {}).get("selection"),
                         }
                     )
-            if mode == "adaptive" and "adaptive" in base:
-                assert plan == base["adaptive"], f"Mismatch with nightly pipeline on {date}"
+            if mode == "adaptive":
+                for key, r in plan["periods"].items():
+                    assert r["scheduled_total"] == plans["scheduled"][key]["raw"]
+                if "adaptive" in base:
+                    assert plan == base["adaptive"], f"Mismatch with nightly pipeline on {date}"
             states[mode] = {**state, **updates}
             plans[mode] = plan["periods"]
         for h in horizons.SPANS:
@@ -117,6 +137,15 @@ def run(csv, database, output, workers):
                     }
                 )
     scores = pd.DataFrame(rows)
+    # Frozen predictions only enter scoring after the entire replay.
+    control = pd.read_csv(
+        Path(__file__).resolve().parents[1] / "reports/thesis_study/exploratory/horizons/single_control.csv"
+    )
+    actuals = scores[scores["mode"] == "adaptive"][["first", "h", "actual"]].reset_index(drop=True)
+    pd.testing.assert_frame_equal(control[actuals.columns], actuals)
+    assert (control["mode"] == "single_control").all()
+    control["error"] = (control.forecast - control.actual).abs()
+    scores = pd.concat([scores, control], ignore_index=True)
     summary = scores.groupby(["h", "mode"]).agg(
         n=("error", "size"),
         mae=("error", "mean"),
@@ -125,6 +154,12 @@ def run(csv, database, output, workers):
         width=("width", "mean"),
         reconciled=("reconciled", "sum"),
     )
+    weekly = scores[scores.h == 7].pivot(index="first", columns="mode", values="error")
+    weekdays = weekly.groupby(pd.to_datetime(weekly.index).day_of_week)
+    weekdays.mean().assign(n=weekdays.size()).rename_axis("weekday_mon0").to_csv(
+        output / "weekly.csv", float_format="%.6f"
+    )
+    pd.DataFrame(weekly_windows(y, scores)).to_csv(output / "windows.csv", index=False, float_format="%.6f")
     pd.DataFrame(comparisons(scores)).to_csv(output / "paired.csv", index=False, float_format="%.6f")
     scores.to_csv(output / "scores.csv", index=False)
     summary.to_csv(output / "summary.csv", float_format="%.6f")

@@ -343,25 +343,42 @@ def _adaptive_outlook(plan: dict, first: pd.Timestamp) -> None:
             window = f'{m["window"]} ngày' if m["window"] else "toàn bộ lịch sử"
             st.write(f'{h} ngày · {names[m["kind"]]} / {features[m["features"]]} · {window} · '
                      f'{m["samples"]} nhãn từ {m["first"]} đến {m["last"]}.')
+            if "scheduled_total" in row:
+                st.caption(f'Huber huấn luyện lại mỗi 90 ngày dự báo {_bags(row["scheduled_total"])} túi '
+                           f'· mốc huấn luyện {row["scheduled_cutoff"]}.')
             if trial := row.get("challenger"):
                 st.caption(f'Challenger {names[trial["kind"]]} / {features[trial["features"]]} · đã đối chiếu {row["matched"]} kỳ.')
             if verdict := row.get("verdict"):
-                st.write("Đổi Champion" if verdict["action"] == "promote" else "Giữ Champion",
-                         f'· MAE {verdict["champion_mae"]:.2f} và {verdict["challenger_mae"]:.2f} túi.')
+                if verdict["action"] == "rollback":
+                    st.write("Tự động chuyển về Huber theo lịch. MAE của Champion cao hơn trên 10% ở cả hai giai đoạn.")
+                    for i, (active, control) in enumerate(verdict["blocks"], 1):
+                        st.caption(f'Giai đoạn {i} · Champion {active:.2f} · Huber theo lịch {control:.2f} túi.')
+                else:
+                    st.write("Đổi Champion" if verdict["action"] == "promote" else "Giữ Champion",
+                             f'· MAE của Champion {verdict["champion_mae"]:.2f}, '
+                             f'Challenger {verdict["challenger_mae"]:.2f} túi.')
+                    if "checks" in verdict:
+                        st.caption(f'Huber theo lịch đạt MAE {verdict["scheduled_mae"]:.2f} túi. '
+                                   f'Có {verdict["disjoint"]} kỳ không chồng lấn trong {verdict["n"]} kỳ.')
+                        labels = {"margin": "mức giảm MAE", "bias": "độ lệch trung bình",
+                                  "uncertainty": "độ bất định trên các kỳ không chồng lấn"}
+                        failed = [labels[k] for k, ok in verdict["checks"].items() if not ok]
+                        if failed:
+                            st.caption("Chưa đạt yêu cầu về " + ", ".join(failed) + ".")
             if selection := row.get("selection"):
                 if ranking := selection.get("ranking"):
-                    st.caption(f'MAE của Champion trên 42 mốc gần nhất: {selection["baseline"]:.2f} túi. '
+                    st.caption(f'MAE của Champion trên {selection.get("validation_n", 42)} mốc: {selection["baseline"]:.2f} túi. '
                                'Ba phương án có MAE thấp nhất trong lần xét vừa qua:')
                     method = {"refit": "Huấn luyện lại", "fine_tune": "Fine-tuning", "alternative": "Cấu hình khác"}
                     st.dataframe([{
                         "Mô hình": names[r["kind"]], "Đặc trưng": features[r["features"]],
-                        "Lịch sử": "337 ngày" if r["window"] else "Toàn bộ",
+                        "Lịch sử": f'{r["window"]} ngày' if r["window"] else "Toàn bộ",
                         "Cập nhật": method[r["update"]], "MAE (túi)": round(r["mae"], 2),
                     } for r in ranking[:3]], hide_index=True)
                 elif selection["decision"] == "rollback":
                     st.caption("Đã khôi phục Champion trước đó.")
                 else:
-                    st.caption("Chưa đủ 42 mốc để so sánh.")
+                    st.caption("Chưa đủ kỳ có dữ liệu thực tế để so sánh.")
         st.caption("Các ngày sau ngày đầu là phần phân bổ theo thứ trong tuần để khớp tổng 7 và 30 ngày.")
         st.dataframe(pd.DataFrame({"Ngày": pd.date_range(first, periods=30).strftime("%d/%m/%Y"),
                                    "Số túi": plan["daily"]}), hide_index=True)

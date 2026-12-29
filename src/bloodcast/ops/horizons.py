@@ -24,7 +24,8 @@ from .outlook import HORIZONS, MIN_ERRORS, PAST
 SPANS = (1, *HORIZONS)
 CADENCE = 90
 MARGIN = 0.01
-FOLDS = 3
+WINDOWS = (0, 90, 180, 337, 365)
+FOLDS = 6
 BLOCK = 14
 # Every model includes weekly seasonality. Other groups are evaluated jointly.
 SETS = {
@@ -123,6 +124,10 @@ def predict(model, frame, h):
     return np.maximum(0, np.rint(pred)).astype(int)
 
 
+class InsufficientLabels(ValueError):
+    pass
+
+
 def fit(data, h, cutoff, kind, features, window, initial=None):
     frame, y = data
     # Exclude every target straddling the cutoff, including inside validation folds.
@@ -133,8 +138,10 @@ def fit(data, h, cutoff, kind, features, window, initial=None):
         labels = labels.loc[cutoff - window * DAY :]
     labels = labels.dropna()
     rows = frame.loc[labels.index].dropna()
-    if len(rows) < (1 if initial else 90):
-        raise ValueError("Too few complete labels")
+    # A 90-day calendar window contains only 61 possible 30-day labels.
+    minimum = 60 if window == 90 else 90
+    if len(rows) < (1 if initial else minimum):
+        raise InsufficientLabels("Too few complete labels")
     target = labels.loc[rows.index].to_numpy() / (h * rows.level.to_numpy()) - 1
     params = _fit(rows[list(SETS[features])].to_numpy(), target, kind, initial)
     return dict(
@@ -158,20 +165,36 @@ def propose(data, h, champion):
     frame, y = data
     cutoff = frame.index[-1]
     actual = y.rolling(h).sum().shift(1 - h).dropna()
-    actual = actual.loc[pd.Timestamp(champion["cutoff"]) + DAY :].tail(FOLDS * BLOCK)
+    start = max(pd.Timestamp(champion["cutoff"]) + DAY, cutoff - 365 * DAY)
+    actual = actual.loc[start:]
     if len(actual) < FOLDS * BLOCK:
         return {"decision": "insufficient_history"}, None
+    starts = np.linspace(0, len(actual) - BLOCK, FOLDS, dtype=int)
+    blocks = [actual.iloc[i : i + BLOCK] for i in starts]
+    actual = pd.concat(blocks)
     active = (champion["kind"], champion["features"], champion["window"])
-    recipes = [(kind, group, window, False) for kind, group, window in product(KINDS, SETS, (0, 337))]
+    recipes = [(kind, group, window, False) for kind, group, window in product(KINDS, SETS, WINDOWS)]
     if champion["kind"] == "huber":
         recipes.append((*active, True))
     scores = []
     for kind, group, window, tune in recipes:
         errors = []
-        for start in range(0, len(actual), BLOCK):
-            block = actual.iloc[start : start + BLOCK]
-            candidate = fit(data, h, block.index[0], kind, group, window, champion if tune else None)
+        for block in blocks:
+            try:
+                candidate = fit(
+                    data,
+                    h,
+                    block.index[0],
+                    kind,
+                    group,
+                    window,
+                    champion if tune else None,
+                )
+            except InsufficientLabels:
+                break
             errors.extend(abs(predict(candidate, frame.loc[block.index], h) - block.to_numpy()))
+        if len(errors) != len(actual):
+            continue
         update = "fine_tune" if tune else "refit" if (kind, group, window) == active else "alternative"
         scores.append(
             {
@@ -183,26 +206,91 @@ def propose(data, h, champion):
             }
         )
     baseline = float(np.mean(abs(predict(champion, frame.loc[actual.index], h) - actual.to_numpy())))
-    best = min(scores, key=lambda r: r["mae"])
+    if not scores:
+        return {"decision": "insufficient_history"}, None
     trial = None
-    if best["mae"] < baseline * (1 - MARGIN):
-        trial = fit(
-            data,
-            h,
-            cutoff,
-            best["kind"],
-            best["features"],
-            best["window"],
-            champion if best["update"] == "fine_tune" else None,
-        )
+    ranking = sorted(scores, key=lambda r: r["mae"])
+    for best in ranking:
+        if best["mae"] >= baseline * (1 - MARGIN):
+            break
+        try:
+            trial = fit(
+                data,
+                h,
+                cutoff,
+                best["kind"],
+                best["features"],
+                best["window"],
+                champion if best["update"] == "fine_tune" else None,
+            )
+        except InsufficientLabels:
+            # Recent gaps can make a short window unusable even after all folds passed.
+            best["ineligible"] = "insufficient_labels"
+            continue
         trial["update"] = best["update"]
+        break
     return {
         "decision": "shadow" if trial else "keep",
         "baseline": baseline,
-        "ranking": sorted(scores, key=lambda r: r["mae"]),
+        "ranking": ranking,
+        "validation_n": len(actual),
+        "fold_starts": [str(b.index[0].date()) for b in blocks],
         "validation_first": str(actual.index[0].date()),
         "validation_last": str(actual.index[-1].date()),
     }, trial
+
+
+def shadow_verdict(rows, h):
+    """Each row holds an origin and signed errors for Champion, scheduled Huber and Challenger."""
+    if len(rows) < max(28, 2 * h):
+        return None
+    disjoint = []
+    for i, row in enumerate(rows):
+        if not disjoint or pd.Timestamp(row[0]) >= pd.Timestamp(rows[disjoint[-1]][0]) + h * DAY:
+            disjoint.append(i)
+    if len(disjoint) < 6:
+        return None
+    errors = np.array([r[1:] for r in rows])
+    mae = np.abs(errors).mean(axis=0)
+    bias = errors.mean(axis=0)
+    # Resample paired, non-overlapping totals. This is a screening rule, not a significance test.
+    subset = np.abs(errors[disjoint])
+    gap = subset[:, 2:] - subset[:, :2]
+    draws = np.random.default_rng(42).integers(len(gap), size=(2000, len(gap)))
+    upper = np.quantile(gap[draws].mean(axis=1), 0.95, axis=0)
+    checks = {
+        "margin": bool(mae[2] < min(mae[:2]) * (1 - MARGIN)),
+        "bias": bool(abs(bias[2]) <= min(abs(bias[:2]))),
+        "uncertainty": bool(max(upper) < 0),
+    }
+    return {
+        "action": "promote" if all(checks.values()) else "reject",
+        "n": len(rows),
+        "disjoint": len(disjoint),
+        "checks": checks,
+        "champion_mae": float(mae[0]),
+        "scheduled_mae": float(mae[1]),
+        "challenger_mae": float(mae[2]),
+        "bias": bias.tolist(),
+        "upper_gap": upper.tolist(),
+    }
+
+
+def _degradation(pairs, h):
+    size = max(14, h)
+    if len(pairs) < 2 * size:
+        return None
+    blocks = np.mean(np.array(pairs[-2 * size :]).reshape(2, size, 2), axis=1)
+    if np.all(blocks[:, 0] > 1.10 * blocks[:, 1]):
+        return {"action": "rollback", "n": 2 * size, "blocks": blocks.tolist()}
+    return None
+
+
+def _reset_monitor(lane):
+    lane.update(recent=[], monitor=[])
+    # Different models can share a cutoff. Keep issued errors for calibration only.
+    for pending in lane["pending"]:
+        pending["version"] = None
 
 
 def _advance(data, h, prior, mode, paused):
@@ -221,6 +309,14 @@ def _advance(data, h, prior, mode, paused):
         }
     audit = {}
     champ, trial = state["champion"], state["challenger"]
+    guarded = mode == "adaptive"
+    if guarded and "scheduled" not in state:
+        # Pre-upgrade shadow pairs lack the contemporaneous control and signed errors.
+        state["shadow"] = []
+        state["monitor"] = []
+        state["scheduled"] = champ if not prior else fit(data, h, first, "huber", "recent", 0)
+    if guarded and not paused and (first - pd.Timestamp(state["scheduled"]["cutoff"])).days >= CADENCE:
+        state["scheduled"] = fit(data, h, first, "huber", "recent", 0)
     due = first - h * DAY
     while state["pending"] and pd.Timestamp(state["pending"][0]["first"]) <= due:
         row = state["pending"].pop(0)
@@ -230,39 +326,55 @@ def _advance(data, h, prior, mode, paused):
             continue
         state["errors"].append([row["first"], abs(row["served"] - float(value))])
         if row["version"] == champ["cutoff"]:
-            error = abs(row["raw"] - float(value))
-            state["recent"] = (state["recent"] + [error])[-56:]
-            if trial and row.get("candidate") == trial["cutoff"]:
-                state["shadow"].append([error, abs(row["other"] - float(value))])
+            error = row["raw"] - float(value)
+            state["recent"] = (state["recent"] + [abs(error)])[-56:]
+            if guarded and "scheduled" in row:
+                control = row["scheduled"] - float(value)
+                state["monitor"] = (state["monitor"] + [[abs(error), abs(control)]])[-2 * max(14, h) :]
+                if trial and row.get("candidate") == trial["cutoff"]:
+                    state["shadow"].append([row["first"], error, control, row["other"] - float(value)])
     state["errors"] = [r for r in state["errors"] if pd.Timestamp(r[0]) >= first - PAST * DAY]
-    if not paused and trial and len(state["shadow"]) >= max(28, 2 * h):
-        old, new = np.mean(state["shadow"], axis=0).tolist()
-        promote = new < old * (1 - MARGIN)
-        audit["verdict"] = {
-            "action": "promote" if promote else "reject",
-            "n": len(state["shadow"]),
-            "champion_mae": old,
-            "challenger_mae": new,
-            "candidate": spec(trial),
-        }
-        if promote:
-            state["previous"] = champ
-            state["champion"] = champ = trial
-            state["recent"] = []
-        trial = state["challenger"] = None
-        state["shadow"] = []
+    if guarded and not paused:
+        verdict = _degradation(state["monitor"], h)
+        if verdict:
+            verdict["replaced"] = spec(champ)
+            state.update(previous=champ, champion=state["scheduled"], review=str(first.date()))
+        elif trial:
+            verdict = shadow_verdict(state["shadow"], h)
+            if verdict:
+                verdict["candidate"] = spec(trial)
+                if verdict["action"] == "promote":
+                    state.update(previous=champ, champion=trial)
+        if verdict:
+            audit["verdict"] = verdict
+            if verdict["action"] != "reject":
+                _reset_monitor(state)
+            state.update(challenger=None, shadow=[])
+            champ, trial = state["champion"], None
     age = (first - pd.Timestamp(state["review"])).days
     if mode == "scheduled" and not paused and age >= CADENCE:
         state["champion"] = champ = fit(data, h, first, "huber", "recent", 0)
         state.update(review=str(first.date()), recent=[])
     raw = int(predict(champ, frame.tail(1), h)[0])
     pending = {"first": str(first.date()), "raw": raw, "version": champ["cutoff"]}
+    if guarded:
+        pending["scheduled"] = int(predict(state["scheduled"], frame.tail(1), h)[0])
+        audit.update(
+            scheduled_total=pending["scheduled"],
+            scheduled_cutoff=state["scheduled"]["cutoff"],
+        )
     if trial:
         pending.update(other=int(predict(trial, frame.tail(1), h)[0]), candidate=trial["cutoff"])
     state["pending"].append(pending)
     recent = state["recent"]
     reason = None
-    if mode == "adaptive" and not paused and not trial and "verdict" not in audit:
+    if (
+        guarded
+        and not paused
+        and not trial
+        and "verdict" not in audit
+        and (first - pd.Timestamp(champ["cutoff"])).days >= FOLDS * BLOCK + h
+    ):
         if set(KINDS) - set(state.get("catalog", KINDS)):
             reason = "catalog"
         elif age >= CADENCE:
@@ -336,7 +448,9 @@ def review(data, state, plan, workers=3):
 
             inputs = data[0].iloc[:-1][["level", *SETS[model["features"]]]]
             report["drift"] = rank(
-                inputs.iloc[-392:-364], inputs.tail(28), lambda rows: predict(model, rows, h).reshape(-1, 1)
+                inputs.iloc[-392:-364],
+                inputs.tail(28),
+                lambda rows: predict(model, rows, h).reshape(-1, 1),
             )
         return report, candidate
 
@@ -360,7 +474,10 @@ def nightly(ctx, first, plan, st):
     history = ctx.total.mask(ctx.total.index.isin(ctx.imputed))
     data = design(history, first)
     state, result = issue(
-        data, st.get("horizons", {}), plan["daily"], paused=bool(st.get("automation_paused"))
+        data,
+        st.get("horizons", {}),
+        plan["daily"],
+        paused=bool(st.get("automation_paused")),
     )
     ctx.store.set_state({"horizons": state})
     plan["adaptive"] = result
@@ -390,7 +507,15 @@ def rollback(store, h, *, operator, reason):
         if not lane.get("previous"):
             raise ValueError("No previous Champion for this horizon")
         lane.update(
-            champion=lane.pop("previous"), challenger=None, shadow=[], recent=[], review=st["last_run_day"]
+            champion=lane.pop("previous"),
+            challenger=None,
+            shadow=[],
+            review=st["last_run_day"],
         )
-        lane["selection"] = {"decision": "rollback", "operator": operator, "reason": reason}
+        _reset_monitor(lane)
+        lane["selection"] = {
+            "decision": "rollback",
+            "operator": operator,
+            "reason": reason,
+        }
         store.set_state({"horizons": st["horizons"]})
