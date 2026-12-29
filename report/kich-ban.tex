@@ -16,7 +16,7 @@
 \newcommand{\hoi}[2]{\par\textbf{#1}\enspace #2}
 \begin{document}
 {\LARGE\bfseries Kịch bản thuyết trình Bloodcast}\par
-\textbf{15 phút cho slide 1--14.} Dừng ở slide 14. Chỉ mở slide 15--25 khi hội đồng hỏi. Chữ nghiêng là chỉ dẫn, không đọc thành tiếng.
+\textbf{15 phút cho slide 1--14.} Dừng ở slide 14. Chỉ mở slide 15--26 khi hội đồng hỏi. Chữ nghiêng là chỉ dẫn, không đọc thành tiếng.
 
 \lam{Xác nhận tên đề tài, thông tin sinh viên, giảng viên và thời lượng trước buổi bảo vệ. Kiểm tra bằng \texttt{./demo status}. Có thể mở sẵn trang dự báo, Grafana, MLflow và Prefect trên Docker Compose.}
 
@@ -74,13 +74,15 @@ Khi thêm bước chỉnh khoảng, độ phủ lên \so{vh2019/S2/phu} phần t
 Độ phủ và điểm phạt trả lời hai câu hỏi khác nhau. Mở rộng khoảng có thể bao được nhiều ngày hơn nhưng cũng làm hai cận xa số thật hơn. Khi gộp năm 2017 và 2018 để xét khuyến nghị, chỉnh khoảng làm pinball kém rõ. Đó là lý do phải theo dõi cả hai chỉ số.
 
 \clearpage
-\trang{8}{Khi số liệu sai}{90 giây}
-Nếu chưa thấy khác biệt khi số liệu đúng, kiểm tra số liệu có đáng làm không? Để trả lời, nhóm thử riêng từng lỗi trên bản sao. Mỗi tháng, nhóm lần lượt thử thiếu ngày, trùng ngày, số âm, gõ thừa một chữ số 0 và ghi 0 vào ô trống. Mỗi lần thử đều có một lượt không lỗi để đối chiếu. Chỉ cần dự báo khác đi là nhóm tính một lần. Con số trong bảng là tổng qua các lần thử, không phải số ngày khác nhau trong năm.
+\trang{8}{Vì sao vẫn cần người đối chiếu?}{90 giây}
+Trong nghiên cứu chính, nhóm em thử riêng 60 lỗi thuộc năm loại trên tiểu cầu năm 2019. Chỉ kiểm tra mỗi tuần thì có 228 dự báo khác lượt không lỗi. Kiểm tra mỗi tối và sửa ngay thì không còn dự báo nào lệch. Nhưng năm 2018, có lần gõ 4 thành 40 vẫn lọt.
 
-\lam{Đọc cột 2019 trước. Phép thử này chưa tính bước hỏi lại khi tổng dưới $1/5$ mức nền.}
-Năm 2019, nếu có người kiểm tra mỗi tuần thì có \so{vh2019-loi/A/weekly/sai} dự báo bị lệch. Khi có người sửa ngay trong tối, kiểm tra tự động mỗi tối chặn được mọi lỗi đã đưa vào. Nếu có người kiểm tra mỗi tối trước khi dự báo thì lợi thế đó mất đi. Nếu chờ đến thứ Hai mới trả lời, hệ thống có thể để thiếu dự báo trong lúc chờ.
+\lam{Chỉ vào bảng. Đây là phép thử khác, dùng Huber cố định trên cả hai chuỗi.}
+Ngày 15 mỗi tháng, nhóm thử riêng bốn cách nhập sai. Thay số thật bằng 0, nhân 10, chia 10 hoặc nhập cao hơn 30 phần trăm. Mỗi lần chỉ đếm dự báo thay đổi trong bảy ngày kế tiếp. Hệ thống cảnh báo khi tổng bằng 0, thấp hơn một phần năm hoặc cao hơn năm lần mức nền.
 
-Năm 2018, gõ 4 thành 40 vẫn lọt. Khi chỉ kiểm tra mỗi tối, số sai nằm trong mức nền nên làm lệch \so{vh2018-chot-loi/one zero too many/S1/sai} dự báo. Bản đầy đủ học lại từ số sai nên lệch \so{vh2018-chot-loi/one zero too many/C/sai} dự báo. Riêng 12 lần thử gõ thừa số 0, cộng độ lệch tuyệt đối của trung vị thì kiểm tra mỗi tuần lệch \so{vh2018-chot-loi/one zero too many/A/lech} túi, kiểm tra mỗi tối lệch \so{vh2018-chot-loi/one zero too many/S1/lech} túi và bản đầy đủ lệch \so{vh2018-chot-loi/one zero too many/C/lech} túi.
+Trên tiểu cầu, hệ thống báo ngay 35 trong 48 lỗi. Chỉ sửa các lỗi được báo thì có 88 dự báo lệch. Nếu người phụ trách vẫn kiểm tra thứ Hai và tìm ra hết lỗi còn lại thì chỉ còn 47. Cả hai chuỗi đều bỏ sót 12 lần nhập cao hơn 30 phần trăm. Vì vậy em đề xuất giữ lượt đối chiếu hằng tuần.
+
+\lam{Nếu chỉ dùng cảnh báo mà chờ đến thứ Hai mới sửa, ngoài 88 và 84 dự báo lệch, còn thiếu 143 và 123 dự báo. Riêng lỗi tăng 30\%, bỏ kiểm tra tuần làm số lệch tăng từ 46 lên 81 và từ 41 lên 84.}
 
 \trang{9}{Vì sao phải thử lại trên từng chuỗi?}{80 giây}
 Mô hình giữ nguyên hệ số vẫn theo được một phần thay đổi của nhu cầu. Mỗi tối, hệ thống cập nhật trung bình của 90 ngày vừa qua. Mô hình chỉ dự báo phần lệch so với trung bình ấy, rồi cộng trung bình trở lại.
@@ -97,18 +99,21 @@ Khi dự báo thẳng nhu cầu, LSTM có điểm phạt cao hơn bản đầy �
 Cả hai năm, trung bình cùng thứ, san bằng mũ ETS và AutoARIMA đều có điểm cao hơn bản đầy đủ. Riêng năm 2019, hai bản Chronos-Bolt trên hình, Random Forest dự báo phần lệch và trung bình bảy mô hình có điểm thấp hơn bản đầy đủ. Cả bốn khoảng chênh lệch đều chứa số không.
 \lam{G15 khóa riêng sau vòng đầu. Với G6, Tiny có điểm cao hơn bản đầy đủ năm 2019, chưa rõ sau Holm.}
 
-\trang{11}{Chi phí máy và thao tác của người}{50 giây}
-Chạy riêng, chương trình ML mất \so{vh2019-loi/kich-ban/giay} giây cho các đêm năm 2019. Đưa cùng mô hình qua vòng lặp đã mất \so{vh2019/A/ca-nam} phút. Thêm kiểm tra mỗi tối mất \so{vh2019/S1/ca-nam} phút. Bật đủ chức năng mất \so{vh2019/C/ca-nam} phút. Vậy phần lớn chênh lệch đến từ chính vòng lặp.
+\trang{11}{Công của người và thời gian máy}{50 giây}
+Nếu một năm có 12 lỗi thiếu ngày, kiểm tra mỗi tuần cần 77 thao tác, còn MLOps đầy đủ cần 38. Tự động hóa giảm việc thường lệ nhưng mỗi lỗi cần thêm một thao tác để chạy lại. Đến 51 lỗi thì hai bên đều cần 155 thao tác. Đây là kịch bản tính công, chưa đo thời gian thực tế và chưa tính cách kết hợp trên slide 8.
 
-Trong kịch bản không thêm lỗi, kiểm tra hằng tuần cần 53 thao tác trong năm. Tự động hóa còn hai. Nhưng mỗi lần thiếu ngày lại tốn thêm ba thao tác thay vì hai, vì phải xem, sửa rồi chạy lại. Đây là số thao tác, chưa đo thời gian nhân viên bỏ ra.
-\lam{T7 tính cả ngày thiếu thật. Thời gian máy chỉ đo một lần, bỏ lần học đầu.}
+Tính cả thiết lập, phát lại 365 đêm mất 20,4 giây khi chạy riêng ML và 347,7 giây với MLOps đầy đủ. Mỗi cấu hình đo một lần.
 
-\trang{12}{Truy vết, làm lại và phục hồi}{75 giây}
-Nếu được hỏi vì sao có một dự báo cụ thể, em có thể tìm lại dữ liệu, mã nguồn và mô hình của đêm đó. Nhóm đã tìm được các căn cứ này cho mọi đêm trong cả hai năm ở ba cách là kiểm tra mỗi tối, học lại và bản đầy đủ. Chương trình đơn giản với kiểm tra mỗi tuần không lưu đủ các phiên bản ấy.
+\lam{Nếu có $n$ lỗi thiếu ngày, hai cách lần lượt cần $53+2n$ và $2+3n$ thao tác. Số gốc đã tính ngày thiếu thật.}
 
-Tìm được hồ sơ và tính lại con số là hai việc khác nhau. Nhóm chọn hai đêm mỗi cách mỗi năm để tính lại và đều khớp. Trên AWS, tác vụ đêm chạy riêng trên Fargate, còn trang dự báo đọc kết quả đã lưu. Vì thế thêm người xem không đòi hỏi chạy lại mô hình. Tốc độ phát lại cũng chưa cho biết có thể phục vụ bao nhiêu người cùng lúc.
+\lam{Đo riêng CPU dự báo một ngày, hai lượt trên dữ liệu gốc. Tiểu cầu mất 3,19--3,32 giây với Huber cố định và 10,18--10,80 giây nếu tự xét mô hình. Thuê xe lần lượt là 3,18 và 9,39--9,56 giây. Hai cách cho cùng 731 dự báo trên hai chuỗi.}
 
-Trong một phép thử riêng trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay chưa có dự báo. Người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại thủ công. Cả ba lần đều cho dự báo khớp. Đây là diễn tập có kịch bản, chưa đo thời gian phục hồi trên AWS.
+\trang{12}{Truy vết và phục hồi}{75 giây}
+Nếu nói hệ thống có lại dự báo sau 22 giây thì em đã bỏ qua gần 15 phút chờ. Trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay không có dự báo vì lượt cũ vẫn giữ khóa. Người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại. Tính từ đầu diễn tập, cả ba lần đều mất hơn 900 giây. Đây chưa phải thời gian phục hồi trên AWS.
+
+Khi có người hỏi vì sao ra con số đó, em cần tìm lại dữ liệu, mã nguồn và mô hình. Nhóm tìm đủ cả ba cho mọi đêm năm 2018 và 2019 với ba cách vận hành có lưu phiên bản. Để kiểm tra việc tái lập, mỗi năm nhóm chọn hai đêm cho mỗi cách. Cả 12 dự báo tính lại đều khớp.
+
+\lam{Ba cách là kiểm tra mỗi tối, học lại và bản đầy đủ. Chương trình đơn giản kiểm tra mỗi tuần không lưu đủ phiên bản.}
 
 \clearpage
 \trang{13}{Thử nhiều Challenger có giúp ích không?}{55 giây}
@@ -122,7 +127,7 @@ Mỗi tầm có thể thử đến năm Challenger. Nhóm siết ngưỡng thay 
 \lam{Chấm số túi đã làm tròn trên 364, 352 và 306 mốc. So với mặc định, tầm 30 ngày giảm 42,60 túi, khoảng 95\% từ 5,32 đến 66,63. Huber cố định cũng đạt mức đó. Độ phủ tuần giảm từ 86,0\% còn 81,1\%, tầm 30 ngày từ 79,3\% còn 77,9\%.}
 
 \trang{14}{Khuyến nghị}{60 giây}
-Với chuỗi tiểu cầu này, em khuyên giữ mô hình và kiểm tra số liệu mỗi tối. Chỉ bước kiểm tra đạt tiêu chí trên hai năm 2017 và 2018. Cần có người trả lời khi hệ thống dừng.
+Với chuỗi tiểu cầu này, em khuyên giữ mô hình và kiểm tra số liệu mỗi tối. Chỉ bước kiểm tra đạt tiêu chí trên hai năm 2017 và 2018. Phải có người xử lý cảnh báo kịp thời. Từ phép thử Huber, nhóm còn đề xuất giữ kiểm tra thứ Hai vì mức nhập sai vừa phải dễ lọt qua.
 
 Nhóm khóa khuyến nghị trước lượt chạy năm 2019. Sau khi xem kết quả, nhóm chọn quy trình đầy đủ để trình diễn MLOps trên AWS, dù chưa thấy quy trình này dự báo sát hơn cách chỉ kiểm tra mỗi tối. Ba pipeline song song mới chạy thử trên máy cục bộ.
 
@@ -138,7 +143,7 @@ Nhóm mới thử trên một chuỗi tiểu cầu và chưa đánh giá với n
 17\quad Các mốc 90, 56, 28 ngày & 21\quad Tiểu cầu và hồng cầu\\
 18\quad Học lại hay tinh chỉnh & 22\quad So sánh ML và MLOps\\
 23\quad Hạ tầng và tải & 24\quad Vận động hiến máu\\
-25\quad Dữ liệu thuê xe & \\
+25\quad Dữ liệu thuê xe & 26\quad Sai số và drift\\
 \end{tabular}
 \clearpage
 \singlespacing
@@ -223,6 +228,12 @@ T5 đổi cả đầu vào và đích. Lợi ích học lại chênh 0.100 túi 
 Nhóm dùng lại quy trình cho lượt thuê xe. Giữ mô hình năm 2011 thì năm 2012 có 278 ngày vượt cận trên. Chỉnh khoảng tăng độ phủ nhưng khoảng rộng hơn nhiều. Học lại mỗi 28 ngày giảm sai số trung vị từ khoảng 1.726 còn 858 lượt. Chưa triển khai ngoài ngành.
 
 \clearpage
+\begingroup\setlength{\parskip}{2pt}
+\trang{26}{Sai số có báo đúng lúc nhu cầu đổi?}{Huber một ngày}
+Ngày 01/05, 01/07 và 01/09, nhóm giả lập tăng hoặc giảm hẳn 30\%, hoặc tăng dần tới 30\% trong 28 ngày. Chỉ đếm lượt xét do sai số, tính ngày bắt đầu là ngày 0. Không lần nào thay Champion hay quay về Huber định kỳ. Giữ trọng số vẫn cho phép cập nhật đầu vào mỗi ngày.
+
+\hoi{Sai số trở về mức cũ khi nào?}{Lấy WAPE của 56 ngày trước làm mốc. Sau lần vượt đầu, WAPE 14 ngày phải không cao hơn mốc bảy ngày liền. Tiểu cầu đạt 9/9, trung vị ngày 26. Thuê xe đạt 8/9, trung vị ngày 34. Huber cố định cũng vậy.}
+
 {\Large\bfseries Câu hỏi về nghiên cứu và vận hành}\par
 \singlespacing
 \hoi{Vì sao chỉ kiểm tra mỗi tối dù độ phủ thấp?}{Chỉ kiểm tra số liệu đạt tiêu chí trên 2017--2018. Quy tắc cấm chọn lại theo 2019. Khoảng quá hẹp là lý do để thử lại bước chỉnh khoảng trên dữ liệu mới.}
@@ -252,6 +263,7 @@ Nhóm dùng lại quy trình cho lượt thuê xe. Giữ mô hình năm 2011 th�
 \hoi{Đã kiểm chứng bản đầy đủ ở đâu?}{Nhật ký phiên bản ghi một lượt phát lại riêng tại \texttt{5ff61cd}, hoàn thành 365 đêm và đạt 19 trên 19 phép kiểm tra. Kết quả nghiên cứu lấy từ lượt chạy năm cách theo giao thức khóa, tách riêng khỏi lượt đó.}
 
 \clearpage
+\endgroup
 {\Large\bfseries Hỏi nhanh về độ bền của kết quả}\par
 {\small Theo \texttt{docs/ket-qua-kiem-tra-do-ben.md} tại \texttt{d3259fa}. Mã trong ngoặc chỉ phép thử.}\par
 \small\setstretch{0.97}\setlength{\parskip}{0pt}

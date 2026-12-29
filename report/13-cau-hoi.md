@@ -4,26 +4,28 @@
 
 **Headline:**
 
-MLOps giúp phát hiện lỗi trước khi dự báo
+Kết hợp hai cách giảm số dự báo lệch
 
 **On-Slide Content:**
 
 ```text
-0
-dự báo bị lệch khi hệ thống
-báo lỗi mỗi tối và nhóm sửa ngay
-Khi chỉ kiểm tra mỗi tuần, 60 lỗi làm lệch 228 dự báo.
+47
+dự báo lệch khi kết hợp cả hai cách
 Tiểu cầu, 2019
+Chỉ đối chiếu mỗi thứ Hai
+190 dự báo lệch
+Chỉ sửa ngay khi có cảnh báo
+88 dự báo lệch
 1
 ```
 
 **Visual Spec:**
 
-Số 0 màu đỏ trên nền than. Bên cạnh là kết quả của cùng 60 lần thử khi chỉ kiểm tra thủ công mỗi tuần.
+Nhấn 47 trên nền than. Bên phải đối chiếu với hai cách chỉ kiểm tra thủ công hoặc chỉ kiểm tra tự động trên cùng 48 lần thử.
 
 **Speaker Notes:**
 
-Nhóm em lần lượt đưa 60 lỗi thuộc năm loại vào dữ liệu tiểu cầu năm 2019, giữ nguyên mô hình ban đầu. Với ML chỉ có người kiểm tra mỗi tuần, một lỗi có thể ảnh hưởng đến nhiều ngày, tổng cộng là 228 dự báo. Khi bật Data validation mỗi tối và có người sửa ngay, cả 60 lần thử đều không làm lệch dự báo. Trên dữ liệu đúng, hiệu chỉnh khoảng dự báo giúp độ phủ tăng từ 72,3% lên 79,7%, đổi lại khoảng rộng thêm 8,8 túi.
+Nhóm em thử riêng 48 lỗi trên dữ liệu tiểu cầu năm 2019 và đếm số dự báo Huber thay đổi trong bảy ngày sau mỗi lỗi. Hệ thống báo ngay 35 lỗi nhưng bỏ sót cả 12 lần nhập cao hơn 30%, nên nhóm giả định có người đối chiếu vào thứ Hai và sửa hết lỗi còn lại. Nếu chỉ dựa vào cảnh báo và chờ đến thứ Hai mới sửa, ngoài 88 dự báo bị lệch còn thiếu 143 lượt dự báo. Trong nghiên cứu chính, nhóm thử 60 lỗi thuộc năm loại và thấy số dự báo lệch giảm từ 228 xuống 0 khi có người sửa ngay.
 
 ## Slide 2 — Asymmetric comparison
 
@@ -52,7 +54,7 @@ Bên trái là hai dịch vụ trên AWS. Bảng bên phải chỉ trình bày k
 
 **Speaker Notes:**
 
-Trên AWS, nhóm em có thể tăng tài nguyên cho Fargate khi huấn luyện mà không phải thay cấu hình máy chạy web. EventBridge gọi Fargate lúc 20 giờ và dự phòng lúc 20 giờ 30, cả hai dịch vụ dùng chung PostgreSQL trên RDS. Trong kiểm thử tải cục bộ, P95 latency là thời gian để 95% request hoàn tất, còn throughput là số request xử lý mỗi giây. Tăng từ một lên bốn request đồng thời, P95 latency tăng hơn sáu lần mà throughput gần như giữ nguyên, nên nhóm chưa thể suy ra sức tải trên AWS.
+Trên AWS, nhóm em có thể tăng tài nguyên cho Fargate khi huấn luyện mà không phải thay cấu hình máy chạy web. Khi tăng từ một lên bốn request đồng thời, P95 latency tăng hơn sáu lần nhưng throughput gần như giữ nguyên. Trong ba lần diễn tập trên bản sao, từ lúc bắt đầu đến khi có lại dự báo mất khoảng 15 phút, phần lớn để chờ hết hạn khóa. Sau khi người vận hành gọi lại, dự báo khớp sau 16,6 đến 22,1 giây, còn thời gian phục hồi trên AWS chưa được đo.
 
 ## Slide 3 — Asymmetric product screenshot
 
@@ -106,7 +108,7 @@ Hai cột cùng gốc 0 thể hiện MAE trên dữ liệu thuê xe đạp. Tô 
 
 **Speaker Notes:**
 
-Để xem pipeline có dùng được ngoài bài toán dự báo nhu cầu máu hay không, nhóm em thử với dữ liệu thuê xe đạp của UCI. Nhóm huấn luyện Gradient Boosting trên năm 2011 rồi dự báo từng ngày trong năm 2012, khi số lượt thuê trung bình đã tăng từ 3.406 lên 5.600 lượt mỗi ngày. Chỉ hiệu chỉnh khoảng dự báo thì MAE vẫn là 1.726 lượt, còn huấn luyện lại mỗi 28 ngày đưa con số này xuống 858. Nhóm đã kiểm chứng phần dự báo trên chuỗi này, còn ứng dụng điều phối vẫn dành riêng cho tiểu cầu.
+Nhóm em huấn luyện Gradient Boosting trên dữ liệu thuê xe năm 2011 rồi dự báo từng ngày trong năm 2012, khi mức trung bình tăng từ 3.406 lên 5.600 lượt mỗi ngày. Chỉ hiệu chỉnh khoảng dự báo thì MAE vẫn là 1.726 lượt, còn huấn luyện lại mỗi 28 ngày đưa con số này xuống 858. Trong thử nghiệm riêng với Huber, nhóm dùng cùng bốn loại lỗi như với tiểu cầu và hệ thống phát hiện 36 trên 48 lỗi của dữ liệu thuê xe. Với kiểm tra thủ công mỗi tuần, có 164 dự báo bị lệch, chỉ sửa ngay theo cảnh báo còn 84, kết hợp hai cách còn 41.
 
 ## Slide 5 — Line chart
 
@@ -240,7 +242,7 @@ Số 1/6 bên trái là kết quả 28 ngày đầu. Nhấn kết quả đảo c
 
 **Speaker Notes:**
 
-Trong thử nghiệm riêng cho dự báo một ngày, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Hệ thống còn kiểm tra xem đã đủ dữ liệu của cùng phiên bản và có trùng lịch huấn luyện hay không. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Vì vậy, hệ thống chỉ ghi đề xuất để nhóm xem xét và tính năng này chưa bật mặc định.
+Trong thử nghiệm Feature drift, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Trong thử nghiệm riêng với Huber, khi nhóm thay đổi nhu cầu, sai số khiến hệ thống xét lại mô hình ở 5 trong 9 lượt trên tiểu cầu và 8 trong 9 lượt trên dữ liệu thuê xe. Ngay cả khi không can thiệp, hệ thống vẫn xét lại ở 2 trong 3 lượt trên mỗi chuỗi, nên chỉ dựa vào sai số thì chưa biết nhu cầu đã đổi hay chưa.
 
 ## Slide 10 — Paired MAE comparison
 

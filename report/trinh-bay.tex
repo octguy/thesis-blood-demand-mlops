@@ -49,16 +49,16 @@
 \begin{document}
 \raggedright
 \cau{MLOps giúp gì khi đã có mô hình dự báo?}
-{Kiểm tra mỗi tối giúp chặn lỗi trước khi phát hành.}
+{Phát hiện sớm giúp giảm số dự báo lệch nếu có người sửa.}
 {\bang{lrr}{
-Cách vận hành & 2018 & 2019\\\midrule
-ML cố định, kiểm tra tay mỗi tuần & \kq{vh2018-chot-loi/A/weekly/sai} & \kq{vh2019-loi/A/weekly/sai}\\
-Cùng mô hình, tự kiểm tra mỗi tối & \kq{vh2018-chot-loi/S1/sai} & \textbf{\color{luc}\kq{vh2019-loi/S1/sai}}\\
-Đầy đủ, gồm cả học lại & \kq{vh2018-chot-loi/C/sai} & \kq{vh2019-loi/C/sai}\\}
-\ket{Số dự báo bị lệch trong 60 lần gây lỗi mỗi năm, với người sửa ngay khi phát hiện. Một lỗi có thể ảnh hưởng nhiều ngày.}
-\ket{\textbf{Phản ví dụ năm 2018.} Gõ 4 thành 40 lọt qua kiểm tra. Học lại khiến lỗi kéo dài.}}
-{Thử năm loại lỗi dữ liệu, mục 5.14 và 6.4 của khóa luận.}
-{Nhóm em phát lại cùng dữ liệu hai lần, một lần đúng và một lần có lỗi. Nhóm đếm dự báo bị thay đổi giữa hai lượt của cùng một cách chạy. Năm 2019, từ 228 lượt sai xuống 0 là lợi ích của việc phát hiện và sửa sớm. Nếu người của bên ML cũng kiểm tra mỗi tối thì lợi thế này mất đi. Nếu không có người sửa, hệ thống có thể phải dừng phát hành. Bảng trên chưa tính bước hỏi lại khi tổng dưới một phần năm mức thường. Khi thử riêng bộ đọc có bước này, hệ thống chặn 17 trong 18 tệp lỗi. Tráo hai cột nhu cầu vẫn lọt vì tổng giữ nguyên.}
+Cách xử lý & Tiểu cầu & Thuê xe\\\midrule
+Chỉ đối chiếu mỗi thứ Hai & 190 & 164\\
+Chỉ sửa ngay khi có cảnh báo & 88 & 84\\
+Kết hợp cả hai & \textbf{\color{luc}47} & \textbf{\color{luc}41}\\}
+\ket{Mỗi chuỗi thử riêng 48 lỗi. Đếm dự báo lệch trong 7 ngày sau mỗi lỗi.}
+\ket{Cả hai chuỗi đều lọt 12/12 lần nhập cao hơn thực tế 30\%.}}
+{Thử nghiệm Huber một ngày. Giả định người kiểm tra thứ Hai sửa hết lỗi còn lại.}
+{Trong nghiên cứu chính, nhóm em thử 60 lỗi trên tiểu cầu năm 2019. Khi có người sửa ngay, số dự báo lệch giảm từ 228 xuống 0. Bảng này là phép thử riêng với bốn loại lỗi. Hệ thống phát hiện 35/48 lỗi trên tiểu cầu và 36/48 trên thuê xe. Nếu chỉ sửa theo cảnh báo nhưng chờ đến thứ Hai mới trả lời, ngoài số dự báo lệch còn thiếu 143 dự báo tiểu cầu và 123 dự báo thuê xe. Riêng lỗi nhập tăng 30\%, bỏ kiểm tra tuần làm số dự báo lệch tăng từ 46 lên 81 trên tiểu cầu và từ 41 lên 84 trên thuê xe.}
 
 \cau{Khi dữ liệu đúng, dự báo có sát hơn không?}
 {Chưa thấy sai số giảm rõ. Độ phủ tăng nhờ nới khoảng.}
@@ -70,7 +70,7 @@ Thêm chỉnh khoảng & \kq{vh2019/S2/pinball} & \kq{vh2019/S2/mae} & \textbf{\
 Đầy đủ & \kq{vh2019/C/pinball} & \kq{vh2019/C/mae} & \kq{vh2019/C/phu}\% & \kq{vh2019/C/rong}\\}
 \ket{Chỉnh khoảng giảm số ngày vượt cận trên từ 54 còn 39. Đổi lại, khoảng rộng thêm gần 9 túi. Trung vị giữ nguyên.}}
 {Tiểu cầu năm 2019, 364 ngày có nhãn. MAE và độ rộng tính bằng túi. Pinball càng thấp càng tốt.}
-{MAE là sai số tuyệt đối trung bình của trung vị. Pinball chấm cả trung vị và hai cận. Độ phủ là tỷ lệ ngày có nhu cầu nằm giữa hai cận, mục tiêu là 80\%. Khi bật đủ các bước, mức giảm pinball so với ML là \kq{vh2019/C-A/dau}, khoảng tin cậy 95\% \kq{vh2019/C-A/khoang} chứa 0. Phát lại 365 đêm mất 20.2 giây với chương trình đơn giản và 347 giây với đầy đủ chức năng. Riêng vòng lặp chung đã mất 291 giây. Đây là một lượt đo, chưa gồm thiết lập. Nhóm đã xem năm 2019 trước khi khóa giao thức.}
+{MAE là sai số tuyệt đối trung bình của trung vị. Pinball chấm cả trung vị và hai cận. Độ phủ là tỷ lệ ngày có nhu cầu nằm giữa hai cận, mục tiêu là 80\%. Khi bật đủ các bước, mức giảm pinball so với ML là \kq{vh2019/C-A/dau}, khoảng tin cậy 95\% \kq{vh2019/C-A/khoang} chứa 0. Tính cả thiết lập, phát lại 365 đêm mất 20,4 giây khi chạy riêng ML và 347,7 giây với MLOps đầy đủ. Mỗi cách đo một lần. Với 12 lỗi thiếu ngày, ước tính công của người giảm từ 77 còn 38 thao tác. Đến 51 lỗi, hai bên đều cần 155 thao tác. Đây là số thao tác, chưa đo thời gian. Nhóm đã xem năm 2019 trước khi khóa giao thức.}
 
 \cau{Dữ liệu huấn luyện lấy từ đâu, đến ngày nào?}
 {Mỗi lần học dùng số thực từ 30/01/2016 tới trước ngày cắt.}
@@ -200,7 +200,7 @@ ECS trên EC2 & Chờ dịch vụ ổn định trước khi đổi tác vụ đ�
 EventBridge → Fargate & 20:00 và dự phòng 20:30, ghi PostgreSQL, sao lưu S3\\}
 \ket{Trong 24 lỗi cài thử, kiểm thử bắt 19, kiểm tra cấu hình bắt thêm 4. Một lỗi ánh xạ nhiệt độ chỉ lộ khi chạy đêm.}}
 {AWS phát hành dự báo đầu tiên theo lịch ngày 28/12/2026. Lượt 20:30 bỏ qua nếu đã ghi dự báo.}
-{Thay lịch gọi cần áp dụng Terraform riêng. Trên máy nhóm dùng Docker Compose, SQLite và Prefect. Trên AWS, dữ liệu ở RDS và trang nhập chưa triển khai. Khi đưa bản mới lên ECS, nếu dịch vụ chưa ổn định thì chưa cập nhật tác vụ đêm. Nếu bước sau lỗi, hai bên có thể lệch phiên bản. Vì vậy phải kiểm tra từng container và kết quả của lượt đêm. Nhóm chạy đầy đủ quy trình để trình diễn MLOps, không có bằng chứng rằng cấu hình này dự báo tốt hơn.}
+{Thay lịch gọi cần áp dụng Terraform riêng. Trên máy nhóm dùng Docker Compose, SQLite và Prefect. Trên AWS, dữ liệu ở RDS và trang nhập chưa triển khai. Khi đưa bản mới lên ECS, nếu dịch vụ chưa ổn định thì chưa cập nhật tác vụ đêm. Nếu bước sau lỗi, hai bên có thể lệch phiên bản. Vì vậy phải kiểm tra từng container và kết quả của lượt đêm. Nhóm dùng quy trình đầy đủ để trình diễn MLOps. Ba lần phục hồi trên bản sao mất 902,4--908,9 giây từ đầu diễn tập, trong đó 16,6--22,1 giây từ lúc gọi lại. Thời gian còn lại chủ yếu do chờ nhả khóa. Chưa đo phục hồi trên AWS.}
 
 \cau{Hệ thống mở rộng được đến đâu?}
 {Với 732 ngày lịch sử, độ trễ tăng mà thông lượng không tăng.}
@@ -224,5 +224,5 @@ Chỉ học lại & 858 & 60.1\% & 2\,293\\
 Cả hai & 858 & 77.6\% & 3\,074\\}
 \ket{\textbf{Kết luận.} Tách lợi ích của kiểm tra, chỉnh khoảng và học lại. Với mỗi chuỗi mới, hãy đo từng phần trước khi tự động hóa.}}
 {Học năm 2011, chấm 366 ngày năm 2012. Gradient Boosting, nhịp 28 ngày, tối đa 56 sai số để chỉnh khoảng.}
-{Số lượt thuê trung bình tăng từ 3\,406 lên 5\,600 mỗi ngày. Chỉ chỉnh khoảng giúp tăng độ phủ bằng cách nới khoảng rất rộng. Học lại kéo trung vị về gần mức sử dụng mới. Nhóm mới thử các bước dự báo và đánh giá trên một chuỗi ngoài ngành. Với chuỗi tiểu cầu, nhóm ưu tiên kiểm tra mỗi tối và lưu bằng chứng, thêm chỉnh khoảng nếu cần. Chưa đủ bằng chứng để mặc định bật học lại ở mọi nơi.}
+{Số lượt thuê trung bình tăng từ 3\,406 lên 5\,600 mỗi ngày. Chỉ chỉnh khoảng giúp tăng độ phủ bằng cách nới khoảng rất rộng. Học lại kéo trung vị về gần mức sử dụng mới. Ở phép thử riêng với Huber, thay đổi nhu cầu khiến hệ thống xét lại mô hình do sai số ở 5/9 lượt trên tiểu cầu và 8/9 trên thuê xe. Khi giữ dữ liệu gốc, mỗi chuỗi vẫn có 2/3 lượt xét lại. Cả 1.620 dự báo sau thay đổi đều trùng với Huber giữ trọng số. Vì thế nhóm chưa thể chỉ dựa vào sai số để nhận ra lúc nhu cầu đổi.}
 \end{document}
