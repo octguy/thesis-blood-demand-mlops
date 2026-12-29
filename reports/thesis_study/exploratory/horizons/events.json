@@ -1,0 +1,2558 @@
+[
+  {
+    "date": "2019-02-26",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 19.261904761904763,
+      "ranking": [
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 19.047619047619047
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 19.404761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 19.904761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.071428571428573
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.11904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 20.61904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 22.476190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 25.642857142857142
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 25.976190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 26.095238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 26.452380952380953
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 27.214285714285715
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 27.61904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 27.785714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 27.88095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 27.928571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 32.26190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 33.642857142857146
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 34.666666666666664
+        }
+      ],
+      "validation_first": "2019-01-15",
+      "validation_last": "2019-02-25",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 13.5,
+          "at": 68.95555555555555,
+          "cdf_gap": 1.0,
+          "reference_mean": 66.82738095238095,
+          "current_mean": 83.11309523809526
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3571428571428572,
+          "impact": 0.17857142857142858,
+          "at": -0.13255875363084235,
+          "cdf_gap": -0.3571428571428572,
+          "reference_mean": -0.09034517491053846,
+          "current_mean": -0.18761864065035425
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.35714285714285715,
+          "impact": 0.14285714285714285,
+          "at": -0.08526426656453467,
+          "cdf_gap": -0.35714285714285715,
+          "reference_mean": -0.015695513354962293,
+          "current_mean": -0.05032944446324492
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.35714285714285715,
+          "impact": 4.464285714285714,
+          "at": -0.24227279717053674,
+          "cdf_gap": -0.35714285714285715,
+          "reference_mean": -0.13691148353243315,
+          "current_mean": -0.21086871633798618
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.32142857142857145,
+          "impact": 11.464285714285714,
+          "at": -0.1437759614096208,
+          "cdf_gap": -0.32142857142857145,
+          "reference_mean": -0.17184786125661494,
+          "current_mean": -0.22821117876922423
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.9650822308041306e-17,
+          "current_mean": -3.9650822308041306e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.1895246692412391e-17,
+          "current_mean": 1.1895246692412391e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-03-28",
+    "h": "1",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "n": 28,
+      "champion_mae": 16.0,
+      "challenger_mae": 17.071428571428573,
+      "candidate": {
+        "kind": "huber",
+        "features": "recent",
+        "window": 337,
+        "cutoff": "2019-02-26",
+        "first": "2018-03-26",
+        "last": "2019-02-25",
+        "samples": 337,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-04-01",
+    "h": "7",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "keep",
+      "baseline": 66.47619047619048,
+      "ranking": [
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 68.30952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 68.45238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 68.92857142857143
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 71.11904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 76.38095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 82.9047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 86.19047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 87.38095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 87.9047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 89.0
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 91.23809523809524
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 94.11904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 94.16666666666667
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 99.78571428571429
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 103.04761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 147.66666666666666
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 151.23809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 162.23809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 180.26190476190476
+        }
+      ],
+      "validation_first": "2019-02-05",
+      "validation_last": "2019-03-25"
+    }
+  },
+  {
+    "date": "2019-04-01",
+    "h": "30",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "insufficient_history"
+    }
+  },
+  {
+    "date": "2019-05-13",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 12.761904761904763,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.19047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.380952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.547619047619047
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 12.571428571428571
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 12.666666666666666
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 12.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.071428571428571
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.119047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.261904761904763
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.285714285714286
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.333333333333334
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.404761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.452380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.571428571428571
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.666666666666666
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.785714285714286
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 14.523809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 14.595238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.11904761904762
+        }
+      ],
+      "validation_first": "2019-04-01",
+      "validation_last": "2019-05-12",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 7.321428571428571,
+          "at": 71.62222222222222,
+          "cdf_gap": 1.0,
+          "reference_mean": 69.8888888888889,
+          "current_mean": 76.75601926163723
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.8571428571428572,
+          "impact": 0.17857142857142858,
+          "at": 0.09625480902076666,
+          "cdf_gap": -0.8571428571428572,
+          "reference_mean": 0.14467633163859614,
+          "current_mean": 0.06719461686237324
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3214285714285715,
+          "impact": 0.0,
+          "at": 0.26054883446444377,
+          "cdf_gap": -0.3214285714285715,
+          "reference_mean": 0.14507187818393827,
+          "current_mean": 0.06697432180196186
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3214285714285714,
+          "impact": 2.3214285714285716,
+          "at": 0.18294086865515413,
+          "cdf_gap": -0.3214285714285714,
+          "reference_mean": 0.102584611530654,
+          "current_mean": 0.06689097637829411
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.25000000000000006,
+          "impact": 5.178571428571429,
+          "at": 0.04503373607406247,
+          "cdf_gap": 0.25000000000000006,
+          "reference_mean": 0.061124551141782786,
+          "current_mean": 0.06800728894147572
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -2.7755575615628914e-17,
+          "current_mean": -2.7755575615628914e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.1895246692412391e-17,
+          "current_mean": 1.1895246692412391e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-05-27",
+    "h": "7",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 64.07142857142857,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 48.857142857142854
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 50.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 52.904761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 55.166666666666664
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 55.523809523809526
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 56.404761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 56.642857142857146
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 57.11904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 58.523809523809526
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 58.642857142857146
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 60.285714285714285
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 61.666666666666664
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 62.023809523809526
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 62.38095238095238
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 64.04761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 64.23809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 65.66666666666667
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 66.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 69.11904761904762
+        }
+      ],
+      "validation_first": "2019-04-09",
+      "validation_last": "2019-05-20",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.8928571428571429,
+          "impact": 47.607142857142854,
+          "at": 76.1,
+          "cdf_gap": 0.8928571428571429,
+          "reference_mean": 72.33055555555555,
+          "current_mean": 78.96107544141252
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3571428571428571,
+          "impact": 1.0357142857142858,
+          "at": 0.09625480902076666,
+          "cdf_gap": -0.3571428571428571,
+          "reference_mean": 0.07692824419528951,
+          "current_mean": 0.0506791651449942
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 15.714285714285714,
+          "at": 0.1716235982447587,
+          "cdf_gap": -0.2142857142857143,
+          "reference_mean": 0.0861447461042393,
+          "current_mean": 0.04819416255348341
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.17857142857142858,
+          "impact": 24.821428571428573,
+          "at": -0.1523809523809524,
+          "cdf_gap": -0.17857142857142858,
+          "reference_mean": 0.08290419520733978,
+          "current_mean": 0.008664108401409425
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.1428571428571429,
+          "impact": 3.392857142857143,
+          "at": 0.30153203342618373,
+          "cdf_gap": -0.1428571428571429,
+          "reference_mean": 0.08905947370661194,
+          "current_mean": 0.0785549617128632
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -2.7755575615628914e-17,
+          "current_mean": -2.7755575615628914e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.1895246692412391e-17,
+          "current_mean": 1.1895246692412391e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-05-27",
+    "h": "30",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 92.69047619047619,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 53.595238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 85.19047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 86.33333333333333
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 87.97619047619048
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 90.02380952380952
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 92.16666666666667
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 93.0952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 94.07142857142857
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 98.73809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 102.85714285714286
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 106.04761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 106.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 117.0
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 121.23809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 136.85714285714286
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 138.16666666666666
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 158.5952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 202.28571428571428
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 207.42857142857142
+        }
+      ],
+      "validation_first": "2019-03-17",
+      "validation_last": "2019-04-27",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.8928571428571429,
+          "impact": 202.25,
+          "at": 76.1,
+          "cdf_gap": 0.8928571428571429,
+          "reference_mean": 72.33055555555555,
+          "current_mean": 78.96107544141252
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3571428571428571,
+          "impact": 1.6071428571428572,
+          "at": 0.09625480902076666,
+          "cdf_gap": -0.3571428571428571,
+          "reference_mean": 0.07692824419528951,
+          "current_mean": 0.0506791651449942
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 26.285714285714285,
+          "at": 0.1716235982447587,
+          "cdf_gap": -0.2142857142857143,
+          "reference_mean": 0.0861447461042393,
+          "current_mean": 0.04819416255348341
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.17857142857142858,
+          "impact": 39.07142857142857,
+          "at": -0.1523809523809524,
+          "cdf_gap": -0.17857142857142858,
+          "reference_mean": 0.08290419520733978,
+          "current_mean": 0.008664108401409425
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.1428571428571429,
+          "impact": 7.178571428571429,
+          "at": 0.30153203342618373,
+          "cdf_gap": -0.1428571428571429,
+          "reference_mean": 0.08905947370661194,
+          "current_mean": 0.0785549617128632
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -2.7755575615628914e-17,
+          "current_mean": -2.7755575615628914e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.1895246692412391e-17,
+          "current_mean": 1.1895246692412391e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-06-11",
+    "h": "1",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "n": 28,
+      "champion_mae": 9.0,
+      "challenger_mae": 12.535714285714286,
+      "candidate": {
+        "kind": "tree",
+        "features": "recent",
+        "window": 337,
+        "cutoff": "2019-05-13",
+        "first": "2018-06-10",
+        "last": "2019-05-12",
+        "samples": 336,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-07-01",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "promote",
+      "n": 28,
+      "champion_mae": 61.82142857142857,
+      "challenger_mae": 50.57142857142857,
+      "candidate": {
+        "kind": "tree",
+        "features": "trend",
+        "window": 337,
+        "cutoff": "2019-05-27",
+        "first": "2018-06-24",
+        "last": "2019-05-26",
+        "samples": 324,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-08-11",
+    "h": "1",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 9.952380952380953,
+      "ranking": [
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 9.642857142857142
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 9.666666666666666
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 9.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 9.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 9.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 9.714285714285714
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 9.714285714285714
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 9.761904761904763
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 9.80952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 9.857142857142858
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 10.19047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 10.214285714285714
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 10.238095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 10.30952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 10.333333333333334
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 10.642857142857142
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 10.738095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 11.452380952380953
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.0
+        }
+      ],
+      "validation_first": "2019-06-30",
+      "validation_last": "2019-08-10"
+    }
+  },
+  {
+    "date": "2019-08-25",
+    "h": "7",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 55.04761904761905,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 48.88095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 52.595238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 54.214285714285715
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 54.333333333333336
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 54.69047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 55.333333333333336
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 56.0
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 56.476190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 56.92857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "refit",
+          "mae": 57.0
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 57.357142857142854
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 57.42857142857143
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 58.0
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 58.5
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 58.666666666666664
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 59.166666666666664
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 59.666666666666664
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 65.02380952380952
+        }
+      ],
+      "validation_first": "2019-07-08",
+      "validation_last": "2019-08-18"
+    }
+  },
+  {
+    "date": "2019-08-25",
+    "h": "30",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "n": 60,
+      "champion_mae": 81.0,
+      "challenger_mae": 182.65,
+      "candidate": {
+        "kind": "tree",
+        "features": "trend",
+        "window": 0,
+        "cutoff": "2019-05-27",
+        "first": "2016-03-16",
+        "last": "2019-05-26",
+        "samples": 1108,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-08-26",
+    "h": "30",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "keep",
+      "baseline": 78.45238095238095,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 77.71428571428571
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 80.11904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 85.07142857142857
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 86.9047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 95.47619047619048
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 98.5952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 100.0952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 101.5
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 104.97619047619048
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 113.85714285714286
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 113.9047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 114.26190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 120.11904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 125.0
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 133.76190476190476
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 151.64285714285714
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 157.1904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 163.52380952380952
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 203.02380952380952
+        }
+      ],
+      "validation_first": "2019-06-16",
+      "validation_last": "2019-07-27"
+    }
+  },
+  {
+    "date": "2019-09-09",
+    "h": "1",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "n": 28,
+      "champion_mae": 10.75,
+      "challenger_mae": 13.571428571428571,
+      "candidate": {
+        "kind": "ridge",
+        "features": "week",
+        "window": 0,
+        "cutoff": "2019-08-11",
+        "first": "2016-03-16",
+        "last": "2019-08-10",
+        "samples": 1242,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-09-29",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "n": 28,
+      "champion_mae": 29.535714285714285,
+      "challenger_mae": 39.17857142857143,
+      "candidate": {
+        "kind": "tree",
+        "features": "recent",
+        "window": 337,
+        "cutoff": "2019-08-25",
+        "first": "2018-09-22",
+        "last": "2019-08-24",
+        "samples": 324,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-10-20",
+    "h": "7",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 61.42857142857143,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 50.5
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 51.26190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 51.523809523809526
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 51.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 51.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 53.214285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 53.476190476190474
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 54.07142857142857
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 54.142857142857146
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 54.285714285714285
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 54.785714285714285
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 55.19047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 55.45238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 55.976190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 61.476190476190474
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 62.095238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 65.45238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "refit",
+          "mae": 67.04761904761905
+        }
+      ],
+      "validation_first": "2019-09-02",
+      "validation_last": "2019-10-13",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 62.75,
+          "at": 69.56666666666666,
+          "cdf_gap": 1.0,
+          "reference_mean": 68.67698412698412,
+          "current_mean": 77.75436507936506
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.9285714285714286,
+          "impact": 14.892857142857142,
+          "at": -0.005134788189987249,
+          "cdf_gap": -0.9285714285714286,
+          "reference_mean": 0.026803375614081793,
+          "current_mean": -0.02698843780664198
+        },
+        {
+          "feature": "mean56",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.5,
+          "impact": 0.0,
+          "at": 0.009255871389695747,
+          "cdf_gap": 0.5,
+          "reference_mean": 0.004381701400880135,
+          "current_mean": 0.015142011843813289
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3214285714285714,
+          "impact": 0.0,
+          "at": 0.14342179559570867,
+          "cdf_gap": -0.3214285714285714,
+          "reference_mean": 0.030720690902151133,
+          "current_mean": -0.028103596031282478
+        },
+        {
+          "feature": "month_cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.035714285714285754,
+          "impact": 0.0,
+          "at": -0.5000000000000004,
+          "cdf_gap": -0.035714285714285754,
+          "reference_mean": -0.1428571428571431,
+          "current_mean": -0.16071428571428598
+        },
+        {
+          "feature": "month_sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0357142857142857,
+          "impact": 0.0,
+          "at": -1.0,
+          "cdf_gap": 0.0357142857142857,
+          "reference_mean": -0.9617215439384109,
+          "current_mean": -0.9569367369307124
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -4.460717509654647e-17,
+          "current_mean": -4.460717509654647e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 3.96508223080413e-18,
+          "current_mean": 3.96508223080413e-18
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-10-26",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "keep",
+      "baseline": 12.404761904761905,
+      "ranking": [
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 12.476190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.547619047619047
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 12.666666666666666
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 12.738095238095237
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.738095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.904761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.404761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.452380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.476190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.523809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.666666666666666
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.714285714285714
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.80952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.857142857142858
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.857142857142858
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.880952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.976190476190476
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 14.095238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 14.119047619047619
+        }
+      ],
+      "validation_first": "2019-09-14",
+      "validation_last": "2019-10-25",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 8.964285714285714,
+          "at": 69.56666666666666,
+          "cdf_gap": 1.0,
+          "reference_mean": 68.59087301587302,
+          "current_mean": 77.7654761904762
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.75,
+          "impact": 0.07142857142857142,
+          "at": -0.008867276887871811,
+          "cdf_gap": -0.75,
+          "reference_mean": 0.013494287775389222,
+          "current_mean": -0.029422872482223854
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.32142857142857145,
+          "impact": 2.392857142857143,
+          "at": -0.013673469387755155,
+          "cdf_gap": -0.32142857142857145,
+          "reference_mean": -0.026240369375140498,
+          "current_mean": -0.01885321145127853
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.21428571428571436,
+          "impact": 5.928571428571429,
+          "at": -0.011553273427471145,
+          "cdf_gap": -0.21428571428571436,
+          "reference_mean": -0.014038515574812964,
+          "current_mean": -0.015813023207895578
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 0.07142857142857142,
+          "at": 0.14342179559570867,
+          "cdf_gap": -0.2142857142857143,
+          "reference_mean": -0.009059735194474419,
+          "current_mean": -0.010402874401226154
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.568574007723718e-17,
+          "current_mean": -3.568574007723718e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 2.3790493384824782e-17,
+          "current_mean": 2.3790493384824782e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-11-14",
+    "h": "30",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 120.14285714285714,
+      "ranking": [
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 75.97619047619048
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 86.42857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 107.80952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 108.21428571428571
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 110.02380952380952
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 112.73809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 113.71428571428571
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 117.76190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 122.30952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 123.47619047619048
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 123.9047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 129.0
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 136.92857142857142
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 137.1904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 137.28571428571428
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 141.71428571428572
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 148.1904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 212.57142857142858
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 217.04761904761904
+        }
+      ],
+      "validation_first": "2019-09-04",
+      "validation_last": "2019-10-15",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 324.5,
+          "at": 70.3,
+          "cdf_gap": 1.0,
+          "reference_mean": 68.78650793650793,
+          "current_mean": 79.36984126984126
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2857142857142857,
+          "impact": 0.75,
+          "at": 0.030841550103187343,
+          "cdf_gap": 0.2857142857142857,
+          "reference_mean": 0.0060473423423711824,
+          "current_mean": 0.014249445753489829
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.25,
+          "impact": 17.928571428571427,
+          "at": 0.1177458904731632,
+          "cdf_gap": 0.25,
+          "reference_mean": 0.05957285306836831,
+          "current_mean": 0.06641924305025863
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 9.607142857142858,
+          "at": 0.23726346433770007,
+          "cdf_gap": 0.2142857142857143,
+          "reference_mean": 0.03415554449464287,
+          "current_mean": 0.07361004006063934
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.21428571428571427,
+          "impact": 39.92857142857143,
+          "at": -0.0453966907085277,
+          "cdf_gap": -0.21428571428571427,
+          "reference_mean": 0.0783477255889412,
+          "current_mean": 0.06453120162831899
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -7.93016446160826e-18,
+          "current_mean": -7.93016446160826e-18
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.586032892321652e-17,
+          "current_mean": 1.586032892321652e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-11-24",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "promote",
+      "n": 28,
+      "champion_mae": 73.46428571428571,
+      "challenger_mae": 72.57142857142857,
+      "candidate": {
+        "kind": "tree",
+        "features": "week",
+        "window": 0,
+        "cutoff": "2019-10-20",
+        "first": "2016-03-16",
+        "last": "2019-10-19",
+        "samples": 1300,
+        "update": "alternative"
+      }
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-12-21",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "baseline": 23.928571428571427,
+      "ranking": [
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 22.238095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.833333333333332
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 23.023809523809526
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 23.047619047619047
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 23.642857142857142
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 23.833333333333332
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 23.952380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 24.0
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 24.095238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 24.214285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 24.238095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 24.261904761904763
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 24.333333333333332
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 25.142857142857142
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 25.214285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 25.38095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 25.595238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 26.571428571428573
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 26.61904761904762
+        }
+      ],
+      "validation_first": "2019-11-09",
+      "validation_last": "2019-12-20",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 20.571428571428573,
+          "at": 73.2,
+          "cdf_gap": 1.0,
+          "reference_mean": 70.48849206349207,
+          "current_mean": 87.44444444444446
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 0.32142857142857145,
+          "at": 0.11387587822014056,
+          "cdf_gap": 1.0,
+          "reference_mean": 0.005806152118744801,
+          "current_mean": 0.19369897635217542
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.7857142857142857,
+          "impact": 7.928571428571429,
+          "at": 0.1808191808191808,
+          "cdf_gap": 0.7857142857142857,
+          "reference_mean": 0.07513536125472411,
+          "current_mean": 0.3077208022049004
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.6428571428571428,
+          "impact": 0.10714285714285714,
+          "at": 0.10350318471337583,
+          "cdf_gap": 0.6428571428571428,
+          "reference_mean": -0.007862569348379755,
+          "current_mean": 0.27604324293974586
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3928571428571429,
+          "impact": 11.964285714285714,
+          "at": 0.1061452513966481,
+          "cdf_gap": 0.3928571428571429,
+          "reference_mean": 0.15282131673124866,
+          "current_mean": 0.3190104099809405
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.568574007723718e-17,
+          "current_mean": -3.568574007723718e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 2.3790493384824782e-17,
+          "current_mean": 2.3790493384824782e-17
+        }
+      ]
+    }
+  }
+]

@@ -133,6 +133,8 @@ Năm 2019, năm loại lỗi giả lập làm sai \so{vh2019-loi/A/weekly/sai} d
 
 Nhóm lập kế hoạch kiểm tra độ bền sau khi biết kết quả chính. Trong sáu phép so chính ban đầu trên tiểu cầu, chỉ tác động của mức nền lên lợi ích huấn luyện lại còn rõ sau hiệu chỉnh Holm. Trên hai mô hình đã thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình trượt 90 ngày, lợi ích tăng thêm chưa rõ. Trong đối chiếu riêng trên chuỗi hồng cầu tại bệnh viện, huấn luyện lại giảm rõ pinball. Vì vậy cần đánh giá lại bước này trên từng chuỗi.
 
+Trong thử nghiệm riêng, MAE tổng 30 ngày giảm từ 264.10 xuống 221.51 túi khi dự báo trực tiếp. Tự chọn mô hình không cải thiện thêm kết quả này.
+
 Khuyến nghị đã khóa cho tiểu cầu vẫn là S1 dù khoảng dự báo còn hẹp. Sau khi biết kết quả, nhóm chọn C để trình diễn đầy đủ hệ thống MLOps. Chưa có đánh giá với người dùng để kết luận hệ thống sẵn sàng cho bệnh viện.
 
 \noindent\textbf{Từ khóa:} MLOps, dự báo nhu cầu tiểu cầu, dự báo phân vị, kiểm tra số liệu, giám sát mô hình, tái lập.
@@ -145,6 +147,8 @@ What does MLOps add to a model trained once with weekly manual data checks (A)? 
 In 2019, five types of injected error affected \so{vh2019-loi/A/weekly/sai} forecasts under A and \so{vh2019-loi/S1/sai} under S1 with same-evening corrections. This advantage disappeared when A also included nightly checks. Actual error frequencies remain unknown. Interval adjustment brought coverage from \so{vh2019/S1/phu}\% under S1 to \so{vh2019/S2/phu}\% under S2. The system also records the data, code and model behind each forecast. These capabilities cost additional computing time.
 
 We planned the robustness checks after seeing the main results. Of the six initial primary platelet comparisons, only the effect of the moving baseline on the gain from retraining remained significant after Holm correction. Across the two models tested, retraining helped more when forecasting demand directly. Its additional benefit was unclear when forecasting deviations from the rolling 90-day mean. In a separate hospital red cell series, retraining clearly reduced pinball loss. Its value therefore needs to be assessed for each series.
+
+In an exploratory comparison, forecasting the 30-day total directly reduced MAE from 264.10 to 221.51 bags. Automated model selection yielded no additional gain at this horizon.
 
 The original recommendation for platelets remains S1 despite its narrow intervals. After seeing the results, we chose C to demonstrate the full MLOps system. Readiness for hospital use remains uncertain without a user evaluation.
 
@@ -168,7 +172,7 @@ Nghiên cứu chính dùng tổng nhu cầu tiểu cầu công khai của Zenodo
 
 Đóng góp của nghiên cứu là tách từng bước vận hành trên cùng dữ liệu, kiểm tra cả tình huống gây lỗi và đối chiếu hai đường tính dự báo. Hệ thống giữ lại quyết định từ chối ứng viên và dữ liệu mà từng đêm thực sự nhìn thấy. Nhờ đó có thể xét lại một lần thay mô hình mà không dùng thông tin đến sau để biện minh cho quyết định cũ.
 
-Sau nghiên cứu chính, nhóm thử dự báo tổng bảy và 30 ngày, mô phỏng điều phối nguồn cung, nhận diện biến thay đổi, so học lại với tinh chỉnh và thử quy trình trên nhu cầu thuê xe đạp.
+Sau nghiên cứu chính, nhóm thử chọn riêng mô hình và đặc trưng cho từng tầm dự báo 1, 7 và 30 ngày, mô phỏng điều phối nguồn cung, nhận diện biến thay đổi, so học lại với tinh chỉnh và thử quy trình trên nhu cầu thuê xe đạp.
 
 Phần việc trình bày ở đây gồm học máy, vòng đời mô hình và giám sát. Thành viên phụ trách hạ tầng và DevOps thực hiện phần triển khai được tóm tắt ở Mục~\ref{sec:hatang}.
 
@@ -523,7 +527,7 @@ Nhóm xác định quy tắc hiển thị sau khi đã xem kết quả năm 2019
 \subsection{Lập kế hoạch theo ngày, tuần và 30 ngày}
 Một điều phối viên cần biết cả lượng phải chuẩn bị cho ngày mai lẫn quy mô nhu cầu những tuần tới. Nhóm chọn cùng một mốc phát hành cho cả ba kỳ để người xem có thể đối chiếu các con số bằng đúng thông tin có vào tối hôm đó.
 
-Chẳng hạn, cuối ngày 11/10/2019, dự báo cho ngày mai là 90 túi. Trong bảy ngày, người xem thấy tổng 555 túi từ 12 đến 18/10. Trong 30 ngày, tổng là 2\,372 túi từ 12/10 đến 10/11. Cả hai kỳ đều bao gồm ngày đầu. Cộng ba số này sẽ đếm trùng nhu cầu. Mục~\ref{sec:morong} trình bày cách ước lượng và kiểm tra sai số của từng tổng.
+Chẳng hạn, cuối ngày 11/10/2019, dự báo cho ngày mai là 90 túi. Trong bảy ngày, người xem thấy tổng 555 túi từ 12 đến 18/10. Trong 30 ngày, tổng là 2\,372 túi từ 12/10 đến 10/11. Cả hai kỳ đều bao gồm ngày đầu. Cộng ba số này sẽ đếm trùng nhu cầu. Đây là cách hiện hành ở Mục~\ref{sec:morong}. Khi bật thử nghiệm cục bộ, người xem có thể chuyển sang ba mô hình riêng cho 1, 7 và 30 ngày (Mục~\ref{sec:direct-horizons}). Dự báo trên thẻ chính vẫn là căn cứ của mô phỏng vận động hiến.
 
 \hinh[0.96]{web-nhieu-ky}{Tổng nhu cầu và khoảng dự báo cho hai kỳ cùng bắt đầu ngày 12/10/2019}{giao diện phát lại lịch sử tiểu cầu công khai}
 
@@ -1321,6 +1325,39 @@ Học lại và chỉnh khoảng & 287.77 & 858.19 & 77.6\% & 3\,074\\\bottomrul
 
 Trong 339 cửa sổ 28 ngày, nhóm đếm số cửa sổ có ít nhất sáu lần vượt cùng một cận. Bốn cách theo thứ tự trong bảng có 339, 187, 273 và 80 cửa sổ như vậy. Các cửa sổ chồng lấn, cảnh báo chỉ dùng để đếm. Chỉ nới khoảng đưa độ phủ gần mục tiêu nhưng giữ nguyên sai số trung vị. Học lại giúp ước lượng cả mức nhu cầu mới. Ví dụ này cho thấy vì sao cần đo lại lợi ích từng bước khi đổi chuỗi. Nhóm chưa thử triển khai ứng dụng cho ngành khác và chưa khảo sát đủ chuỗi để kết luận chung.
 
+\section{Dự báo trực tiếp và chọn mô hình theo từng tầm}\label{sec:direct-horizons}
+
+\textbf{Tại sao tách ba tầm dự báo?} Một ngày cao và một ngày thấp có thể bù nhau trong tổng tuần. Ngược lại, nếu mỗi ngày đều dự báo thiếu hai túi thì tổng 30 ngày sẽ thiếu 60 túi. Mô hình giảm sai số từng ngày chưa chắc giảm sai số của tổng. Nhóm đặt hai câu hỏi riêng: dự báo thẳng tổng có giúp ích không, và việc tự chọn lại mô hình cùng bộ đặc trưng có đem lại lợi ích gì thêm?
+
+Vào tối $t$, ba nhánh cùng đọc dữ liệu đã kiểm tra đến hết $t$. Nhánh $h$ dự báo $Y_{t,h}=\sum_{j=1}^{h}y_{t+j}$ với $h\in\{1,7,30\}$. Một ví dụ huấn luyện tại mốc $s$ chỉ hợp lệ khi $s+h\le t$ và cả kỳ có đủ dữ liệu thực tế. Vì vậy nhánh 30 ngày phải chờ lâu hơn nhánh một ngày mới biết dự báo của mình sai bao nhiêu. Mỗi nhánh hiệu chỉnh khoảng riêng theo sai số của tổng như ở Mục~\ref{sec:morong}. Giao diện giữ số ngày đầu, phân bổ phần còn lại của tuần và phần sau tuần đầu theo tỷ trọng từng thứ. Nếu tổng dài hạn thấp hơn tổng ngắn hạn, hệ thống nâng tổng dài hạn lên bằng tổng ngắn hạn. Không kỳ nào cần nâng trong lượt đo này.
+
+\textbf{Một bước đề xuất chung.} Mỗi nhánh khởi đầu bằng hồi quy Huber, dự báo phần chênh tương đối so với $h$ lần trung bình trượt 90 ngày. Cứ 90 ngày hoặc khi MAE của 28 kỳ vừa chấm cao hơn 28 kỳ trước trên 25\% và đã qua ít nhất 56 ngày từ lần xét trước, nhóm so các phương án sau khi đã ghi dự báo. Mỗi nhánh chỉ theo dõi một Challenger tại một thời điểm.
+
+Ba mô hình (Huber, Ridge và cây quyết định) kết hợp với ba bộ đặc trưng và hai cách lấy lịch sử (toàn bộ hoặc 337 ngày gần nhất). Cả ba bộ cùng dùng thứ trong tuần và nhu cầu cách bảy ngày. Bộ thứ hai thêm nhu cầu hôm trước và trung bình 7, 28 ngày. Bộ thứ ba thêm tháng và trung bình 28, 56 ngày. Trong 18 phương án đã có bản huấn luyện lại của Champion. Nếu Champion là Huber, nhóm thử thêm Fine-tuning, giữ trọng số và cập nhật trên các nhãn mới. Phép thử này khác thử nghiệm LSTM ở Mục~\ref{sec:updates}.
+
+Nhóm xếp hạng theo MAE trên ba khối liên tiếp, mỗi khối gồm 14 mốc hợp lệ sau lần huấn luyện Champion. Ở đầu mỗi khối, ứng viên chỉ được dùng nhãn đã có khi đó. Phương án đứng đầu phải giảm MAE trên 1\% so với Champion mới chạy song song từ đêm sau. Để thay Champion, nó phải vượt cùng ngưỡng trên $\max(28,2h)$ kỳ mới có đủ dữ liệu. Các ngưỡng này là lựa chọn thăm dò. Hai kỳ liền nhau vẫn có thể trùng tới $h-1$ ngày.
+
+\begin{table}[H]\caption{MAE của tổng nhu cầu tiểu cầu năm 2019 theo tầm dự báo}\label{tab:horizons}
+\centering\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+Cách lập kế hoạch & 1 ngày & 7 ngày & 30 ngày\\\midrule
+Số kỳ đủ dữ liệu & 364 & 352 & 306\\\midrule
+Hiện hành (C và trung bình cùng thứ) & 14.37 & 79.39 & 264.10\\
+Dự báo trực tiếp, giữ nguyên mô hình & 14.25 & 71.51 & 221.51\\
+Dự báo trực tiếp, huấn luyện lại mỗi 90 ngày & 14.34 & 70.28 & 221.07\\
+Dự báo trực tiếp, tự chọn theo từng tầm & 14.25 & 77.04 & 221.51\\\bottomrule
+\end{tabular}
+\nguon{\nolinkurl{reports/thesis_study/exploratory/horizons/summary.csv}. Đơn vị là túi mỗi kỳ. Chấm số nguyên trên giao diện, nên MAE một ngày khác MAE trước làm tròn.}
+\end{table}
+
+\textbf{Ở tầm 30 ngày, lợi ích đã xuất hiện khi giữ nguyên mô hình.} So với cách hiện hành, nhánh tự chọn giảm MAE 42.60 túi, khoảng 95\% $[5.32;66.63]$. Tuy nhiên, cả 306 dự báo đều trùng với phương án trực tiếp cố định. Độ phủ trên 217 kỳ có khoảng giảm từ 79.3\% xuống 77.9\%, độ rộng giảm từ 737.52 xuống 708.76 túi. Chênh lệch so với cách hiện hành còn bao gồm thay đổi mô hình và đặc trưng, nên chưa tách riêng được tác dụng của việc đổi mục tiêu.
+
+\textbf{Ở tầm 7 ngày, hai lần đổi mô hình đều qua kiểm tra nhưng kết quả cả năm kém hơn.} Ngày 01/07, cây quyết định thay Huber sau khi đạt MAE 50.57 so với 61.82 túi ở 28 kỳ chạy song song. Tuy nhiên, từ 01/07 đến 23/11, trên 146 mốc, cây này có MAE 62.33 còn Huber cố định đạt 55.64. Từ 24/11, cây dùng bộ đặc trưng gọn hơn thay cây thứ nhất. Trên 32 mốc còn lại, MAE là 151.72 so với 121.41 của Huber cố định. Cả năm, tự chọn làm MAE tăng 6.76 túi so với huấn luyện lại định kỳ, khoảng 95\% $[1.18;14.42]$. Một tháng chạy song song chỉ phản ánh một giai đoạn ngắn, nhất là khi hai tổng tuần kế nhau có sáu ngày chung.
+
+Trong 13 lần xét, một lần thiếu lịch sử, ba lần giữ Champion ngay và chín lần mở thử nghiệm. Hai lần đổi đều ở tầm 7 ngày, năm lần bị loại và hai lần chưa đủ dữ liệu cuối năm. Không phương án Fine-tuning nào vào vòng chạy song song. Các khoảng trên dùng 10\,000 lần lấy mẫu lại theo cặp, khối 14 ngày cho hai tầm ngắn và 30 ngày cho tầm dài, không qua ngày thiếu. Đây là phân tích sau khi xem năm 2019, chưa hiệu chỉnh cho nhiều phép so. Nhóm giữ chế độ này để thử nghiệm cục bộ.
+
+\textbf{Tách công việc có giúp chạy nhanh hơn?} Trên máy thử chỉ có một CPU khả dụng, chạy tuần tự và dùng ba luồng cho kết quả giống nhau ở cả 365 đêm, kể cả quyết định đổi mô hình. Trung vị thời gian tạo đặc trưng và phát hành ba dự báo trong bộ nhớ là 18.3 và 20.9 mili giây. Tổng thời gian xét đề xuất trong năm tương ứng là 6.52 và 5.84 giây (\nolinkurl{horizons/runtime.csv}). Mỗi cấu hình chỉ đo một lượt, không tính cơ sở dữ liệu hay mạng. Giá trị hiện tại của việc tách nhánh là có thể giữ hoặc khôi phục từng Champion riêng. Chưa có căn cứ kết luận chạy song song nhanh hơn trên AWS.
+
 % ---------- 7 ----------
 \chapter{Kết luận và hướng phát triển}\label{ch:ketluan}
 
@@ -1341,9 +1378,9 @@ Cùng dự báo 90 túi, tăng nguồn cung giả định từ 80 lên 100 túi 
 Nghiên cứu chính chỉ có một chuỗi tiểu cầu, ít đợt cảnh báo độc lập và một năm cuối đã xem. Hiệu chỉnh Holm không loại được ảnh hưởng của việc biết kết quả khi đặt câu hỏi. Khi thử học lại, cần giữ đối chứng là bản cố định vẫn nhận biến mới và cùng cách chỉnh khoảng. Khi thử đổi họ mô hình, cần so thêm với chính họ đang dùng đã học lại.
 
 \section{Hướng phát triển}\label{sec:huongphattrien}
-Ưu tiên kiểm định trên thời gian mới, đo thời gian phản hồi thực và kiểm tra cách nhân viên hiểu khoảng dự báo. Trước khi dùng tại bệnh viện cần xác nhận đơn vị, quyền truy cập, phương án khi không tải được mô hình và khả năng khôi phục. Đánh giá tác động lên thiếu hụt hay hủy hàng còn cần dữ liệu tồn kho và chi phí.
+Ở tầm 7 ngày, nhóm sẽ so sánh thêm trên các tuần không chồng lấn trước khi tự động đổi mô hình. Ưu tiên kiểm định trên thời gian mới, đo thời gian phản hồi thực và kiểm tra cách nhân viên hiểu khoảng dự báo. Trước khi dùng tại bệnh viện cần xác nhận đơn vị, quyền truy cập, phương án khi không tải được mô hình và khả năng khôi phục. Đánh giá tác động lên thiếu hụt hay hủy hàng còn cần dữ liệu tồn kho và chi phí.
 
-\begin{thebibliography}{99}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\begingroup\singlespacing\small\begin{thebibliography}{99}\setlength{\itemsep}{3pt}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
 \bibitem{motamedi2024} M. Motamedi, J. Dawson, N. Li, D. G. Down, N. M. Heddle, ``Demand forecasting for platelet usage: From univariate time series to multivariable models,'' \textit{PLOS ONE}, vol. 19, no. 4, e0297391, 2024. doi: \url{10.1371/journal.pone.0297391}.
 \bibitem{motamedi2025} M. Motamedi, J. Dawson, N. Li, D. G. Down, ``Blood platelet inventory management: Incorporating data-driven demand forecasts,'' \textit{Health Care Management Science}, vol. 28, no. 2, pp. 191--206, 2025. doi: \url{10.1007/s10729-025-09706-w}.
 \bibitem{turkulainen2022} E. V. Turkulainen, M. L. Wemelsfelder, M. P. Janssen, M. Arvas, ``A robust autonomous method for blood demand forecasting,'' \textit{Transfusion}, vol. 62, no. 6, pp. 1261--1268, 2022. doi: \url{10.1111/trf.16870}.
@@ -1391,7 +1428,7 @@ Nghiên cứu chính chỉ có một chuỗi tiểu cầu, ít đợt cảnh bá
 \bibitem{dvc} DVC, ``.dvc files,'' tài liệu chính thức. \url{https://doc.dvc.org/user-guide/project-structure/dvc-files}.
 \bibitem{chronosbolt} Amazon, \textit{Chronos-Bolt (Base)}, \url{https://huggingface.co/amazon/chronos-bolt-base}. Truy cập ngày 28/12/2026.
 \bibitem{bikeuci} H. Fanaee-T, \textit{Bike Sharing}, UCI Machine Learning Repository, 2013, CC BY 4.0. \url{https://doi.org/10.24432/C5W894}.
-\end{thebibliography}
+\end{thebibliography}\endgroup
 
 \noindent Các trang trực tuyến khác được mở ngày 22 và 23/12/2026.
 
