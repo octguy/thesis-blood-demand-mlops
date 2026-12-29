@@ -190,7 +190,7 @@ Khoảng tham khảo cho tổng
 
 **Speaker Notes:**
 
-Ở cùng một màn hình, điều phối viên xem được dự báo ngày mai, 7 ngày và 30 ngày. Ngày mai dự kiến cần 90 túi, còn từ ngày thứ hai nhóm em dùng trung bình cùng thứ trong tám tuần gần nhất. Cả hai mốc đều bắt đầu ngày 12 tháng 10, nên 2.372 túi đã bao gồm 555 túi của tuần đầu. Nhóm tính khoảng dự báo riêng cho từng tầm từ ít nhất 60 sai số của tổng nhu cầu, vì sai số giữa các ngày có thể bù nhau.
+Đây là giao diện mặc định, nơi điều phối viên xem dự báo ngày mai, 7 ngày và 30 ngày. Ngày mai dự kiến cần 90 túi, còn từ ngày thứ hai nhóm em dùng trung bình cùng thứ trong tám tuần gần nhất. Cả hai mốc đều bắt đầu ngày 12 tháng 10, nên 2.372 túi đã bao gồm 555 túi của tuần đầu. Nhóm tính khoảng dự báo riêng cho từng tầm từ ít nhất 60 sai số của tổng nhu cầu, vì sai số giữa các ngày có thể bù nhau.
 
 ## Slide 8 — Threshold comparison
 
@@ -240,31 +240,32 @@ Số 1/6 bên trái là kết quả 28 ngày đầu. Nhấn kết quả đảo c
 
 **Speaker Notes:**
 
-Trong chế độ thử nghiệm, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Hệ thống còn kiểm tra xem đã đủ dữ liệu của cùng phiên bản và có trùng lịch huấn luyện hay không. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Vì vậy, hệ thống chỉ ghi đề xuất để nhóm xem xét và tính năng này chưa bật mặc định.
+Trong thử nghiệm riêng cho dự báo một ngày, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Hệ thống còn kiểm tra xem đã đủ dữ liệu của cùng phiên bản và có trùng lịch huấn luyện hay không. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Vì vậy, hệ thống chỉ ghi đề xuất để nhóm xem xét và tính năng này chưa bật mặc định.
 
-## Slide 10 — Decision comparison
+## Slide 10 — Horizon comparison
 
 **Headline:**
 
-Challenger phải vượt Champion sau 28 ngày
+Tự động chọn mô hình chưa giảm thêm MAE
 
 **On-Slide Content:**
 
 ```text
-Huấn luyện lại
-Cứ 90 ngày, mô hình cùng loại có thể dùng ngay nếu đạt kiểm tra.
-Đổi mô hình
-So sánh Pinball loss trước hiệu chỉnh trên 28 ngày chạy song song.
+MAE (túi/kỳ), 2019    1 ngày    7 ngày    30 ngày
+Mặc định    14,37    79,39    264,10
+Huber cố định    14,25    71,51    221,51
+Huấn luyện lại mỗi 90 ngày    14,34    70,28    221,07
+Tự động chọn    14,25    77,04    221,51
 10
 ```
 
 **Visual Spec:**
 
-Đặt lịch huấn luyện lại và điều kiện đổi mô hình trên hai hàng. Nhãn và phần giải thích cùng nằm trên một đường cơ sở.
+Bảng MAE của bốn cách dự báo theo từng tầm trong năm 2019. Tô đỏ hai ô ở cột 7 ngày để đối chiếu cách tự chọn với mô hình cố định.
 
 **Speaker Notes:**
 
-Với cùng loại mô hình, cứ 90 ngày nhóm em huấn luyện lại từ đầu và có thể dùng ngay nếu dự báo hợp lệ, chênh lệch trung bình không quá khoảng 2,6 túi. Nếu nhu cầu vượt cận trên ít nhất 7 lần trong 28 ngày có dữ liệu thực tế, hệ thống kiểm tra điều kiện để so sánh bảy mô hình. Khi đổi loại mô hình, nhóm dùng Shadow deployment, tức là Challenger chạy song song còn Champion vẫn phục vụ người dùng. Sau 28 ngày có dữ liệu thực tế, hệ thống chỉ đổi nếu Challenger có Pinball loss trước hiệu chỉnh thấp hơn, còn nếu hòa thì giữ Champion.
+Trên AWS, nếu nhu cầu vượt cận trên ít nhất 7 lần trong 28 ngày có dữ liệu thực tế, hệ thống xét điều kiện so bảy mô hình và chỉ đổi khi Challenger có Pinball loss thấp hơn Champion sau 28 ngày chạy song song. Trong thử nghiệm cục bộ, ba pipeline dự báo tổng trực tiếp và mỗi tầm xét 18 tổ hợp mô hình, đặc trưng và độ dài lịch sử, kể cả huấn luyện lại Champion. Để thay Champion, Challenger phải giảm MAE hơn 1% trên 42 kỳ đã qua rồi vượt lại ngưỡng này trên 28 kỳ mới, riêng tầm 30 ngày cần 60 kỳ. Cả hai lần đổi Champion đều ở tầm 7 ngày, nhưng MAE cả năm ở tầm này lại cao hơn so với phương án giữ nguyên mô hình.
 
 ## Slide 11 — Evidence and interpretation
 
@@ -319,7 +320,7 @@ Hai cột so sánh cách khởi tạo và dữ liệu dùng trong thử nghiệm
 
 **Speaker Notes:**
 
-Điểm khác nhau nằm ở lúc bắt đầu huấn luyện, kể cả khi nhóm em dùng cùng loại mô hình và cùng siêu tham số. Bảy mô hình đang vận hành đều huấn luyện lại từ đầu. Trong thử nghiệm riêng với LSTM, nhóm huấn luyện lại 19 vòng hoặc giữ trọng số mô hình và thang chuẩn hóa rồi Fine-tuning 10 vòng với 89 hoặc 90 nhãn mới. Cả lượng dữ liệu lẫn số vòng đều khác nhau, nên kết quả so sánh phản ánh chi phí của từng cách cập nhật.
+Điểm khác nhau nằm ở lúc bắt đầu huấn luyện, kể cả khi nhóm em dùng cùng loại mô hình và cùng siêu tham số. Cả bảy mô hình trong nghiên cứu một ngày đều huấn luyện lại từ đầu. Trong thử nghiệm riêng với LSTM, nhóm huấn luyện lại 19 vòng hoặc giữ trọng số mô hình và thang chuẩn hóa rồi Fine-tuning 10 vòng với 89 hoặc 90 nhãn mới. Trong ba pipeline, chỉ Huber hỗ trợ Fine-tuning bằng cách cập nhật trọng số mô hình theo dữ liệu mới, nhưng chưa bản Fine-tuning nào đủ điều kiện chạy song song.
 
 ## Slide 13 — Closing decision
 

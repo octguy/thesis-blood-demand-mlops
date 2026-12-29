@@ -29,7 +29,7 @@
 \begin{frame}[plain]
 \begin{minipage}{\textwidth}
 {\fontsize{30}{34}\selectfont\bfseries Bloodcast}\par\vspace{.3cm}
-{\Large Hệ thống MLOps dự báo nhu cầu tiểu cầu\\cho ngày kế tiếp}\par\vspace{1.2cm}
+{\Large Hệ thống MLOps dự báo nhu cầu tiểu cầu\\cho 1, 7 và 30 ngày tới}\par\vspace{1.2cm}
 {\large\color{lam}MLOps giúp gì khi đã có mô hình dự báo?}
 \end{minipage}
 \end{frame}
@@ -69,7 +69,7 @@ Xác minh tồn kho và lịch nhận trước khi cân nhắc vận động.
 \textbf{Kho lưu lịch sử}\qquad SQLite trên Docker Compose\qquad PostgreSQL trên AWS
 \end{frame}
 
-\begin{frame}{Mỗi bước thêm một chức năng MLOps}\nguon{Bloodcast, giao thức 2019 v2 và nghiên cứu ngưỡng. Dấu tích chỉ chức năng được bật.}
+\begin{frame}{Năm cách vận hành dự báo một ngày}\nguon{Bloodcast, giao thức 2019 v2 và nghiên cứu ngưỡng. Dấu tích chỉ chức năng được bật.}
 Cùng dữ liệu, ngày dự báo và mô hình hồi quy phân vị tuyến tính ban đầu.\par\vspace{.35cm}
 \centering
 \newcommand{\bat}{{\color{lam}\large$\checkmark$}}
@@ -196,16 +196,18 @@ Sau khi sửa và chờ đủ 15 phút từ lúc nhận lượt, người vận 
 Cả ba lần đều khớp dự báo. Chưa đo thời gian phục hồi trên AWS.
 \end{frame}
 
-\begin{frame}{Một lần dự báo cho cả tuần hoặc 30 ngày}\nguon{Phát lại thăm dò 2019. Chỉ chấm kỳ đủ số thật. Mốc so giữ trung bình 7 ngày gần nhất cho từng ngày tới.}
-Cùng tối 30/11, xem ngày 01/12, tổng 01--07/12 và tổng 01--30/12.\par\vspace{.45cm}
+\begin{frame}{Tự động chọn mô hình chưa giảm thêm MAE}\nguon{Thử nghiệm cục bộ trên tiểu cầu năm 2019, cùng mốc chốt dữ liệu cho mỗi tầm. Các kỳ liên tiếp có thể chồng lấn.}
+MAE tính bằng túi mỗi kỳ. Cùng một tầm, MAE càng thấp càng tốt.\par\vspace{.38cm}
 \centering
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Kỳ & Số mốc & MAE mốc so & MAE tổng & Độ phủ khi có khoảng\\\midrule
-7 ngày & 352 & 81.50 & \textbf{79.39} & 246/286 (86.0\%)\\
-30 ngày & 306 & 293.47 & \textbf{264.10} & 172/217 (79.3\%)\\\bottomrule
-\end{tabular}\par\vspace{.5cm}\raggedright
-\textbf{Ngày đầu dùng mô hình đang phục vụ.} Các ngày sau lấy trung bình cùng thứ trong 8 tuần qua.\par\vspace{.25cm}
-Sai số tính bằng túi mỗi kỳ. Các kỳ chồng lấn, chưa thể khẳng định lợi ích trên dữ liệu mới.
+\begin{tabular}{@{}lrrr@{}}\toprule
+Cách dự báo & 1 ngày & 7 ngày & 30 ngày\\\midrule
+Hệ thống mặc định & 14,37 & 79,39 & 264,10\\
+Huber cố định & 14,25 & \textbf{71,51} & 221,51\\
+Huấn luyện lại mỗi 90 ngày & 14,34 & 70,28 & 221,07\\
+Tự động chọn theo từng tầm & 14,25 & \textbf{77,04} & 221,51\\\bottomrule
+\end{tabular}\par\vspace{.42cm}\raggedright
+\textbf{Mặc định,} từ ngày thứ hai hệ thống lấy trung bình cùng thứ của tám tuần qua.\par\vspace{.22cm}
+\textbf{Ba dòng sau} dùng ba pipeline song song để dự báo trực tiếp từng tổng.
 \end{frame}
 
 \begin{frame}{Với chuỗi tiểu cầu này, nên kiểm tra mỗi tối}\nguon{Quy tắc chọn chức năng trên 2017--2018, giao thức 2019 v2 và quyết định trình diễn AWS.}
@@ -215,9 +217,9 @@ Sai số tính bằng túi mỗi kỳ. Các kỳ chồng lấn, chưa thể kh�
 \item Thử lại bước chỉnh khoảng trên dữ liệu mới, xét cả độ phủ và pinball.
 \item Đo lợi ích của việc học lại trên từng chuỗi vì mức nền có thể đã theo kịp nhu cầu.
 \end{itemize}\vspace{.35cm}
-\textbf{Trên AWS, nhóm trình diễn đầy đủ các chức năng MLOps.}\par
+\textbf{AWS chạy quy trình đầy đủ để dự báo ngày kế tiếp.}\par
 Chưa thấy bản đầy đủ dự báo chính xác hơn cách chỉ kiểm tra mỗi tối.\par\vspace{.35cm}
-\textbf{Em cảm ơn hội đồng và xin nhận câu hỏi.}
+\textbf{Nhóm mới thử ba pipeline song song trên máy cục bộ.}
 \end{frame}
 
 \section*{Hỏi đáp}
@@ -285,16 +287,16 @@ Chỉ mức nền vượt cả hai ngưỡng hai lần liên tiếp. Pinball cũ
 Chế độ thử ghi đề nghị để người phụ trách xem lại.
 \end{frame}
 
-\begin{frame}{Làm sao dự báo tổng mà không nhìn trước?}\hoidap{Định nghĩa kỳ dự báo bổ sung. G9 kiểm tra rò rỉ ở bài toán một ngày.}
-Vào cuối ngày $t$, cần dự báo tổng cho $H=7$ hoặc $30$ ngày tới.\par
-\[
-  Y_{t,H} = \sum_{j=1}^{H} y_{t+j}
-\]
-\textbf{\color{lam}Chỉ học từ những kỳ đã kết thúc.} Nếu lấy ngày $s$ làm mốc lịch sử, toàn bộ số thật đến $s+H$ phải có sẵn khi học, tức $s+H\le t$.\par\vspace{.35cm}
-\begin{itemize}\setlength{\itemsep}{6pt}
-\item Tại mỗi mốc, dùng lịch đã biết và các quan sát đến mốc đó.
-\item Chờ đủ số thật để chấm tổng. Không cộng cận trên từng ngày vì các ngày có thể cùng tăng hoặc bù trừ nhau.
-\end{itemize}
+\begin{frame}{Mỗi tầm dự báo có một Champion riêng}\hoidap{Thử nghiệm ba pipeline trên tiểu cầu. Chỉ dùng những kỳ đã kết thúc và có đủ dữ liệu thực tế.}
+\textbf{18 tổ hợp mô hình, đặc trưng và độ dài lịch sử} đã gồm cả phương án huấn luyện lại Champion. Với Huber, hệ thống xét thêm Fine-tuning.\par\vspace{.34cm}
+\centering
+\begin{tabular}{@{}lrrr@{}}\toprule
+Tầm dự báo & 1 ngày & 7 ngày & 30 ngày\\\midrule
+Mốc chốt cuối đủ dữ liệu tối 30/11 & 29/11 & 23/11 & 31/10\\
+Số kỳ mới để xét thay Champion & 28 & 28 & 60\\\bottomrule
+\end{tabular}\par\vspace{.44cm}\raggedright
+\textbf{Challenger phải giảm MAE hơn 1\% ở cả hai bước.}\par\vspace{.15cm}
+Hệ thống xét 42 kỳ đã qua, rồi chấm các kỳ mới khi chạy song song.
 \end{frame}
 
 \begin{frame}{Vì sao lợi ích của học lại có thể khác nhau?}\hoidap{Phân tích thăm dò trên tiểu cầu, 729 ngày, hồi quy phân vị và LightGBM. Đối chiếu định tính T10.}

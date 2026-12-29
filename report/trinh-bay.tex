@@ -131,8 +131,8 @@ Tinh chỉnh trọng số & 5.8486 & 106 & \textbf{\color{luc}0.062}\\}
 {LSTM thăm dò, pinball trước chỉnh khoảng. Thời gian trung vị một mạng tại một mốc, CPU một luồng, gộp hai năm.}
 {Bảy mô hình vận hành học lại từ đầu. Nhóm em dùng LSTM riêng để thử học tiếp. Bản học lại khởi tạo mới, học 19 vòng. Tinh chỉnh giữ trọng số và thang chuẩn hóa, học 10 vòng trên 89 hoặc 90 nhãn mới. Đây là cập nhật trọng số, khác với chọn siêu tham số. Chỉ năm trong mười lần khởi tạo cho pinball thấp hơn khi tinh chỉnh. Cửa sổ ngắn có lợi năm 2019 nhưng bất lợi năm 2018. Không thể áp kết quả của LSTM cho bảy mô hình kia.}
 
-\cau{Mỗi tối, điều gì khiến hệ thống giữ hay đổi mô hình?}
-{Học lại theo lịch và đổi loại mô hình có điều kiện riêng.}
+\cau{Khi nào hệ thống đổi mô hình dự báo ngày mai?}
+{Trong quy trình một ngày, điều kiện đổi mô hình tùy loại cập nhật.}
 {\bang{lll}{
 Điều kiện & Việc thực hiện & Lý do chưa đổi\\\midrule
 Dữ liệu đáng ngờ & Dừng để hỏi & Chờ sửa hoặc xác nhận\\
@@ -149,18 +149,20 @@ Từ 7/28 ngày vượt cận trên & Xét so bảy mô hình & Chưa có bản 
 \ket{Từ ngày thứ hai, lấy trung bình cùng thứ trong tám tuần qua. Kỳ tháng tính tròn 30 ngày.}
 \ket{Khoảng cho cả kỳ dùng sai số của các tổng đã biết, tránh cộng các cận từng ngày.}}
 {Trang dự báo, mốc 11/10/2019. Khoảng chỉ hiện sau khi đã có ít nhất 60 sai số tổng hợp lệ cho từng kỳ.}
-{Nhóm em giữ dự báo ngày mai của mô hình đang phục vụ. Với ngày xa hơn, cách dùng trung bình cùng thứ giữ nhịp tuần và chỉ cần số liệu đã có. Đổi lại, có thể bỏ lỡ một ngày lễ bất thường. Tuần tới là 12 đến 18 tháng 10, tháng tới là 12 tháng 10 đến 10 tháng 11. Người dùng có thể mở chi tiết từng ngày. Hai tổng chồng lên nhau, không cộng hai số để lập nhu cầu.}
+{Đây là giao diện mặc định. Ngày đầu dùng dự báo của mô hình đang phục vụ. Với ngày xa hơn, cách dùng trung bình cùng thứ giữ nhịp tuần và chỉ cần số liệu đã có. Đổi lại, có thể bỏ lỡ một ngày lễ bất thường. Tuần tới là 12 đến 18 tháng 10, tháng tới là 12 tháng 10 đến 10 tháng 11. Người dùng có thể mở chi tiết từng ngày. Hai tổng chồng lên nhau, không cộng hai số để lập nhu cầu.}
 
-\cau{Dự báo cả tuần và 30 ngày đáng tin đến đâu?}
-{Sai số tổng 30 ngày thấp hơn mốc đơn giản khoảng 29 túi mỗi kỳ.}
-{\bang{lrrrr}{
-Kỳ & Số mốc & MAE tổng & MAE mốc so & Độ phủ khi có khoảng\\\midrule
-7 ngày & 352 & 79.39 & 81.50 & 246/286 (86.0\%)\\
-30 ngày & 306 & 264.10 & 293.47 & 172/217 (79.3\%)\\}
-\ket{Mốc so lấy trung bình bảy ngày gần nhất cho mọi ngày tiếp theo. Chỉ chấm khi cả kỳ đã có đủ số thật.}
-\ket{Các kỳ liên tiếp trùng nhiều ngày. Đây là kết quả thăm dò trên năm 2019.}}
-{Thử nghiệm phát hành một lần cho cả kỳ, mục 6.10. MAE tính bằng túi mỗi kỳ.}
-{Nhóm so hai cách vào đúng cùng một tối. Cộng các dự báo phát hành mỗi tối sau đó sẽ vô tình dùng dữ liệu tương lai. Nhóm loại kỳ chứa ngày thiếu và kỳ kéo sang năm 2020. Đầu năm chưa đủ sai số để dựng khoảng nên mẫu số độ phủ nhỏ hơn số tổng được chấm. Riêng kỳ bảy ngày, chênh lệch MAE chỉ khoảng hai túi. Chưa có cơ sở xem các kỳ chồng lấn là các phép thử độc lập.}
+\cau{Chọn mô hình riêng cho từng tầm có lợi không?}
+{Tự động chọn mô hình chưa giảm thêm MAE.}
+{\bang{lrrr}{
+Cách dự báo & 1 ngày & 7 ngày & 30 ngày\\\midrule
+Hệ thống mặc định & 14,37 & 79,39 & 264,10\\
+Huber cố định & 14,25 & \textbf{71,51} & 221,51\\
+Huấn luyện lại mỗi 90 ngày & 14,34 & 70,28 & 221,07\\
+Tự động chọn theo từng tầm & 14,25 & \textbf{77,04} & 221,51\\}
+\ket{Ba dòng cuối dự báo trực tiếp tổng nhu cầu của từng tầm.}
+\ket{Kết quả thăm dò năm 2019. Các kỳ liên tiếp có thể chồng lấn.}}
+{Tiểu cầu công khai, MAE tính bằng túi mỗi kỳ. Thử nghiệm cục bộ, chưa triển khai trên AWS.}
+{Nhóm chỉ so các kỳ đã đủ dữ liệu thực tế. Ở tầm 30 ngày, mô hình cố định dự báo tổng trực tiếp với MAE 221,51 túi, so với 264,10 túi khi dùng cách mặc định. Tự động chọn mô hình cho cùng kết quả ở tầm này. Ở tầm 7 ngày, MAE còn tăng từ 71,51 lên 77,04 túi. Mỗi pipeline xét cả Champion huấn luyện lại. Nếu Champion dùng Huber, nhóm thử thêm Fine-tuning. Để thay Champion, Challenger phải giảm MAE hơn 1\% ở cả bước chọn và bước chạy song song.}
 
 \cau{Khi nào giao diện gợi ý vận động hiến tiểu cầu?}
 {Chỉ cân nhắc vận động sau khi đối chiếu nguồn cung.}
