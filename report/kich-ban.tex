@@ -111,15 +111,15 @@ Tìm được hồ sơ và tính lại con số là hai việc khác nhau. Nhóm
 Trong một phép thử riêng trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay chưa có dự báo. Người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại thủ công. Cả ba lần đều cho dự báo khớp. Đây là diễn tập có kịch bản, chưa đo thời gian phục hồi trên AWS.
 
 \clearpage
-\trang{13}{Mỗi tầm dự báo chọn mô hình riêng}{55 giây}
-\lam{Đọc theo từng cột. Chỉ so các cách dự báo ở cùng một tầm.}
-Nếu ngày nào cũng dự báo thấp hơn thực tế hai túi thì sau 30 ngày, dự báo sẽ lệch 60 túi. Thay vì ước tính từng ngày theo trung bình cùng thứ, nhóm em thử ba pipeline song song, mỗi pipeline dự báo thẳng tổng của một tầm.
+\trang{13}{Vì sao so thêm với Huber định kỳ?}{55 giây}
+\lam{Chỉ vào cột 7 ngày. Bốn dòng cuối dự báo trực tiếp tổng của từng tầm.}
+Trong 28 kỳ dự báo tuần, Challenger có MAE 72,57 túi, thấp hơn Champion ở mức 73,46 túi. Nếu chỉ so hai mô hình thì nhóm em sẽ chọn Challenger. Nhưng trên chính 28 kỳ ấy, Huber huấn luyện lại mỗi 90 ngày chỉ sai 53,11 túi.
 
-Hai dòng giữa cùng khởi đầu với Huber, chỉ khác lịch huấn luyện lại. Ở dòng cuối, hệ thống tự chọn cả mô hình lẫn đặc trưng. Ở tầm 30 ngày, mô hình cố định dự báo tổng trực tiếp với MAE 221,51 túi, so với 264,10 túi khi dùng cách mặc định. Tự động chọn mô hình cho cùng kết quả ở tầm này. Ở tầm 7 ngày, MAE còn tăng từ 71,51 lên 77,04 túi. Các kỳ liên tiếp chồng lấn nên đây là kết quả thăm dò.
+Nhóm em thử so với cả hai và mở rộng tập ứng viên. Không Challenger nào được chọn. Hệ thống hai lần tự quay về Huber. Cả năm, MAE là 71,74 túi, thấp hơn 5,30 túi so với cách chỉ xét Champion. Nhóm đặt quy tắc sau khi xem kết quả năm 2019 và thay nhiều điều kiện cùng lúc, nên chưa thể quy mức giảm cho riêng bước so thêm.
 
-\hoi{Nếu hội đồng hỏi về độ chắc chắn}{So với mặc định, cách tự động giảm MAE ở tầm 30 ngày khoảng 42,60 túi, khoảng tin cậy 95\% từ 5,32 đến 66,63. Ở tầm 1 và 7 ngày, cả hai khoảng đều chứa 0. Nhóm dùng bootstrap theo khối và chưa hiệu chỉnh cho nhiều phép so.}
+\hoi{Khoảng tin cậy 95\%?}{Mức giảm 5,30 túi nằm trong khoảng 0,06 đến 12,48. So với Huber định kỳ, MAE tăng 1,46 túi, khoảng từ $-0{,}07$ đến 3,41 nên chưa phân biệt được. Nhóm dùng bootstrap theo khối, chưa hiệu chỉnh cho nhiều phép so.}
 
-\lam{Chấm số túi đã làm tròn ở 364, 352 và 306 mốc. Nghiên cứu chính chấm trung vị trước khi làm tròn. Khi chuyển từ mặc định sang tự chọn, độ phủ giảm từ 86,0\% còn 79,7\% trên 286 kỳ 7 ngày và từ 79,3\% còn 77,9\% trên 217 kỳ 30 ngày. Mô hình và đặc trưng cũng thay đổi nên chưa tách riêng được tác dụng của việc dự báo tổng.}
+\lam{Chấm số túi đã làm tròn trên 364, 352 và 306 mốc. Hai chính sách cho cùng dự báo ở tầm 1 và 30 ngày. So với mặc định, tầm 30 ngày giảm 42,60 túi, khoảng 95\% từ 5,32 đến 66,63. Huber cố định cũng đạt mức đó. Độ phủ tuần giảm từ 86,0\% còn 81,1\%, tầm 30 ngày từ 79,3\% còn 77,9\%.}
 
 \trang{14}{Khuyến nghị}{60 giây}
 Với chuỗi tiểu cầu này, em khuyên giữ mô hình và kiểm tra số liệu mỗi tối. Chỉ bước kiểm tra đạt tiêu chí trên hai năm 2017 và 2018. Cần có người trả lời khi hệ thống dừng.
@@ -130,7 +130,7 @@ Nhóm mới thử trên một chuỗi tiểu cầu và chưa đánh giá với n
 
 \lam{Dừng đồng hồ ở phút 15. Trước khi trình diễn AWS, xác nhận phân công hạ tầng, lịch sử đã cài và số đêm thực sự hoàn thành. Không dùng số đêm phát lại để mô tả thời gian hệ thống đã chạy trên AWS.}
 
-\bigskip\hrule\medskip
+\medskip\hrule\smallskip
 \textbf{Tra nhanh khi hội đồng hỏi}\par
 \begin{tabular}{@{}ll@{}}
 15\quad Nguồn và số mẫu học & 19\quad Biến thay đổi và sai số\\
@@ -153,6 +153,10 @@ Nhóm mới thử trên một chuỗi tiểu cầu và chưa đánh giá với n
 \trang{16}{Cửa sổ trượt hay toàn bộ lịch sử?}{T4}
 T4 bắt đầu từ đầu năm 2017, chạy liền ba năm, lấy trung bình bảy mô hình khởi đầu. Giữ cùng nhịp học lại 90 ngày rồi đổi lượng dữ liệu. Cửa sổ 337 ngày lịch giữ độ dài bằng giai đoạn học ban đầu, có thể ít hơn 337 nhãn nếu thiếu ngày. Cửa sổ mở rộng giữ cả những mùa cũ. Với 729 ngày chấm được của hai năm cuối, giữ lịch sử giảm pinball 0.101 túi so với cửa sổ ngắn. Đây là so sánh mô tả, chưa tìm kích thước tối ưu. Khi so với giữ nguyên mô hình có chỉnh khoảng, mức giảm chỉ 0.012 và khoảng tin cậy chứa 0. Hai phép so trả lời hai câu hỏi khác nhau.
 
+\hoi{Còn dự báo 7 ngày?}{Trên 352 kỳ, giữ nguyên đặc trưng và huấn luyện lại Huber mỗi 90 ngày. Dùng cả lịch sử cho MAE 70,28 túi. Dùng 90, 180, 337 và 365 ngày gần nhất lần lượt cho 74,57, 72,32, 70,57 và 71,24 túi. Chưa xác định được độ dài tối ưu.}
+
+\hoi{Kỳ tuần chồng lấn có làm đổi kết luận?}{Nhóm tách theo thứ bắt đầu, mỗi nhóm có 50 hoặc 51 kỳ không trùng ngày. Trong cả bảy nhóm, MAE của Huber định kỳ thấp hơn cách so với cả hai, còn cách chỉ xét Champion cho MAE cao nhất trong ba cách.}
+
 \trang{17}{Vì sao chọn các mốc thời gian này?}{Nghiên cứu ngưỡng}
 \hoi{90 ngày có hai nghĩa gì?}{Mỗi tối, dịch cửa sổ trung bình một ngày để mô hình bám mức nhu cầu gần đây. Nếu bật học lại, cứ 90 ngày mới ước lượng lại hệ số. Trong các nhịp có học lại, đây là nhịp thưa nhất chưa kém rõ nhịp tốt nhất trên năm 2018 nên đỡ tốn công chạy.}
 
@@ -170,11 +174,10 @@ T4 bắt đầu từ đầu năm 2017, chạy liền ba năm, lấy trung bình 
 \trang{19}{Biến nào đổi và biến nào gây lỗi?}{PSI, T11, T12}
 PSI chỉ báo cho người giám sát. Trong thử nghiệm, mỗi tuần nhóm so từng biến với 52 tuần trước. Hai tuần liền cần thống kê KS từ 0.40 và dự báo lệch từ nửa túi khi thay riêng biến đó, kèm pinball 28 ngày tăng trên 10\% so với ban đầu. Chỉ mức nền đạt cả hai ngưỡng tối 28/10. Trong sáu lượt thử, chỉ bản này thắng sau 28 ngày, nhưng pinball tăng 0.054 túi trong 31 ngày sau. Vì vậy hệ thống chỉ ghi đề nghị.
 
-\trang{20}{Mỗi tầm dự báo chọn mô hình ra sao?}{Thử nghiệm cục bộ}
-\hoi{Dùng dữ liệu đến đâu?}{Tối 30/11, mốc 23/11 đã đủ nhu cầu từ 24 đến 30/11 để chấm tổng tuần. Với 30 ngày, mốc cuối là 31/10. Bỏ kỳ thiếu dữ liệu.}
-\hoi{Khi nào đổi Champion?}{Mỗi tầm xét ba mô hình, ba bộ đặc trưng và hai cách giữ lịch sử. Trong 18 tổ hợp đã có Champion huấn luyện lại. Nếu Champion dùng Huber, nhóm thử thêm Fine-tuning. Trên ba đoạn 14 kỳ, chỉ chọn một Challenger nếu MAE giảm hơn 1\%. Khi chạy song song, Challenger phải vượt lại ngưỡng này trên 28 kỳ mới, riêng tầm 30 ngày cần 60 kỳ.}
-
-\hoi{Kết quả chín lượt chạy song song?}{Hai lần đổi Champion đều ở tầm 7 ngày, năm lần giữ nguyên, hai lần chưa đủ dữ liệu. Không bản Fine-tuning nào vào vòng này.}
+\trang{20}{Vì sao phải vượt hai mốc?}{Thử nghiệm cục bộ}
+\hoi{So trên dữ liệu nào?}{Chỉ chấm kỳ đã đủ dữ liệu thực tế. Chọn sáu khối 14 kỳ sau lần huấn luyện Champion, trong tối đa một năm. MAE phải giảm hơn 1\% mới chạy song song.}
+\hoi{Khi nào thay?}{So với cả Champion lẫn Huber định kỳ, MAE phải giảm hơn 1\% và trị tuyệt đối của sai số trung bình không tăng. Trên ít nhất sáu kỳ không trùng ngày, phân vị 95\% của chênh lệch MAE qua bootstrap theo cặp phải âm với cả hai mốc.}
+\hoi{Khi nào quay về Huber?}{Khi MAE của Champion cao hơn Huber định kỳ trên 10\% ở cả hai khối gần nhất. Mỗi khối có 14 kỳ, riêng tầm 30 ngày có 30 kỳ. Tầm 7 ngày quay về Huber ngày 16/06 và 19/11.}
 
 \trang{21}{Vì sao lợi ích khác nhau?}{T5 và đối chiếu T10}
 T5 đổi cả đầu vào và đích. Lợi ích học lại chênh 0.100 túi trước chỉnh khoảng (khoảng 95\% từ 0.049 đến 0.161, $p$ sau Holm 0.00564). Sau chỉnh khoảng, chênh lệch còn 0.076 túi (thăm dò cùng ngày, khoảng 95\% từ 0.035 đến 0.129).
@@ -199,9 +202,9 @@ T5 đổi cả đầu vào và đích. Lợi ích học lại chênh 0.100 túi 
 
 \hoi{Có chạy nhiều đêm song song được không?}{Ba pipeline chạy song song trong một đêm. Các đêm phải chạy lần lượt vì đêm sau cần quyết định của đêm trước. Nhóm chưa đo tải ba pipeline trên AWS.}
 
-\hoi{Khi nào một pipeline xét ứng viên?}{Khi thêm loại mô hình, đến lịch 90 ngày hoặc sau ít nhất 56 ngày nếu MAE của 28 kỳ mới tăng trên 25\% so với 28 kỳ trước.}
+\hoi{Khi nào một pipeline xét ứng viên?}{Khi đủ lịch sử và có mô hình mới, đến lịch 90 ngày hoặc sau ít nhất 56 ngày nếu MAE của 28 kỳ mới tăng trên 25\% so với 28 kỳ trước.}
 
-\hoi{Thử gì?}{Huber, Ridge, cây quyết định. Đặc trưng theo tuần, nhu cầu gần đây hoặc xu hướng. Toàn bộ lịch sử hoặc 337 ngày gần nhất.}
+\hoi{Thử gì?}{Huber, Ridge và cây quyết định, ba bộ đặc trưng và năm cách lấy lịch sử (toàn bộ, 90, 180, 337 hoặc 365 ngày). Trong 45 tổ hợp có cả huấn luyện lại Champion. Với Huber, thử thêm Fine-tuning.}
 
 \trang{24}{Khi nào điều phối viên cân nhắc vận động?}{Tình huống minh họa}
 \hoi{Thử trực tiếp thế nào?}{Chọn ngày 12/10/2019 ở mục Xem ngày khác. Mở phần mô phỏng, nhập 80 rồi xác nhận. Bỏ xác nhận và lần lượt thử 100 và 108. Nguồn cung bằng cận trên vẫn có thể thiếu nếu nhu cầu vượt khoảng. Đổi sang 19/10, dự báo 80 thấp hơn mức 108 của tuần trước nên ô nhập không hiện.}

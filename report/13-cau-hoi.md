@@ -160,7 +160,7 @@ So sánh cùng một phương án với hai mốc. Nhấn mức giảm 0,101 bê
 
 **Speaker Notes:**
 
-Nhóm em so sánh trên 729 ngày có dữ liệu thực tế, lấy trung bình qua bảy mô hình khởi đầu. Pinball loss đo sai số dự báo ở từng phân vị, càng thấp càng tốt. Khi cùng huấn luyện lại mỗi 90 ngày, giữ cả lịch sử giúp giảm 0,101 túi so với Rolling window chỉ giữ 337 ngày gần nhất. So với giữ nguyên mô hình, khoảng tin cậy lại chứa 0, nên chưa đủ bằng chứng để khuyên huấn luyện lại định kỳ.
+Với dự báo một ngày, nhóm em so sánh Pinball loss trên 729 ngày có dữ liệu thực tế, lấy trung bình qua bảy mô hình khởi đầu. Khi cùng huấn luyện lại mỗi 90 ngày, giữ cả lịch sử giúp giảm 0,101 túi so với Rolling window chỉ giữ 337 ngày gần nhất. So với giữ nguyên mô hình, khoảng tin cậy lại chứa 0, nên chưa đủ bằng chứng để khuyên huấn luyện lại định kỳ. Riêng dự báo 7 ngày, cùng bộ đặc trưng và cùng lịch huấn luyện lại Huber mỗi 90 ngày, MAE là 70,28 túi khi dùng cả lịch sử, còn với 90, 180, 337 và 365 ngày gần nhất thì lần lượt là 74,57, 72,32, 70,57 và 71,24 túi.
 
 ## Slide 7 — Product screenshot
 
@@ -242,30 +242,30 @@ Số 1/6 bên trái là kết quả 28 ngày đầu. Nhấn kết quả đảo c
 
 Trong thử nghiệm riêng cho dự báo một ngày, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Hệ thống còn kiểm tra xem đã đủ dữ liệu của cùng phiên bản và có trùng lịch huấn luyện hay không. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Vì vậy, hệ thống chỉ ghi đề xuất để nhóm xem xét và tính năng này chưa bật mặc định.
 
-## Slide 10 — Horizon comparison
+## Slide 10 — Weekly MAE comparison
 
 **Headline:**
 
-Tự động chọn mô hình chưa giảm thêm MAE
+Chưa thấy lợi thế so với Huber định kỳ
 
 **On-Slide Content:**
 
 ```text
-MAE (túi/kỳ), 2019    1 ngày    7 ngày    30 ngày
-Mặc định    14,37    79,39    264,10
-Huber cố định    14,25    71,51    221,51
-Huấn luyện lại mỗi 90 ngày    14,34    70,28    221,07
-Tự động chọn    14,25    77,04    221,51
+352 kỳ 7 ngày    MAE (túi/kỳ)
+Chỉ so với Champion    77,04
+So với Champion và Huber định kỳ    71,74
+Huber huấn luyện lại mỗi 90 ngày    70,28
+Hệ thống quay về Huber hai lần.
 10
 ```
 
 **Visual Spec:**
 
-Bảng MAE của bốn cách dự báo theo từng tầm trong năm 2019. Tô đỏ hai ô ở cột 7 ngày để đối chiếu cách tự chọn với mô hình cố định.
+So sánh hai chính sách chọn mô hình với Huber huấn luyện lại định kỳ. Tô đỏ MAE của chính sách dùng cả hai mốc so sánh.
 
 **Speaker Notes:**
 
-Trên AWS, nếu nhu cầu vượt cận trên ít nhất 7 lần trong 28 ngày có dữ liệu thực tế, hệ thống xét điều kiện so bảy mô hình và chỉ đổi khi Challenger có Pinball loss thấp hơn Champion sau 28 ngày chạy song song. Trong thử nghiệm cục bộ, ba pipeline dự báo tổng trực tiếp và mỗi tầm xét 18 tổ hợp mô hình, đặc trưng và độ dài lịch sử, kể cả huấn luyện lại Champion. Để thay Champion, Challenger phải giảm MAE hơn 1% trên 42 kỳ đã qua rồi vượt lại ngưỡng này trên 28 kỳ mới, riêng tầm 30 ngày cần 60 kỳ. Cả hai lần đổi Champion đều ở tầm 7 ngày, nhưng MAE cả năm ở tầm này lại cao hơn so với phương án giữ nguyên mô hình.
+Trên AWS, hệ thống dự báo ngày mai chỉ đổi loại mô hình khi Challenger có Pinball loss thấp hơn Champion sau 28 ngày chạy song song. Trong 28 kỳ dự báo tuần, Challenger có MAE 72,57 túi, thấp hơn Champion ở mức 73,46 túi nhưng vẫn cao hơn nhiều so với 53,11 túi của Huber định kỳ. Sau khi xem kết quả năm 2019, nhóm em thử so với cả hai, mở rộng tập ứng viên và tự quay về Huber khi MAE của Champion vượt mức của Huber trên 10% trong hai khối 14 kỳ liên tiếp. Không Challenger nào thay được Champion, còn mức chênh 1,46 túi so với Huber định kỳ chưa đủ rõ để kết luận.
 
 ## Slide 11 — Evidence and interpretation
 
