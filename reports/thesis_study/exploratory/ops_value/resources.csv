@@ -1,0 +1,7 @@
+series,mode,days,n,mae,cpu_s,peak_bytes,trial_predictions,reviews
+bikes,adaptive,366,366,757.685792,9.560874,15856,490,4
+bikes,fixed,366,366,757.685792,3.177880,8544,0,0
+bikes,scheduled,366,366,752.316940,3.163597,8415,0,0
+platelets,adaptive,365,364,14.252747,10.177942,14970,136,5
+platelets,fixed,365,364,14.252747,3.193195,7840,0,0
+platelets,scheduled,365,364,14.340659,3.182548,7739,0,0
