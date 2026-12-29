@@ -4,55 +4,55 @@
 
 **Headline:**
 
-MLOps giúp chặn lỗi trước khi dự báo
+MLOps giúp phát hiện lỗi trước khi dự báo
 
 **On-Slide Content:**
 
 ```text
 0
-dự báo lệch khi nhóm
-kiểm tra và sửa mỗi tối
-Với cùng 60 lỗi, kiểm tra hằng tuần vẫn để 228 dự báo bị lệch.
-Tiểu cầu, năm 2019
+dự báo bị lệch khi hệ thống
+báo lỗi mỗi tối và nhóm sửa ngay
+Khi chỉ kiểm tra mỗi tuần, 60 lỗi làm lệch 228 dự báo.
+Tiểu cầu, 2019
 1
 ```
 
 **Visual Spec:**
 
-Nền than, số 0 màu đỏ ở bên trái. Bên phải là kết quả kiểm tra thủ công trên cùng 60 lần gây lỗi.
+Số 0 màu đỏ trên nền than. Bên cạnh là kết quả của cùng 60 lần thử khi chỉ kiểm tra thủ công mỗi tuần.
 
 **Speaker Notes:**
 
-Nhóm em đưa 60 lỗi thuộc năm loại vào dữ liệu tiểu cầu năm 2019. Khi chỉ kiểm tra thủ công mỗi tuần, một lỗi có thể ảnh hưởng nhiều ngày nên tổng cộng có 228 dự báo bị lệch. Khi hệ thống tự kiểm tra mỗi tối và có người sửa ngay, cả 60 lần thử đều không làm lệch dự báo. Trên dữ liệu đúng, hiệu chỉnh đưa độ phủ từ 72,3% lên 79,7% nhờ nới rộng khoảng, còn sai số trung vị chưa giảm rõ.
+Nhóm em lần lượt đưa 60 lỗi thuộc năm loại vào dữ liệu tiểu cầu năm 2019, giữ nguyên mô hình ban đầu. Với ML chỉ có người kiểm tra mỗi tuần, một lỗi có thể ảnh hưởng đến nhiều ngày, tổng cộng là 228 dự báo. Khi bật Data validation mỗi tối và có người sửa ngay, cả 60 lần thử đều không làm lệch dự báo. Trên dữ liệu đúng, hiệu chỉnh khoảng dự báo giúp độ phủ tăng từ 72,3% lên 79,7%, đổi lại khoảng rộng thêm 8,8 túi.
 
 ## Slide 2 — Asymmetric comparison
 
 **Headline:**
 
-Tác vụ đêm chạy riêng trên AWS
+Trên AWS, web và dự báo chạy riêng
 
 **On-Slide Content:**
 
 ```text
-Web và API
+Web/API
 ECS trên EC2
 Dự báo đêm
 Fargate
-Thử tải cục bộ
-Tác vụ đọc    P95    Yêu cầu/giây
-1    5,55 ms    174
-4    34,11 ms    172
-Nhóm chưa đo sức tải trên AWS.
+Kiểm thử tải với SQLite
+Request đồng thời    P95 latency    Throughput
+1    5,55 ms    174 req/s
+4    34,11 ms    172 req/s
+Chưa đo trên AWS.
 2
 ```
 
 **Visual Spec:**
 
-Bên trái ghi dịch vụ AWS. Bên phải là bảng thử tải cục bộ, chỉ tô đỏ độ trễ khi có bốn tác vụ đọc.
+Bên trái là hai dịch vụ trên AWS. Bảng bên phải chỉ trình bày kiểm thử tải trên máy cục bộ với SQLite. Nhấn mức 34,11 ms.
 
 **Speaker Notes:**
 
-Trang web chạy trên ECS dùng EC2, còn lịch EventBridge gọi Fargate lúc 20 giờ và dự phòng lúc 20 giờ 30. Hai bên dùng chung PostgreSQL trên RDS, còn nhóm em có thể tăng bộ nhớ riêng cho lúc học. Trên máy thử với SQLite và 732 ngày lịch sử, tăng từ một lên bốn tác vụ đọc khiến độ trễ P95 tăng hơn sáu lần trong khi thông lượng gần như giữ nguyên. Nhóm chưa đo được số người dùng đồng thời trên AWS.
+Trên AWS, nhóm em có thể tăng tài nguyên cho Fargate khi huấn luyện mà không phải thay cấu hình máy chạy web. EventBridge gọi Fargate lúc 20 giờ và dự phòng lúc 20 giờ 30, cả hai dịch vụ dùng chung PostgreSQL trên RDS. Trong kiểm thử tải cục bộ, P95 latency là thời gian để 95% request hoàn tất, còn throughput là số request xử lý mỗi giây. Tăng từ một lên bốn request đồng thời, P95 latency tăng hơn sáu lần mà throughput gần như giữ nguyên, nên nhóm chưa thể suy ra sức tải trên AWS.
 
 ## Slide 3 — Asymmetric product screenshot
 
@@ -64,8 +64,10 @@ Dự báo tăng, ứng dụng nhắc kiểm tra kho
 
 ```text
 10 túi
-là mức thiếu dự kiến nếu nhu cầu đạt 90 túi.
-Mô phỏng điều phối
+thiếu so với dự báo
+90 túi tiểu cầu.
+Nguồn cung giả định
+80
 Xác nhận giả định có 80 túi
 Cân nhắc vận động hiến tiểu cầu
 Không gửi lời mời.
@@ -74,97 +76,97 @@ Không gửi lời mời.
 
 **Visual Spec:**
 
-Dùng ảnh giao diện BloodCast ngày 12/10/2019, cắt lấy phần xác nhận 80 túi và gợi ý vận động hiến, chuyển sang thang xám. Đặt mức thiếu giả định bên trái.
+Bên trái ghi lượng tiểu cầu dự kiến còn thiếu. Bên phải là ảnh chụp ô nhập và xác nhận của BloodCast ở độ phân giải 4×. Đặt gợi ý bên dưới ảnh.
 
 **Speaker Notes:**
 
-Ngày 12 tháng 10, mô hình dự báo 90 túi tiểu cầu, tăng 32,4% so với cùng thứ tuần trước. Mức tăng này vượt ngưỡng minh họa 20%, nên em nhập và xác nhận nguồn cung giả định 80 túi. Điều phối viên cần kiểm tra tồn kho, hạn dùng và lịch nhận trước khi cân nhắc vận động hiến. Nếu có 100 túi thì chỉ cần theo dõi vì cận trên là 108 túi, và ứng dụng không gửi lời mời.
+Ngày 12 tháng 10, mô hình dự báo cần 90 túi tiểu cầu, tăng 32,4% so với cùng thứ tuần trước. Mức tăng vượt ngưỡng minh họa 20%, nên em nhập nguồn cung giả định là 80 túi và xác nhận. Ứng dụng gợi ý cân nhắc vận động hiến tiểu cầu sau khi kiểm tra tồn kho, hạn dùng và lịch nhận. Nếu em đổi thành 100 túi, ứng dụng chỉ nhắc theo dõi vì khi đó đã đủ cho mức dự kiến, nhưng vẫn thấp hơn cận trên 108 túi.
 
 ## Slide 4 — Column chart
 
 **Headline:**
 
-Sai số dự báo thuê xe giảm một nửa
+MAE dự báo lượt thuê xe giảm một nửa
 
 **On-Slide Content:**
 
 ```text
-Sai số tuyệt đối trung bình, lượt thuê xe/ngày
-Giữ mô hình    1726
-Học lại mỗi 28 ngày    858
+MAE theo số lượt thuê xe mỗi ngày
+Giữ nguyên mô hình    1.726
+Huấn luyện lại mỗi 28 ngày    858
 50,3%
-mức giảm sai số
+mức giảm MAE
 UCI Bike Sharing, 2012
 4
 ```
 
 **Visual Spec:**
 
-Biểu đồ cột từ mốc 0 so sánh MAE của mô hình cố định và bản học lại. Tô đỏ cột 858, đặt tỷ lệ giảm ở bên phải.
+Hai cột cùng gốc 0 thể hiện MAE trên dữ liệu thuê xe đạp. Tô đỏ cột 858 và đặt tỷ lệ giảm bên phải.
 
 **Speaker Notes:**
 
-Nhóm em dùng lại quy trình dự báo cho dữ liệu thuê xe đạp của UCI, học trên năm 2011 rồi chấm 366 ngày năm 2012. Nhu cầu trung bình tăng từ 3.406 lên 5.600 lượt mỗi ngày. Chỉ nới khoảng vẫn giữ nguyên sai số trung vị, còn học lại mỗi 28 ngày giúp giảm sai số tuyệt đối trung bình từ 1.726 xuống 858 lượt. Kết quả này cho thấy nhóm có thể dùng lại phần dự báo trên một chuỗi ngoài ngành.
+Để xem pipeline có dùng được ngoài bài toán dự báo nhu cầu máu hay không, nhóm em thử với dữ liệu thuê xe đạp của UCI. Nhóm huấn luyện Gradient Boosting trên năm 2011 rồi dự báo từng ngày trong năm 2012, khi số lượt thuê trung bình đã tăng từ 3.406 lên 5.600 lượt mỗi ngày. Chỉ hiệu chỉnh khoảng dự báo thì MAE vẫn là 1.726 lượt, còn huấn luyện lại mỗi 28 ngày đưa con số này xuống 858. Nhóm đã kiểm chứng phần dự báo trên chuỗi này, còn ứng dụng điều phối vẫn dành riêng cho tiểu cầu.
 
 ## Slide 5 — Line chart
 
 **Headline:**
 
-Tập học mở rộng sau mỗi 90 ngày
+Tập huấn luyện mở rộng sau mỗi 90 ngày
 
 **On-Slide Content:**
 
 ```text
-Tiểu cầu trên Zenodo, nhãn đầu tiên ngày 30/01/2016.
-Số ngày có nhãn tại từng lần học năm 2019
-01/01    1067
-01/04    1156
-30/06    1246
-28/09    1336
-27/12    1426
+Tiểu cầu trên Zenodo, từ 30/01/2016 đến trước ngày huấn luyện.
+Số ngày có dữ liệu thực tế trong từng lần huấn luyện năm 2019
+01/01    1.067
+01/04    1.156
+30/06    1.246
+28/09    1.336
+27/12    1.426
 5
 ```
 
 **Visual Spec:**
 
-Biểu đồ đường có năm điểm cách nhau 90 ngày. Nhãn mỗi điểm là số ngày có nhu cầu thực trước lần học đó.
+Đường biểu diễn số ngày có dữ liệu thực tế trong tập huấn luyện tại năm mốc năm 2019, cách nhau 90 ngày. Trục đứng bắt đầu từ 0.
 
 **Speaker Notes:**
 
-Nhóm em cộng nhu cầu tiểu cầu cấp cứu và thường trong bộ dữ liệu công khai trên Zenodo. Dữ liệu bắt đầu từ ngày 1 tháng 1 năm 2016, nhưng 29 ngày đầu chỉ dùng để tạo biến trễ nên nhãn đầu tiên là ngày 30 tháng 1. Đầu năm 2019 có 1.067 nhãn và đến lần học ngày 27 tháng 12 có 1.426 nhãn, tính đến hết ngày hôm trước. Nhóm loại ngày 1 tháng 3 năm 2019 vì thiếu số thực.
+Nhóm em dùng dữ liệu công khai trên Zenodo, cộng số túi tiểu cầu dùng cho cấp cứu và điều trị thường mỗi ngày. Dữ liệu bắt đầu từ ngày 1 tháng 1 năm 2016, nhưng nhóm cần 29 ngày đầu để tạo đặc trưng nên nhãn đầu tiên là ngày 30 tháng 1. Cứ 90 ngày, nhóm giữ lại toàn bộ lịch sử và thêm dữ liệu thực tế đến hết hôm trước, cách này gọi là Expanding window. Từ đầu đến cuối năm 2019, tập huấn luyện tăng từ 1.067 lên 1.426 ngày sau khi loại ngày 1 tháng 3 vì thiếu dữ liệu thực tế.
 
 ## Slide 6 — Two-column comparison
 
 **Headline:**
 
-Cửa sổ 337 ngày làm tăng sai số
+Chỉ giữ 337 ngày làm tăng sai số
 
 **On-Slide Content:**
 
 ```text
-Mức giảm pinball khi dùng toàn bộ lịch sử tiểu cầu
+Tiểu cầu · Mức giảm Pinball loss khi giữ cả lịch sử
 0,101
-so với cửa sổ 337 ngày
-KTC 95%  [0,056 đến 0,148]
+so với 337 ngày gần nhất
+Khoảng tin cậy 95%  [0,056–0,148]
 0,012
 so với giữ nguyên mô hình
-KTC 95%  [−0,022 đến 0,043]
+Khoảng tin cậy 95%  [−0,022–0,043]
 6
 ```
 
 **Visual Spec:**
 
-Hai mức giảm pinball cùng thang chữ. Tô đỏ 0,101, giữ 0,012 màu than và đặt khoảng tin cậy dưới từng số.
+So sánh cùng một phương án với hai mốc. Nhấn mức giảm 0,101 bên trái. Khoảng tin cậy bên phải chứa 0.
 
 **Speaker Notes:**
 
-Nhóm em so sánh trên 729 ngày tiểu cầu, lấy trung bình qua bảy mô hình khởi đầu. Hai bản cùng học lại mỗi 90 ngày, nhưng bản giữ toàn bộ lịch sử có điểm pinball thấp hơn bản chỉ dùng 337 ngày gần nhất. Khi so với bản giữ nguyên mô hình, khoảng tin cậy lại chứa 0. Như vậy, nếu đã học lại thì nên giữ cả lịch sử, còn lợi ích của việc học lại định kỳ vẫn chưa rõ.
+Nhóm em so sánh trên 729 ngày có dữ liệu thực tế, lấy trung bình qua bảy mô hình khởi đầu. Pinball loss đo sai số dự báo ở từng phân vị, càng thấp càng tốt. Khi cùng huấn luyện lại mỗi 90 ngày, giữ cả lịch sử giúp giảm 0,101 túi so với Rolling window chỉ giữ 337 ngày gần nhất. So với giữ nguyên mô hình, khoảng tin cậy lại chứa 0, nên chưa đủ bằng chứng để khuyên huấn luyện lại định kỳ.
 
 ## Slide 7 — Product screenshot
 
 **Headline:**
 
-Tổng 30 ngày đã gồm tuần đầu
+Tổng 30 ngày đã tính cả tuần đầu
 
 **On-Slide Content:**
 
@@ -184,157 +186,164 @@ Khoảng tham khảo cho tổng
 
 **Visual Spec:**
 
-Dùng nguyên ảnh hai kỳ dự báo của BloodCast, không dựng lại thẻ. Giữ cả ngày bắt đầu, tổng nhu cầu và khoảng tham khảo.
+Ảnh giao diện hai tầm dự báo bắt đầu cùng ngày 12/10/2019. Giữ nguyên tổng số túi, ngày kết thúc và khoảng dự báo của mỗi tầm.
 
 **Speaker Notes:**
 
-Tối ngày 11 tháng 10, mô hình dự báo ngày mai cần 90 túi tiểu cầu. Từ ngày thứ hai, nhóm em dùng trung bình cùng thứ trong tám tuần trước. Tổng 30 ngày đã gồm cả 555 túi của tuần đầu nên người dùng không cộng hai con số này. Nhóm tính khoảng cho mỗi kỳ từ ít nhất 60 sai số tổng đã biết, vì sai số từng ngày có thể bù nhau.
+Ở cùng một màn hình, điều phối viên xem được dự báo ngày mai, 7 ngày và 30 ngày. Ngày mai dự kiến cần 90 túi, còn từ ngày thứ hai nhóm em dùng trung bình cùng thứ trong tám tuần gần nhất. Cả hai mốc đều bắt đầu ngày 12 tháng 10, nên 2.372 túi đã bao gồm 555 túi của tuần đầu. Nhóm tính khoảng dự báo riêng cho từng tầm từ ít nhất 60 sai số của tổng nhu cầu, vì sai số giữa các ngày có thể bù nhau.
 
 ## Slide 8 — Threshold comparison
 
 **Headline:**
 
-Chỉ mức nền 90 ngày vượt hai ngưỡng
+Mức nền vượt hai ngưỡng
 
 **On-Slide Content:**
 
 ```text
-Biến    KS ≥ 0,40    Độ nhạy ≥ 0,5 túi
-Mức nền 90 ngày    1,000    9,390
+Đặc trưng    Thống kê KS ≥0,40    Độ nhạy theo đặc trưng ≥0,5 túi
+Trung bình trượt 90 ngày    1,000    9,390
 Nhiệt độ thấp nhất    0,607    0,075
 Nhiệt độ cao nhất    0,429    0,000
-Độ lệch trung bình 7 ngày    0,321    1,374
+Phần dư (TB 7 ngày)    0,321    1,374
 8
 ```
 
 **Visual Spec:**
 
-Bảng ba cột từ phép thử ngày 28/10/2019. Ghi hai ngưỡng ngay trong tiêu đề cột và chỉ tô đỏ hàng mức nền.
+Bảng so sánh ngày 28/10/2019. Chỉ tô đỏ hàng vượt cả ngưỡng thay đổi phân phối và ngưỡng độ nhạy theo đặc trưng.
 
 **Speaker Notes:**
 
-Nhóm em so 28 ngày gần nhất với 28 ngày cách đó 52 tuần, rồi thay riêng từng biến bằng giá trị cùng thứ năm trước. Khoảng cách KS đo mức dịch chuyển của phân phối, còn độ nhạy cho biết dự báo đổi bao nhiêu túi khi thay biến đó. Tối ngày 28 tháng 10 năm 2019, mức nền tăng từ 68,45 lên 77,84 túi và vượt cả hai ngưỡng. Nhiệt độ thay đổi khá nhiều nhưng dự báo hầu như không đổi.
+Để phát hiện Feature drift, tức sự thay đổi phân phối của đặc trưng, nhóm em so 28 ngày gần nhất với 28 ngày cách đó 52 tuần. Thống kê KS đo khoảng cách lớn nhất giữa hai phân phối tích lũy, còn độ nhạy theo đặc trưng cho biết dự báo thay đổi bao nhiêu túi khi thay riêng đầu vào đó. Ngày 28 tháng 10 năm 2019, trung bình trượt 90 ngày tăng từ 68,45 lên 77,84 túi và vượt cả hai ngưỡng. Nhiệt độ cũng thay đổi nhiều, nhưng hầu như không làm thay đổi dự báo.
 
 ## Slide 9 — Hero metric
 
 **Headline:**
 
-Đầu vào đổi chưa đủ để thay mô hình
+Feature drift chưa đủ để đổi mô hình
 
 **On-Slide Content:**
 
 ```text
 1/6
-bản thử thắng sau 28 ngày.
-Học thử khi biến vượt hai ngưỡng hai tuần liền và sai số tăng trên 10%.
-Bản này thua trong 31 ngày tiếp theo.
+Challenger vượt Champion
+sau 28 ngày.
+31 ngày tiếp theo, chính Challenger đó lại dự báo kém hơn.
+Thử nghiệm khi cùng đặc trưng vượt ngưỡng hai tuần liền và Pinball loss tăng trên 10%.
 9
 ```
 
 **Visual Spec:**
 
-Số 1/6 chiếm phần trái. Bên phải nêu điều kiện học thử và kết quả sau 28 ngày. Giữ nền than như trang mở đầu.
+Số 1/6 bên trái là kết quả 28 ngày đầu. Nhấn kết quả đảo chiều trong 31 ngày tiếp theo. Điều kiện mở thử nghiệm đặt dưới kết quả.
 
 **Speaker Notes:**
 
-Trong chế độ thử nghiệm, cùng một biến phải vượt cả hai ngưỡng hai tuần liên tiếp và điểm pinball 28 ngày phải tăng hơn 10%. Khi đủ dữ liệu của cùng phiên bản và không vướng lịch học, hệ thống mới mở lượt thử. Chỉ một trong sáu bản học lại thắng sau 28 ngày, rồi chính bản đó có điểm pinball cao hơn bản cũ 0,054 trong 31 ngày tiếp theo. Vì vậy, nhóm em chỉ dùng tín hiệu này để đề nghị xem xét và chưa bật mặc định.
+Trong chế độ thử nghiệm, cùng một đặc trưng phải vượt cả hai ngưỡng hai tuần liên tiếp và Pinball loss trong 28 ngày phải tăng hơn 10% so với lúc khởi động. Hệ thống còn kiểm tra xem đã đủ dữ liệu của cùng phiên bản và có trùng lịch huấn luyện hay không. Trong sáu thử nghiệm, chỉ một Challenger dự báo tốt hơn Champion sau 28 ngày, nhưng 31 ngày sau đó Pinball loss của Challenger lại cao hơn 0,054 túi. Vì vậy, hệ thống chỉ ghi đề xuất để nhóm xem xét và tính năng này chưa bật mặc định.
 
 ## Slide 10 — Decision comparison
 
 **Headline:**
 
-Đổi loại mô hình cần 28 ngày đối chiếu
-
-**On-Slide Content:**
-
-```text
-Học lại cùng loại
-Cứ 90 ngày, bản mới có thể dùng ngay nếu đạt kiểm tra.
-Đổi loại mô hình
-Ứng viên phải có pinball thấp hơn sau 28 ngày chạy song song.
-10
-```
-
-**Visual Spec:**
-
-Hai dòng lớn tách lịch học lại cùng loại khỏi quy tắc thay loại mô hình. Tô đỏ nhãn Đổi loại mô hình.
-
-**Speaker Notes:**
-
-Cứ 90 ngày, hệ thống học lại từ đầu và có thể dùng ngay nếu dự báo hợp lệ và chênh lệch trung bình không vượt khoảng 2,6 túi. Nếu nhu cầu vượt cận trên ít nhất 7 lần trong 28 ngày có số thực, hệ thống kiểm tra điều kiện để so bảy mô hình. Nhóm chỉ đổi mô hình nếu ứng viên có điểm pinball trước hiệu chỉnh thấp hơn trên 28 ngày chạy song song đã có số thực. Nếu hai bản hòa, hệ thống giữ nguyên bản cũ.
-
-## Slide 11 — Evidence and interpretation
-
-**Headline:**
-
-Học lại giảm rõ sai số dự báo hồng cầu
-
-**On-Slide Content:**
-
-```text
-Mức giảm pinball trên tiểu cầu
-Dự báo trực tiếp    0,068
-Dự báo phần lệch    −0,008
-Mức nền 90 ngày giúp dự báo tiểu cầu tự cập nhật.
-Chưa rõ nguyên nhân khác biệt.
-11
-```
-
-**Visual Spec:**
-
-Bên trái ghi mức giảm pinball trên tiểu cầu sau hiệu chỉnh. Bên phải dành cho kết quả định tính về hồng cầu.
-
-**Speaker Notes:**
-
-Trên tiểu cầu, nhóm em cộng phần lệch dự báo vào trung bình 90 ngày mới nhất nên dự báo vẫn theo được một phần biến động dù hệ số giữ nguyên. Khi dự báo trực tiếp, học lại giảm điểm pinball 0,068, còn khi dự báo phần lệch thì mức giảm không rõ vì khoảng tin cậy chứa 0. Trên hồng cầu, học lại vẫn giảm rõ pinball sau hiệu chỉnh, còn lợi ích thêm về độ phủ chưa rõ. Nhóm cần lặp lại phép thử trên hồng cầu trước khi kết luận mức nền giải thích được bao nhiêu khác biệt.
-
-## Slide 12 — Two-column comparison
-
-**Headline:**
-
-Tinh chỉnh giữ lại trọng số đã học
+Challenger phải vượt Champion sau 28 ngày
 
 **On-Slide Content:**
 
 ```text
 Huấn luyện lại
-Học từ đầu
-Dùng toàn bộ lịch sử hoặc
-337 ngày gần nhất.
-Tinh chỉnh LSTM
+Cứ 90 ngày, mô hình cùng loại có thể dùng ngay nếu đạt kiểm tra.
+Đổi mô hình
+So sánh Pinball loss trước hiệu chỉnh trên 28 ngày chạy song song.
+10
+```
+
+**Visual Spec:**
+
+Đặt lịch huấn luyện lại và điều kiện đổi mô hình trên hai hàng. Nhãn và phần giải thích cùng nằm trên một đường cơ sở.
+
+**Speaker Notes:**
+
+Với cùng loại mô hình, cứ 90 ngày nhóm em huấn luyện lại từ đầu và có thể dùng ngay nếu dự báo hợp lệ, chênh lệch trung bình không quá khoảng 2,6 túi. Nếu nhu cầu vượt cận trên ít nhất 7 lần trong 28 ngày có dữ liệu thực tế, hệ thống kiểm tra điều kiện để so sánh bảy mô hình. Khi đổi loại mô hình, nhóm dùng Shadow deployment, tức là Challenger chạy song song còn Champion vẫn phục vụ người dùng. Sau 28 ngày có dữ liệu thực tế, hệ thống chỉ đổi nếu Challenger có Pinball loss trước hiệu chỉnh thấp hơn, còn nếu hòa thì giữ Champion.
+
+## Slide 11 — Evidence and interpretation
+
+**Headline:**
+
+Hiệu quả huấn luyện lại tùy từng chuỗi
+
+**On-Slide Content:**
+
+```text
+Tiểu cầu
+Mức giảm Pinball loss
+Dự báo trực tiếp    0,068
+Dự báo phần dư    −0,008
+Hồng cầu
+Pinball loss vẫn giảm rõ sau hiệu chỉnh.
+Chưa rõ nguyên nhân khác biệt giữa hai chuỗi.
+11
+```
+
+**Visual Spec:**
+
+Bên trái so sánh hai cách dự báo tiểu cầu. Bên phải ghi kết quả định tính trên hồng cầu. Câu cuối nêu giới hạn khi giải thích khác biệt.
+
+**Speaker Notes:**
+
+Với tiểu cầu, nhóm em dự báo phần dư, tức phần chênh lệch so với baseline là trung bình trượt 90 ngày. Mỗi tối, nhóm cộng lại mức trung bình mới nên dự báo đã theo được một phần biến động dù trọng số mô hình vẫn giữ nguyên. Khi dự báo trực tiếp, huấn luyện lại giúp giảm Pinball loss 0,068 túi, còn khi dự báo phần dư thì khoảng tin cậy chứa 0. Với hồng cầu, huấn luyện lại vẫn giúp giảm rõ Pinball loss sau hiệu chỉnh khoảng dự báo, nhưng cần lặp lại cùng thử nghiệm để biết mức nền giải thích được bao nhiêu khác biệt.
+
+## Slide 12 — Two-column comparison
+
+**Headline:**
+
+Fine-tuning giữ lại trọng số mô hình
+
+**On-Slide Content:**
+
+```text
+Huấn luyện lại
+Từ đầu
+LSTM chạy 19 vòng với toàn bộ
+lịch sử hoặc 337 ngày gần nhất.
+Fine-tuning
 Học tiếp
-Cập nhật trọng số trên
+LSTM chạy 10 vòng với
 89 hoặc 90 nhãn mới.
 12
 ```
 
 **Visual Spec:**
 
-Đặt hai cách khởi tạo cạnh nhau, nhấn vào cụm Học tiếp. Không dùng hình minh họa.
+Hai cột so sánh cách khởi tạo và dữ liệu dùng trong thử nghiệm LSTM. Nhấn phần trọng số mô hình được giữ lại khi Fine-tuning.
 
 **Speaker Notes:**
 
-Khi học lại, nhóm em khởi tạo mô hình mới dù giữ nguyên loại mô hình và siêu tham số. Bảy mô hình đang vận hành đều làm như vậy. Riêng với LSTM, nhóm thử giữ trọng số và thang chuẩn hóa, rồi học tiếp 10 vòng trên 89 hoặc 90 nhãn mới thay vì học lại từ đầu 19 vòng. Cập nhật mức nền và hiệu chỉnh khoảng dự báo đều giữ nguyên trọng số.
+Điểm khác nhau nằm ở lúc bắt đầu huấn luyện, kể cả khi nhóm em dùng cùng loại mô hình và cùng siêu tham số. Bảy mô hình đang vận hành đều huấn luyện lại từ đầu. Trong thử nghiệm riêng với LSTM, nhóm huấn luyện lại 19 vòng hoặc giữ trọng số mô hình và thang chuẩn hóa rồi Fine-tuning 10 vòng với 89 hoặc 90 nhãn mới. Cả lượng dữ liệu lẫn số vòng đều khác nhau, nên kết quả so sánh phản ánh chi phí của từng cách cập nhật.
 
 ## Slide 13 — Closing decision
 
 **Headline:**
 
-Sai số tăng kéo dài, nhóm thử học lại
+Nhóm chọn cách cập nhật theo từng dấu hiệu
 
 **On-Slide Content:**
 
 ```text
-Nếu khoảng dự báo quá hẹp,
-hãy chỉnh hai cận trước.
-Khi chi phí học cao, thử tinh chỉnh nếu mô hình hỗ trợ học tiếp.
+Khoảng dự báo quá hẹp
+Hiệu chỉnh hai cận
+Sai số tăng kéo dài
+Thử huấn luyện lại
+Chi phí huấn luyện cao
+Thử Fine-tuning nếu mô hình
+hỗ trợ học tiếp
 13
 ```
 
 **Visual Spec:**
 
-Kết thúc bằng quyết định đối với sai số kéo dài. Dùng nền than, nhấn bước chỉnh khoảng và để trống phần giữa.
+Ba hàng thẳng cột trên nền than. Mỗi dấu hiệu đi cùng một hành động. Nhấn huấn luyện lại khi sai số kéo dài.
 
 **Speaker Notes:**
 
-Nếu chỉ độ phủ giảm do khoảng quá hẹp, nhóm em thử chỉnh hai cận rồi kiểm tra lại độ rộng. Nếu dữ liệu đúng mà sai số vẫn tăng kéo dài, nhóm so bản học lại với bản đang dùng trên cùng các ngày mới. Khi chi phí học cao và mô hình hỗ trợ học tiếp, nhóm thử thêm tinh chỉnh rồi kiểm tra cả giai đoạn cũ. Với LSTM, thời gian học trung vị giảm từ 1,216 xuống 0,062 giây, nhưng năm 2019 lại có thêm bốn ngày vượt cận trên.
+Khi dữ liệu đã đúng mà độ phủ thấp vì khoảng dự báo quá hẹp, nhóm em hiệu chỉnh hai cận rồi kiểm tra lại độ rộng. Nếu sai số của dự báo trung vị vẫn tăng kéo dài, nhóm so sánh mô hình huấn luyện lại với Champion trên cùng những ngày mới. Khi huấn luyện lại tốn kém và mô hình hỗ trợ học tiếp, nhóm thử thêm Fine-tuning rồi kiểm tra cả dữ liệu cũ lẫn mới. Với LSTM, thời gian huấn luyện trung vị giảm từ 1,216 xuống 0,062 giây mỗi mạng, nhưng năm 2019 lại có thêm bốn ngày vượt cận trên.
