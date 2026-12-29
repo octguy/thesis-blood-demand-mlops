@@ -1327,15 +1327,21 @@ Trong 339 cửa sổ 28 ngày, nhóm đếm số cửa sổ có ít nhất sáu 
 
 \section{Dự báo trực tiếp và chọn mô hình theo từng tầm}\label{sec:direct-horizons}
 
-\textbf{Tại sao tách ba tầm dự báo?} Một ngày cao và một ngày thấp có thể bù nhau trong tổng tuần. Ngược lại, nếu mỗi ngày đều dự báo thiếu hai túi thì tổng 30 ngày sẽ thiếu 60 túi. Mô hình giảm sai số từng ngày chưa chắc giảm sai số của tổng. Nhóm đặt hai câu hỏi riêng: dự báo thẳng tổng có giúp ích không, và việc tự chọn lại mô hình cùng bộ đặc trưng có đem lại lợi ích gì thêm?
+\textbf{Vì sao cần mô hình riêng cho từng tầm?} Sai số ngược chiều có thể bù nhau trong tuần, còn dự báo thiếu hai túi mỗi ngày sẽ thiếu 60 túi trong 30 ngày. Vì vậy, nhóm tách hai câu hỏi. Dự báo thẳng tổng có giúp giảm sai số không? Tự chọn lại mô hình và đặc trưng có giúp giảm thêm không?
 
-Vào tối $t$, ba nhánh cùng đọc dữ liệu đã kiểm tra đến hết $t$. Nhánh $h$ dự báo $Y_{t,h}=\sum_{j=1}^{h}y_{t+j}$ với $h\in\{1,7,30\}$. Một ví dụ huấn luyện tại mốc $s$ chỉ hợp lệ khi $s+h\le t$ và cả kỳ có đủ dữ liệu thực tế. Vì vậy nhánh 30 ngày phải chờ lâu hơn nhánh một ngày mới biết dự báo của mình sai bao nhiêu. Mỗi nhánh hiệu chỉnh khoảng riêng theo sai số của tổng như ở Mục~\ref{sec:morong}. Giao diện giữ số ngày đầu, phân bổ phần còn lại của tuần và phần sau tuần đầu theo tỷ trọng từng thứ. Nếu tổng dài hạn thấp hơn tổng ngắn hạn, hệ thống nâng tổng dài hạn lên bằng tổng ngắn hạn. Không kỳ nào cần nâng trong lượt đo này.
+Tối $t$, ba nhánh cùng đọc dữ liệu đã kiểm tra đến hết $t$ và dự báo $Y_{t,h}=\sum_{j=1}^{h}y_{t+j}$ với $h\in\{1,7,30\}$. Chỉ dùng nhãn tại mốc $s$ nếu $s+h\le t$ và cả kỳ có đủ dữ liệu thực tế. Mỗi nhánh hiệu chỉnh khoảng riêng theo sai số của tổng (Mục~\ref{sec:morong}). Giao diện giữ số ngày đầu và phân bổ phần còn lại theo tỷ trọng từng thứ. Không lần nào phải nâng tổng dài hạn để khớp với tổng ngắn hơn.
 
-\textbf{Một bước đề xuất chung.} Mỗi nhánh khởi đầu bằng hồi quy Huber, dự báo phần chênh tương đối so với $h$ lần trung bình trượt 90 ngày. Cứ 90 ngày hoặc khi MAE của 28 kỳ vừa chấm cao hơn 28 kỳ trước trên 25\% và đã qua ít nhất 56 ngày từ lần xét trước, nhóm so các phương án sau khi đã ghi dự báo. Mỗi nhánh chỉ theo dõi một Challenger tại một thời điểm.
+\textbf{Một bước đề xuất chung.} Mỗi nhánh bắt đầu bằng Huber dự báo phần chênh tương đối so với $h$ lần trung bình trượt 90 ngày. Sau khi ghi dự báo, hệ thống xét lại mỗi 90 ngày hoặc sớm hơn nếu đã qua 56 ngày và MAE của 28 kỳ vừa chấm cao hơn 28 kỳ trước trên 25\%. Chỉ xét khi có đủ lịch sử và chưa có Challenger đang chạy.
 
-Ba mô hình (Huber, Ridge và cây quyết định) kết hợp với ba bộ đặc trưng và hai cách lấy lịch sử (toàn bộ hoặc 337 ngày gần nhất). Cả ba bộ cùng dùng thứ trong tuần và nhu cầu cách bảy ngày. Bộ thứ hai thêm nhu cầu hôm trước và trung bình 7, 28 ngày. Bộ thứ ba thêm tháng và trung bình 28, 56 ngày. Trong 18 phương án đã có bản huấn luyện lại của Champion. Nếu Champion là Huber, nhóm thử thêm Fine-tuning, giữ trọng số và cập nhật trên các nhãn mới. Phép thử này khác thử nghiệm LSTM ở Mục~\ref{sec:updates}.
+Nhóm kết hợp Huber, Ridge và cây quyết định với ba bộ đặc trưng. Bộ gọn dùng thứ và nhu cầu cách bảy ngày. Hai bộ còn lại thêm nhu cầu hôm qua và trung bình 7, 28 ngày, hoặc thêm tháng và trung bình 28, 56 ngày. Mỗi cấu hình dùng toàn bộ lịch sử hoặc 90, 180, 337, 365 ngày gần nhất. Trong 45 cấu hình có bản huấn luyện lại của Champion. Riêng Huber còn có thể giữ trọng số và tinh chỉnh trên nhãn mới.
 
-Nhóm xếp hạng theo MAE trên ba khối liên tiếp, mỗi khối gồm 14 mốc hợp lệ sau lần huấn luyện Champion. Ở đầu mỗi khối, ứng viên chỉ được dùng nhãn đã có khi đó. Phương án đứng đầu phải giảm MAE trên 1\% so với Champion mới chạy song song từ đêm sau. Để thay Champion, nó phải vượt cùng ngưỡng trên $\max(28,2h)$ kỳ mới có đủ dữ liệu. Các ngưỡng này là lựa chọn thăm dò. Hai kỳ liền nhau vẫn có thể trùng tới $h-1$ ngày.
+\textbf{Vì sao cần hai đối chứng?} Với một đối chứng, nhóm so 18 cấu hình (toàn bộ lịch sử hoặc 337 ngày) và bản tinh chỉnh nếu có, trên ba khối liền nhau, mỗi khối 14 mốc. Chỉ cần giảm MAE trên 1\% so với Champion khi xếp hạng và khi chạy thử trên $\max(28,2h)$ kỳ. Từ 21/10 đến 17/11, cây quyết định đạt MAE 72.57 so với 73.46 túi của Champion trên 28 kỳ dự báo tuần. Cả hai đều dự báo thiếu ở cả 28 kỳ. Huber huấn luyện lại mỗi 90 ngày đạt 53.11 túi trên chính các kỳ ấy. Hơn nữa, 28 tổng tuần liên tiếp chỉ bao phủ 34 ngày (\nolinkurl{horizons/november_shadow.csv}).
+
+Nhóm giữ Huber theo lịch chạy mỗi đêm bên cạnh Champion. Để xếp hạng, nhóm trải đều sáu khối 14 mốc hợp lệ sau lần huấn luyện Champion trong tối đa một năm. Ở đầu mỗi khối, ứng viên chỉ học từ nhãn đã có. Ứng viên đứng đầu phải giảm MAE trên 1\% so với Champion mới được chạy thử từ đêm sau.
+
+\begin{samepage}\textbf{Khi nào được thay Champion?} Challenger phải giảm MAE trên 1\% và không tăng trị tuyệt đối của sai số trung bình so với từng đối chứng. Nhóm cần ít nhất $\max(28,2h)$ kỳ ghép cặp, trong đó có ít nhất sáu kỳ không chồng lấn. Trên các kỳ tách rời, nhóm lấy mẫu lại theo cặp 2\,000 lần. Phân vị 95\% của MAE Challenger trừ MAE mỗi đối chứng phải âm.\par\end{samepage}
+
+\textbf{Khi nào cần quay về Huber?} Nếu Champion có MAE cao hơn Huber theo lịch trên 10\% ở cả hai nhóm liên tiếp, mỗi nhóm $\max(14,h)$ kỳ vừa chấm, hệ thống hủy thử nghiệm và chuyển về Huber theo lịch.
 
 \begin{table}[H]\caption{MAE của tổng nhu cầu tiểu cầu năm 2019 theo tầm dự báo}\label{tab:horizons}
 \centering\small
@@ -1343,20 +1349,23 @@ Nhóm xếp hạng theo MAE trên ba khối liên tiếp, mỗi khối gồm 14 
 Cách lập kế hoạch & 1 ngày & 7 ngày & 30 ngày\\\midrule
 Số kỳ đủ dữ liệu & 364 & 352 & 306\\\midrule
 Hiện hành (C và trung bình cùng thứ) & 14.37 & 79.39 & 264.10\\
-Dự báo trực tiếp, giữ nguyên mô hình & 14.25 & 71.51 & 221.51\\
-Dự báo trực tiếp, huấn luyện lại mỗi 90 ngày & 14.34 & 70.28 & 221.07\\
-Dự báo trực tiếp, tự chọn theo từng tầm & 14.25 & 77.04 & 221.51\\\bottomrule
+Dự báo trực tiếp, giữ nguyên Huber & 14.25 & 71.51 & 221.51\\
+Huber huấn luyện lại mỗi 90 ngày & 14.34 & 70.28 & 221.07\\
+Tự chọn, chỉ so với Champion & 14.25 & 77.04 & 221.51\\
+Tự chọn, có hai đối chứng và tự động quay về Huber & 14.25 & 71.74 & 221.51\\\bottomrule
 \end{tabular}
 \nguon{\nolinkurl{reports/thesis_study/exploratory/horizons/summary.csv}. Đơn vị là túi mỗi kỳ. Chấm số nguyên trên giao diện, nên MAE một ngày khác MAE trước làm tròn.}
 \end{table}
 
-\textbf{Ở tầm 30 ngày, lợi ích đã xuất hiện khi giữ nguyên mô hình.} So với cách hiện hành, nhánh tự chọn giảm MAE 42.60 túi, khoảng 95\% $[5.32;66.63]$. Tuy nhiên, cả 306 dự báo đều trùng với phương án trực tiếp cố định. Độ phủ trên 217 kỳ có khoảng giảm từ 79.3\% xuống 77.9\%, độ rộng giảm từ 737.52 xuống 708.76 túi. Chênh lệch so với cách hiện hành còn bao gồm thay đổi mô hình và đặc trưng, nên chưa tách riêng được tác dụng của việc đổi mục tiêu.
+\textbf{MAE tuần giảm khi chuyển sang chính sách hai đối chứng.} MAE giảm 5.30 túi, khoảng 95\% $[0.06;12.48]$, nhưng vẫn cao hơn Huber theo lịch 1.46 túi. Khoảng $[-0.07;3.41]$ chứa 0 nên chưa phân biệt được hai cách này. Khi tách theo thứ bắt đầu tuần, mỗi nhóm có 50 hoặc 51 tuần không chồng lấn. Cả bảy nhóm đều cho cùng thứ tự từ MAE thấp đến cao là Huber theo lịch, hai đối chứng, một đối chứng. Các nhóm dùng chung ngày nên không phải bảy lần kiểm định độc lập.
 
-\textbf{Ở tầm 7 ngày, hai lần đổi mô hình đều qua kiểm tra nhưng kết quả cả năm kém hơn.} Ngày 01/07, cây quyết định thay Huber sau khi đạt MAE 50.57 so với 61.82 túi ở 28 kỳ chạy song song. Tuy nhiên, từ 01/07 đến 23/11, trên 146 mốc, cây này có MAE 62.33 còn Huber cố định đạt 55.64. Từ 24/11, cây dùng bộ đặc trưng gọn hơn thay cây thứ nhất. Trên 32 mốc còn lại, MAE là 151.72 so với 121.41 của Huber cố định. Cả năm, tự chọn làm MAE tăng 6.76 túi so với huấn luyện lại định kỳ, khoảng 95\% $[1.18;14.42]$. Một tháng chạy song song chỉ phản ánh một giai đoạn ngắn, nhất là khi hai tổng tuần kế nhau có sáu ngày chung.
+\textbf{Giữ toàn bộ lịch sử có gây bất lợi?} Giữ nguyên Huber, đặc trưng và lịch học 90 ngày, nhóm chỉ thay lượng dữ liệu huấn luyện. MAE tuần là 74.57, 72.32, 70.57 và 71.24 túi khi lấy 90, 180, 337 và 365 ngày gần nhất, so với 70.28 khi giữ toàn bộ. Thu ngắn lịch sử không giúp giảm MAE trong phép thử này (\nolinkurl{horizons/windows.csv}).
 
-Trong 13 lần xét, một lần thiếu lịch sử, ba lần giữ Champion ngay và chín lần mở thử nghiệm. Hai lần đổi đều ở tầm 7 ngày, năm lần bị loại và hai lần chưa đủ dữ liệu cuối năm. Không phương án Fine-tuning nào vào vòng chạy song song. Các khoảng trên dùng 10\,000 lần lấy mẫu lại theo cặp, khối 14 ngày cho hai tầm ngắn và 30 ngày cho tầm dài, không qua ngày thiếu. Đây là phân tích sau khi xem năm 2019, chưa hiệu chỉnh cho nhiều phép so. Nhóm giữ chế độ này để thử nghiệm cục bộ.
+\textbf{Không Challenger nào thay Champion.} Trong 12 lần xét, hai lần thiếu dữ liệu, ba lần giữ nguyên và bảy lần chạy thử. Bốn ứng viên bị loại, một lượt bị hủy và hai lượt chưa kết thúc. Ngày 16/06 và 19/11, nhánh tuần tự quay về Huber theo lịch. Trong lần chuyển tháng 11, MAE của Champion ở hai nhóm 14 kỳ là 69.64 và 63.93 túi, so với 63.00 và 52.00 của Huber theo lịch. Nhóm đã thay đồng thời cửa sổ, cách xếp hạng và quy tắc đổi mô hình. Chưa thể tách tác dụng của từng thay đổi.
 
-\textbf{Tách công việc có giúp chạy nhanh hơn?} Trên máy thử chỉ có một CPU khả dụng, chạy tuần tự và dùng ba luồng cho kết quả giống nhau ở cả 365 đêm, kể cả quyết định đổi mô hình. Trung vị thời gian tạo đặc trưng và phát hành ba dự báo trong bộ nhớ là 18.3 và 20.9 mili giây. Tổng thời gian xét đề xuất trong năm tương ứng là 6.52 và 5.84 giây (\nolinkurl{horizons/runtime.csv}). Mỗi cấu hình chỉ đo một lượt, không tính cơ sở dữ liệu hay mạng. Giá trị hiện tại của việc tách nhánh là có thể giữ hoặc khôi phục từng Champion riêng. Chưa có căn cứ kết luận chạy song song nhanh hơn trên AWS.
+Ở tầm một ngày, cả 364 dự báo có điểm đều trùng với Huber cố định. Ở tầm 30 ngày, cả 306 dự báo của nhánh hai đối chứng trùng với Huber cố định. So với cách hiện hành, MAE giảm 42.60 túi, khoảng $[5.32;66.63]$. Độ phủ trên 217 kỳ có khoảng giảm từ 79.3\% xuống 77.9\%, độ rộng giảm từ 737.52 xuống 708.76 túi. Lợi ích đã xuất hiện khi dự báo trực tiếp. Do đổi cả mô hình và đặc trưng, nhóm chưa tách được tác dụng riêng của việc đổi mục tiêu.
+
+Nhóm đặt quy tắc sau khi xem năm 2019. Các khoảng trên dùng 10\,000 lần lấy mẫu lại theo cặp với khối 14, 14 và 30 ngày, không qua ngày thiếu, chưa hiệu chỉnh nhiều phép so. Trên máy một CPU, chạy tuần tự và ba luồng cho cùng kết quả cả 365 đêm. Trung vị thời gian tạo đặc trưng và dự báo trong bộ nhớ lần lượt là 20.8 và 26.5 mili giây. Mỗi cách đo một lượt, chưa suy ra tốc độ trên AWS.
 
 % ---------- 7 ----------
 \chapter{Kết luận và hướng phát triển}\label{ch:ketluan}
@@ -1378,7 +1387,7 @@ Cùng dự báo 90 túi, tăng nguồn cung giả định từ 80 lên 100 túi 
 Nghiên cứu chính chỉ có một chuỗi tiểu cầu, ít đợt cảnh báo độc lập và một năm cuối đã xem. Hiệu chỉnh Holm không loại được ảnh hưởng của việc biết kết quả khi đặt câu hỏi. Khi thử học lại, cần giữ đối chứng là bản cố định vẫn nhận biến mới và cùng cách chỉnh khoảng. Khi thử đổi họ mô hình, cần so thêm với chính họ đang dùng đã học lại.
 
 \section{Hướng phát triển}\label{sec:huongphattrien}
-Ở tầm 7 ngày, nhóm sẽ so sánh thêm trên các tuần không chồng lấn trước khi tự động đổi mô hình. Ưu tiên kiểm định trên thời gian mới, đo thời gian phản hồi thực và kiểm tra cách nhân viên hiểu khoảng dự báo. Trước khi dùng tại bệnh viện cần xác nhận đơn vị, quyền truy cập, phương án khi không tải được mô hình và khả năng khôi phục. Đánh giá tác động lên thiếu hụt hay hủy hàng còn cần dữ liệu tồn kho và chi phí.
+Với dự báo tuần, nhóm giữ Huber theo lịch làm đối chứng và sẽ kiểm định các quy tắc đổi mô hình trên giai đoạn chưa dùng để thiết kế. Nhóm cần đo thời gian phản hồi thực và kiểm tra cách nhân viên hiểu khoảng dự báo. Trước khi dùng tại bệnh viện cần xác nhận đơn vị, quyền truy cập, phương án khi không tải được mô hình và khả năng khôi phục. Đánh giá tác động lên thiếu hụt hay hủy hàng còn cần dữ liệu tồn kho và chi phí.
 
 \begingroup\singlespacing\small\begin{thebibliography}{99}\setlength{\itemsep}{3pt}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
 \bibitem{motamedi2024} M. Motamedi, J. Dawson, N. Li, D. G. Down, N. M. Heddle, ``Demand forecasting for platelet usage: From univariate time series to multivariable models,'' \textit{PLOS ONE}, vol. 19, no. 4, e0297391, 2024. doi: \url{10.1371/journal.pone.0297391}.
