@@ -77,11 +77,11 @@ Cùng dữ liệu, ngày dự báo và mô hình hồi quy phân vị tuyến t�
 \setlength{\tabcolsep}{9pt}
 \begin{tabular}{@{}lcccc@{}}\toprule
 \textbf{Cách vận hành} & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Học lại mỗi\\90 ngày} & \shortstack{So và thay\\mô hình}\\\midrule
-ML, kiểm tra mỗi tuần & \tat & \tat & \tat & \tat\\
-\textbf{\color{lam}Kiểm tra mỗi tối} & \bat & \tat & \tat & \tat\\
-Chỉnh khoảng & \bat & \bat & \tat & \tat\\
-Học lại & \bat & \bat & \bat & \tat\\
-Đầy đủ & \bat & \bat & \bat & \bat\\\bottomrule
+ML, kiểm tra tuần (A) & \tat & \tat & \tat & \tat\\
+\textbf{\color{lam}Kiểm tra mỗi tối (S1)} & \bat & \tat & \tat & \tat\\
+Chỉnh khoảng (S2) & \bat & \bat & \tat & \tat\\
+Học lại (B) & \bat & \bat & \bat & \tat\\
+Đầy đủ (C) & \bat & \bat & \bat & \bat\\\bottomrule
 \end{tabular}\par\vspace{.35cm}
 \raggedright
 Mốc ML học một lần. Nhóm giả định có người kiểm tra mỗi thứ Hai.\par
@@ -123,33 +123,34 @@ Số ngày vượt cận trên & \kq{vh2019/S1/tren} & \kq{vh2019/S2/tren}\\
 Khi gộp 2017 và 2018, chỉnh khoảng làm pinball tăng rõ.
 \end{frame}
 
-\begin{frame}{Cảnh báo tự động bỏ sót lỗi nhập tăng 30\%}\nguon{Huber cố định, dự báo một ngày. Tiểu cầu năm 2019 và thuê xe năm 2012. Giả định người kiểm tra thứ Hai tìm được mọi lỗi còn lại.}
-Mỗi chuỗi thử 48 lỗi. Đếm dự báo bị lệch trong 7 ngày sau từng lỗi.\par\vspace{.35cm}
-\centering
-\begin{tabular}{@{}lrr@{}}\toprule
-Cách xử lý & Tiểu cầu & Thuê xe\\\midrule
-Chỉ đối chiếu mỗi thứ Hai & 190 & 164\\
-Chỉ sửa ngay khi có cảnh báo & 88 & 84\\
-\textbf{Kết hợp cả hai} & \textbf{\color{lam}47} & \textbf{\color{lam}41}\\\bottomrule
-\end{tabular}\par\vspace{.4cm}\raggedright
-\textbf{Riêng lỗi nhập tăng 30\% trên tiểu cầu,} bỏ kiểm tra thứ Hai làm số dự báo lệch tăng từ 46 lên 81.\par\vspace{.2cm}
-Nếu chỉ sửa theo cảnh báo nhưng đợi đến thứ Hai, tiểu cầu còn thiếu 143 dự báo.
+\begin{frame}{Kiểm tra mỗi tối vẫn bỏ sót lỗi}\nguon{Tiểu cầu năm 2019. Hai phép thử dùng mô hình và bộ lỗi khác nhau. Phép thử Huber giả định người rà soát tìm đủ lỗi còn lại.}
+\begin{columns}[t,onlytextwidth]
+\column{.46\textwidth}
+\textbf{Năm loại lỗi, 60 lần thử}\par\vspace{.38cm}
+\so{\kq{vh2019-loi/S1/sai} dự báo lệch}{khi người trực sửa ngay trong tối}\vspace{.32cm}
+Rà soát mỗi tuần có \kq{vh2019-loi/A/weekly/sai} dự báo lệch so với lượt không lỗi.
+\column{.48\textwidth}
+\textbf{Thử riêng với Huber cố định}\par\vspace{.38cm}
+\so{35/48 lỗi}{được phát hiện tự động}\vspace{.32cm}
+Mọi lần nhập cao hơn thực tế 30\% đều lọt qua.
+\end{columns}\par\vspace{.55cm}
+\textbf{Giữ lịch rà soát thứ Hai để tìm lỗi chưa được báo.}
 \end{frame}
 
-\begin{frame}{Mức nền tự cập nhật giúp gì cho tiểu cầu?}\nguon{T5, kiểm tra độ bền sau phân tích chính. Pinball trước chỉnh khoảng, 729 ngày trong 2018--2019.}
-\textbf{Dự báo ngày mai} = trung bình 90 ngày qua + phần lệch mô hình dự báo.\par\vspace{.4cm}
+\begin{frame}{Mức nền tự cập nhật giúp gì cho tiểu cầu?}\nguon{Kiểm tra độ bền sau phân tích chính. Pinball trước chỉnh khoảng, 729 ngày trong 2018--2019.}
+\textbf{Dự báo ngày mai} = trung bình 90 ngày qua + phần dư mô hình dự báo.\par\vspace{.4cm}
 \centering
 \begin{tabular}{@{}lrr@{}}\toprule
 Cách dự báo & Học lại giảm pinball (túi) & Khoảng tin cậy 95\%\\\midrule
-Dự báo thẳng nhu cầu & $0.092$ & $[0.039,\,0.152]$\\
-Dự báo phần lệch & $-0.007$ & $[-0.026,\,0.005]$\\\bottomrule
+Dự báo trực tiếp nhu cầu & $0.092$ & $[0.039,\,0.152]$\\
+Dự báo phần dư & $-0.007$ & $[-0.026,\,0.005]$\\\bottomrule
 \end{tabular}\par\vspace{.45cm}\raggedright
 \textbf{\color{lam}Dù hệ số giữ nguyên, mức nền vẫn đổi mỗi tối.}\par\vspace{.15cm}
 Với mức nền này, chưa thấy học lại mỗi 90 ngày giúp thêm rõ rệt.\par\vspace{.25cm}
-{\small T5 dùng hồi quy phân vị và LightGBM. Hiệu hai mức giảm là 0.100 túi, tính trước khi làm tròn. Chỉ T5 còn rõ sau hiệu chỉnh Holm cho sáu phép chính.}
+{\small Nhóm dùng hồi quy phân vị và LightGBM. Hiệu hai mức giảm là 0.100 túi, tính trước khi làm tròn. Chỉ hiệu này còn rõ sau hiệu chỉnh Holm cho sáu phép chính.}
 \end{frame}
 
-\begin{frame}{Khi dự báo phần lệch, LSTM gần bản đầy đủ hơn}\nguon{G6 và G15. Pinball sau chỉnh khoảng (túi). Chênh lệch tính trước khi làm tròn.}
+\begin{frame}{Khi dự báo phần dư, LSTM gần bản đầy đủ hơn}\nguon{Pinball sau chỉnh khoảng (túi). Chênh lệch tính trước khi làm tròn.}
 \centering
 \begin{columns}[c,onlytextwidth]
 \column{.58\textwidth}
@@ -157,20 +158,20 @@ Với mức nền này, chưa thấy học lại mỗi 90 ngày giúp thêm rõ 
 Pinball $\downarrow$ & 2018 & 2019\\\midrule
 Đầy đủ & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\
 LSTM, dự báo thẳng & 4.241 & 5.146\\
-LSTM, phần lệch & 3.956 & 4.796\\\midrule
+LSTM, phần dư & 3.956 & 4.796\\\midrule
 Chronos-Bolt Small & 3.962 & 4.734\\
 Chronos-Bolt Base & 3.936 & 4.696\\\bottomrule
 \end{tabular}
 \column{.39\textwidth}
-{\color{lam}\bfseries Phép chính G15, năm 2019}\par\vspace{.2cm}
+{\color{lam}\bfseries Phép so chính năm 2019}\par\vspace{.2cm}
 LSTM dự báo thẳng có điểm cao hơn bản đầy đủ \textbf{0.375 túi}.\par\vspace{.25cm}
 {\small Bản đầy đủ trừ LSTM, khoảng 95\%\\$[-0.679;\,-0.065]$\\$p$ sau Holm là 0.017.}
 \end{columns}\par\vspace{.55cm}\raggedright
-LSTM dự báo phần lệch và Chronos-Bolt đều chưa khác bản đầy đủ rõ rệt.\par\vspace{.12cm}
+LSTM dự báo phần dư và Chronos-Bolt đều chưa khác bản đầy đủ rõ rệt.\par\vspace{.12cm}
 {\small Trung bình cùng thứ, ETS và AutoARIMA có điểm cao hơn bản đầy đủ cả hai năm.}
 \end{frame}
 
-\begin{frame}{Với 51 lỗi, hai cách đều cần 155 thao tác}\nguon{Tiểu cầu năm 2019. Kịch bản T7 cho lỗi thiếu ngày, giả định cộng dồn thao tác. Thời gian máy gồm thiết lập, mỗi cách đo một lần.}
+\begin{frame}{Với 51 lỗi, hai cách đều cần 155 thao tác}\nguon{Tiểu cầu năm 2019. Kịch bản cho lỗi thiếu ngày, giả định cộng dồn thao tác. Thời gian máy gồm thiết lập, mỗi cách đo một lần.}
 Số thao tác ước tính trong một năm, chưa quy đổi ra giờ làm.\par\vspace{.35cm}
 \centering
 \begin{tabular}{@{}lrrrr@{}}\toprule
@@ -179,41 +180,34 @@ ML, kiểm tra mỗi tuần & 53 & 77 & 155 & 173\\
 MLOps đầy đủ & 2 & \textbf{\color{lam}38} & 155 & \textbf{182}\\\bottomrule
 \end{tabular}\par\vspace{.4cm}\raggedright
 Mỗi lỗi cần 2 thao tác nếu kiểm tra theo tuần. Với MLOps, người phụ trách phải xem, sửa rồi chạy lại.\par\vspace{.25cm}
-\textbf{Phát lại 365 đêm} mất 20,4 giây khi chạy riêng ML, 347,7 giây với MLOps.
+\textbf{Phát lại 365 đêm} mất 20.4 giây khi chạy riêng ML, 347.7 giây với MLOps.
 \end{frame}
 
 \begin{frame}{Phần lớn thời gian phục hồi là chờ nhả khóa}\nguon{Ba lần ngắt ngay trước khi ghi trên bản sao PostgreSQL và kho mô phỏng S3. Chưa đo thời gian phục hồi trên AWS.}
 \begin{columns}[t,onlytextwidth]
-\column{.48\textwidth}\centering\so{902,4--908,9 giây}{Từ lúc bắt đầu diễn tập}
-\column{.48\textwidth}\centering\so{16,6--22,1 giây}{Từ lúc người vận hành gọi lại}
+\column{.48\textwidth}\centering\so{902.4--908.9 giây}{Từ lúc bắt đầu diễn tập}
+\column{.48\textwidth}\centering\so{16.6--22.1 giây}{Từ lúc người vận hành gọi lại}
 \end{columns}\vspace{.55cm}
 \textbf{Gọi lại ngay không tạo được dự báo.} Sau khi chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại, cả ba dự báo đều khớp.\par\vspace{.4cm}
-Nhóm truy được dữ liệu, mã nguồn và mô hình của mọi đêm trong hai năm. Mỗi năm, nhóm tính lại hai đêm cho từng cách và đều khớp.
+Nhóm truy được dữ liệu, mã nguồn và mô hình của mọi đêm với S1, B và C. Mỗi năm, nhóm tính lại hai đêm cho từng cách và đều khớp.
 \end{frame}
 
-\begin{frame}{Thử thêm Challenger vẫn cho cùng 1.022 dự báo}\nguon{Thử nghiệm cục bộ sau khi xem kết quả năm 2019. Chấm 364, 352 và 306 kỳ. Hai đối chứng là Champion và Huber định kỳ.}
-MAE tính bằng túi mỗi kỳ. So sánh trong cùng một cột.\par\vspace{.23cm}
+\begin{frame}{Dự báo tổng 7 và 30 ngày giúp gì?}\nguon{Phát lại năm 2019. Mốc so dùng trung bình 7 ngày gần nhất cho từng ngày tới. Các kỳ có thể chồng lấn.}
 \centering
+MAE của tổng dự báo tại cùng thời điểm phát hành (túi)\par\vspace{.4cm}
 \begin{tabular}{@{}lrrr@{}}\toprule
-Cách dự báo & 1 ngày & 7 ngày & 30 ngày\\\midrule
-Mặc định & 14,37 & 79,39 & 264,10\\
-Huber cố định & 14,25 & 71,51 & 221,51\\
-Huber huấn luyện lại mỗi 90 ngày & 14,34 & 70,28 & 221,07\\
-Chỉ so với Champion & 14,25 & 77,04 & 221,51\\
-Hai đối chứng, một Challenger & 14,25 & \textbf{71,74} & 221,51\\
-Hai đối chứng, tối đa 5 Challenger & 14,25 & \textbf{71,74} & 221,51\\\bottomrule
-\end{tabular}\par\vspace{.25cm}\raggedright
-\textbf{Trong 7 đợt, không Challenger nào thay được Champion.}\par
-Hệ thống hai lần tự quay về Huber định kỳ khi dự báo tuần.
+Kỳ dự báo & Số kỳ & Trung bình 7 ngày & Bloodcast\\\midrule
+7 ngày & 352 & 81.50 & 79.39\\
+30 ngày & 306 & 293.47 & \textbf{\color{lam}264.10}\\\bottomrule
+\end{tabular}\par\vspace{.55cm}\raggedright
+Sai số của từng ngày có thể bù nhau khi tính tổng.\par\vspace{.2cm}
+\textbf{Kỳ 30 ngày giảm khoảng 29 túi, kỳ 7 ngày giảm khoảng 2 túi.}
 \end{frame}
 
-\begin{frame}{Vẫn cần người đối chiếu số liệu mỗi tuần}\nguon{Khuyến nghị theo tiêu chí 2017--2018. Phối hợp hai cách kiểm tra là đề xuất từ thử nghiệm Huber, chưa đo công thực tế.}
-{\large\bfseries\color{lam}Giữ mô hình, kiểm tra mỗi tối và lưu căn cứ.}\par\vspace{.5cm}
-\textbf{Phân công người xử lý cảnh báo ngay trong tối.}\par
-Đề xuất giữ lượt đối chiếu thứ Hai để phát hiện lỗi không vượt ngưỡng.\par\vspace{.4cm}
-\textbf{Chỉ thêm bước mới khi đo được lợi ích.}\par
-Theo dõi độ rộng khi chỉnh khoảng và chi phí khi huấn luyện lại.\par\vspace{.45cm}
-Trên AWS, nhóm trình diễn MLOps cho ngày kế tiếp. Ba pipeline chạy thử cục bộ.
+\begin{frame}{Kiểm tra mỗi tối và giữ lịch rà soát tuần}\nguon{Chuỗi tiểu cầu công khai. Khuyến nghị S1 dựa trên 2017--2018. Việc giữ lịch rà soát tuần dựa trên thử nghiệm riêng.}
+{\large\bfseries\color{lam}Với chuỗi tiểu cầu này, quy trình đầy đủ phức tạp hơn mức cần thiết.}\par\vspace{.55cm}
+Huấn luyện lại và đổi mô hình có lúc giảm sai số, nhưng kết quả thiếu nhất quán.\par\vspace{.48cm}
+\textbf{Ưu tiên S1.} Phân công người xử lý cảnh báo trong tối và rà soát lại vào thứ Hai.
 \end{frame}
 
 \section*{Hỏi đáp}
@@ -221,25 +215,25 @@ Trên AWS, nhóm trình diễn MLOps cho ngày kế tiếp. Ba pipeline chạy t
 \textbf{Tiểu cầu công khai.} Zenodo ghi nhận 1\,460 ngày từ 01/01/2016 đến 31/12/2019. Mỗi ngày lấy tổng nhu cầu cấp cứu và thường.\par\vspace{.35cm}
 \centering
 \begin{tabular}{@{}llr@{}}\toprule
-Bắt đầu dự báo & Khoảng ngày có nhãn để học & Số mẫu ban đầu\\\midrule
+Bắt đầu dự báo & Khoảng huấn luyện ban đầu & Số mẫu ban đầu\\\midrule
 01/01/2017 & 30/01/2016 đến 31/12/2016 & 337\\
 01/01/2018 & 30/01/2016 đến 31/12/2017 & 702\\
 01/01/2019 & 30/01/2016 đến 31/12/2018 & \textbf{\color{lam}1\,067}\\\bottomrule
 \end{tabular}\par\vspace{.35cm}\raggedright
-29 ngày đầu chỉ tạo lịch sử cho biến trễ và trung bình trượt.\par\vspace{.15cm}
+Bốn lần học lại năm 2019 lần lượt dùng 1\,156, 1\,246, 1\,336 và 1\,426 mẫu.\par\vspace{.15cm}
 Ngày 01/03/2019 thiếu số thật. Nhóm chỉ dùng số điền tạm để tính biến.
 \end{frame}
 
-\begin{frame}{Khi học lại, nên giữ bao nhiêu lịch sử?}\hoidap{T4 và T4-B. Bảy mô hình khởi đầu, chạy liên tục từ 2017. Pinball sau chỉnh khoảng, 729 ngày trong 2018--2019.}
-\textbf{T4 bắt đầu với 337 mẫu.} Mỗi 90 ngày, nhóm học lại từ đầu, giữ toàn bộ mẫu hợp lệ hoặc chỉ lấy 337 ngày lịch gần nhất.\par\vspace{.4cm}
+\begin{frame}{Khi học lại, nên giữ bao nhiêu lịch sử?}\hoidap{Bảy mô hình khởi đầu, chạy liên tục từ 2017. Pinball sau chỉnh khoảng, 729 ngày trong 2018--2019.}
+\textbf{Bắt đầu với 337 mẫu.} Mỗi 90 ngày, nhóm học lại từ đầu, giữ toàn bộ mẫu hợp lệ hoặc chỉ lấy 337 ngày lịch gần nhất.\par\vspace{.4cm}
 \centering
 \begin{tabular}{@{}lrr@{}}\toprule
 Giữ toàn bộ lịch sử khi học lại & Giảm pinball (túi) & Khoảng tin cậy 95\%\\\midrule
 So với cửa sổ 337 ngày & \textbf{\color{lam}0.101} & $[0.056,\,0.148]$\\
-So với giữ nguyên mô hình & $0.012$ & $[-0.022,\,0.043]$\\\bottomrule
+So với giữ trọng số (S2) & $0.012$ & $[-0.022,\,0.043]$\\\bottomrule
 \end{tabular}\par\vspace{.4cm}\raggedright
 \textbf{\color{lam}Nếu học lại, nên giữ lịch sử.} Cửa sổ ngắn bỏ bớt cả những kỳ lễ cũ.\par\vspace{.2cm}
-Dòng đầu là so sánh mô tả. Dòng sau chưa đủ để khuyên học lại định kỳ.
+S2 cũng chỉnh khoảng. Chưa thấy học lại giúp thêm rõ rệt.
 \end{frame}
 
 \begin{frame}{Các mốc 90, 56 và 28 ngày dùng để làm gì?}\hoidap{Nghiên cứu nhịp học và ngưỡng năm 2018. Bloodcast, quy trình hiệu chỉnh và chạy song song.}
@@ -255,7 +249,7 @@ Chạy song song & 28 ngày mới có số thật & Xét thay mô hình\\\bottom
 \textbf{\color{lam}Vì sao phải chờ thêm 28 ngày?} Ứng viên đã thắng trên dữ liệu dùng để chọn nó. Nhóm cần xem nó còn thắng trên những ngày tiếp theo hay không.
 \end{frame}
 
-\begin{frame}{Khi nào chỉnh khoảng, học lại hay tinh chỉnh?}\hoidap{LSTM dự báo trực tiếp, thăm dò năm 2019. Pinball trước chỉnh khoảng. Tinh chỉnh giữ trọng số, học trên nhãn mới.}
+\begin{frame}{Khi nào chỉnh khoảng, học lại hay tinh chỉnh?}\hoidap{LSTM, năm 2019. Pinball trước chỉnh khoảng. Trung vị thời gian học trên một luồng CPU, chưa tính tạo biến và đăng ký mô hình.}
 \textbf{Trung vị còn sát, khoảng quá hẹp.} Thử chỉnh khoảng trước.\par\vspace{.3cm}
 \textbf{Sai số tăng kéo dài.} Kiểm tra dữ liệu, rồi so các cách cập nhật.\par\vspace{.35cm}
 \centering
@@ -265,45 +259,39 @@ Giữ bản đầu năm & 6.1464 & 116\\
 Học lại toàn bộ & 5.8524 & 102\\
 Tinh chỉnh & 5.8486 & 106\\\bottomrule
 \end{tabular}\par\vspace{.35cm}\raggedright
-\textbf{Tinh chỉnh giảm rất ít điểm và thêm 4 ngày vượt cận.} Chỉ thử khi mô hình hỗ trợ học tiếp và cần giảm chi phí học.
+\textbf{Thời gian học một mạng giảm từ 1.216 xuống 0.062 giây.}\par Pinball giảm 0.00375 túi nhưng thêm 4 ngày vượt cận trên.
 \end{frame}
 
 \begin{frame}{Biến nào khiến hệ thống mở một lượt thử?}\hoidap{Thử nghiệm riêng trên lịch 90 ngày. Đêm 28/10/2019. So 28 ngày gần nhất với 28 ngày cách 52 tuần.}
 \centering
 \begin{tabular}{@{}lrr@{}}\toprule
-Biến đầu vào & Khoảng cách phân phối & Độ nhạy dự báo (túi)\\\midrule
+Biến đầu vào & Thống kê KS & Độ nhạy dự báo (túi)\\\midrule
 \textbf{Mức nền 90 ngày} & 1.000 & \textbf{9.390}\\
 Nhiệt độ thấp nhất & 0.607 & 0.075\\
 Nhiệt độ cao nhất & 0.429 & 0.000\\\bottomrule
 \end{tabular}\par\vspace{.45cm}\raggedright
 Chỉ mức nền vượt cả hai ngưỡng hai lần liên tiếp. Pinball cũng tăng hơn 10\% so với giai đoạn khởi động.\par\vspace{.35cm}
-\textbf{Thắng 28 ngày chạy thử, rồi kém hơn ở 31 ngày sau.}\par
+\textbf{Pinball thấp hơn trong 28 ngày thử, cao hơn ở 31 ngày sau.}\par
 Chế độ thử ghi đề nghị để người phụ trách xem lại.
 \end{frame}
 
-\begin{frame}{Sau 57 kỳ, Challenger không còn dẫn đầu}\hoidap{Thử nghiệm ngày 17/08/2019. Cả hai lần đều tính từ kỳ đầu. 36 và 57 mốc lần lượt cho 6 và 9 tuần không chồng lấn.}
-Hệ thống thử cả Huber hạng 12 vì bản này dùng bộ đặc trưng khác.\par\vspace{.3cm}
+\begin{frame}{Khoảng tham khảo cho tổng được tính thế nào?}\hoidap{Kỳ 7 và 30 ngày cùng bắt đầu vào ngày mai. Độ phủ chỉ tính khi đã có khoảng dự báo.}
 \centering
-\begin{tabular}{@{}lrr@{}}\toprule
-MAE (túi/tuần) & Sau 36 kỳ & Sau 57 kỳ\\\midrule
-Champion & 37,25 & 49,11\\
-Huber định kỳ & 36,92 & 47,98\\
-Challenger & \textbf{36,72} & \textbf{48,12}\\
-Quyết định & Theo dõi thêm & Loại\\\bottomrule
-\end{tabular}\par\vspace{.3cm}\raggedright
-\textbf{Sau 36 kỳ, MAE chỉ thấp hơn Huber định kỳ 0,53\%.}\par
-Chưa đạt ngưỡng giảm trên 1\%. Sau 21 kỳ nữa, MAE đã cao hơn Huber định kỳ.
+\includegraphics[width=.80\linewidth]{web-nhieu-ky}\par\vspace{.35cm}
+\raggedright
+Mỗi kỳ cần ít nhất 60 sai số của các tổng đã có đủ dữ liệu thực tế.\par\vspace{.2cm}
+Độ phủ năm 2019 đạt \textbf{86.0\%} với kỳ 7 ngày và \textbf{79.3\%} với kỳ 30 ngày.
 \end{frame}
 
-\begin{frame}{Vì sao lợi ích của học lại có thể khác nhau?}\hoidap{Phân tích thăm dò trên tiểu cầu, 729 ngày, hồi quy phân vị và LightGBM. Đối chiếu định tính T10.}
+\begin{frame}{Vì sao lợi ích của học lại có thể khác nhau?}\hoidap{Phân tích thăm dò trên tiểu cầu, 729 ngày, hồi quy phân vị và LightGBM. Đối chiếu hồng cầu chỉ nêu định tính.}
 \textbf{Tiểu cầu, thử thêm sau khi chỉnh khoảng.} Mức nền cập nhật mỗi tối giúp dự báo bám theo nhu cầu dù hệ số không đổi.\par\vspace{.35cm}
 \centering
 \begin{tabular}{@{}lrr@{}}\toprule
 Cách dự báo & Học lại giảm pinball (túi) & Khoảng 95\%\\\midrule
-Dự báo thẳng & $0.068$ & $[0.026,\,0.116]$\\
-Dự báo phần lệch & $-0.008$ & $[-0.028,\,0.006]$\\\bottomrule
+Dự báo trực tiếp & $0.068$ & $[0.026,\,0.116]$\\
+Dự báo phần dư & $-0.008$ & $[-0.028,\,0.006]$\\\bottomrule
 \end{tabular}\par\vspace{.4cm}\raggedright
-\textbf{Hồng cầu tại bệnh viện.} Học lại giảm pinball rõ sau chỉnh khoảng. Chưa biết liệu mức nền có theo kịp hay quan hệ giữa các biến đã đổi.\par\vspace{.25cm}
+\textbf{Hồng cầu tại bệnh viện.} Học lại giảm rõ pinball sau chỉnh khoảng. Chưa có xác nhận cho phép công bố số liệu.
 \textbf{\color{lam}Muốn kết luận hai lợi ích khác nhau, cần so trực tiếp trên cùng thiết kế.}
 \end{frame}
 
@@ -317,7 +305,7 @@ Pinball, không thêm lỗi & \kq{vh2019/A/pinball} & \kq{vh2019/S1/pinball} & \
 Độ rộng (túi) & \kq{vh2019/A/rong} & \kq{vh2019/S1/rong} & \kq{vh2019/C/rong}\\\midrule
 Dự báo lệch khi thử lỗi & \kq{vh2019-loi/A/weekly/sai} & \textbf{\color{lam}\kq{vh2019-loi/S1/sai}} & \kq{vh2019-loi/C/sai}\\\bottomrule
 \end{tabular}\par\vspace{.35cm}\raggedright
-\textbf{\color{lam}Có người sửa ngay, cả 60 lỗi thử đều được chặn.}\par\vspace{.15cm}
+\textbf{\color{lam}Năm loại lỗi, 60 lần thử. Người trực sửa ngay trong tối.}\par\vspace{.15cm}
 Bản đầy đủ có khoảng rộng hơn. Mức giảm pinball chưa rõ. Không thể suy ra số túi tiết kiệm được từ số dự báo bị lệch.
 \end{frame}
 
@@ -345,27 +333,26 @@ Cung giả định & So với dự báo & Điều phối viên\\\midrule
 \textbf{\color{lam}Ngưỡng tăng 20\% chỉ để nhắc kiểm tra.} Trong 46 lần nhắc, có 33 lần nhu cầu thực tăng ít nhất 20\%. Còn 29 ngày tăng bị bỏ sót.
 \end{frame}
 
-\begin{frame}{Quy trình có dùng được cho chuỗi khác?}\hoidap{UCI Bike Sharing, năm 2012. Gradient Boosting học lại mỗi 28 ngày, chỉnh khoảng trên tối đa 56 sai số.}
-Lượt thuê xe trung bình tăng từ 3\,406 lên 5\,600 mỗi ngày.\par\vspace{.4cm}
-\centering
-\begin{tabular}{@{}lrrr@{}}\toprule
-Cách cập nhật & MAE (lượt) & Độ phủ & Độ rộng (lượt)\\\midrule
-Giữ nguyên & 1\,726 & 18.9\% & 1\,938\\
-Chỉ chỉnh khoảng & 1\,726 & 74.9\% & 5\,292\\
-Chỉ học lại & 858 & 60.1\% & 2\,293\\
-Cả hai & 858 & 77.6\% & 3\,074\\\bottomrule
-\end{tabular}\par\vspace{.4cm}\raggedright
-\textbf{Chỉnh khoảng giữ nguyên sai số trung vị.} Học lại giúp cập nhật mức nhu cầu. Mới thử các bước dự báo và giám sát trên một chuỗi ngoài ngành.
-\end{frame}
-\begin{frame}{Sai số tăng chưa đủ để kết luận có drift}\hoidap{Huber một ngày. Mỗi chuỗi có 9 lượt thay đổi và 3 lượt đối chiếu. Các lượt dài 90 ngày, có thể chồng lấn.}
-Khi nào sai số khiến hệ thống xét lại mô hình?\par\vspace{.3cm}
+\begin{frame}{Học lại giúp bao nhiêu trên dữ liệu xe đạp?}\hoidap{Thăm dò trên UCI Bike Sharing. Gradient Boosting học từ năm 2011, dự báo từng ngày năm 2012. MAE tính bằng lượt thuê.}
 \centering
 \begin{tabular}{@{}lrr@{}}\toprule
-Số lượt có xét lại & Tiểu cầu & Thuê xe\\\midrule
-Thay đổi nhu cầu đến 30\% & 5/9 & 8/9\\
-\textbf{Giữ dữ liệu gốc} & \textbf{2/3} & \textbf{2/3}\\\bottomrule
-\end{tabular}\par\vspace{.4cm}\raggedright
-Trong các lượt có xét lại sau khi nhu cầu đổi, thời gian trung vị đến lần xét đầu là 50 ngày trên tiểu cầu và 20 ngày trên dữ liệu thuê xe.\par\vspace{.3cm}
-\textbf{Cả 1.620 dự báo sau thay đổi đều trùng với Huber giữ nguyên trọng số.}
+Cách dự báo & Giữ trọng số & Học lại mỗi 28 ngày\\\midrule
+Dự báo trực tiếp & 1\,726.44 & 858.19\\
+Dự báo phần dư & 838.99 & \textbf{\color{lam}810.55}\\\bottomrule
+\end{tabular}\par\vspace{.5cm}\raggedright
+Chỉ lấy trung bình 7 ngày đã đạt MAE \textbf{847.85 lượt}.\par\vspace{.35cm}
+Với phần dư, học lại giảm thêm 28.44 lượt mỗi ngày. Riêng quý I, sai số tăng.
+\end{frame}
+\begin{frame}{Kiểm tra tự động có thay được rà soát tuần?}\hoidap{Thử nghiệm Huber trên tiểu cầu năm 2019. Mỗi lỗi theo dõi 7 dự báo. Lệch so với lượt không lỗi. Thiếu khi chờ sửa.}
+\centering
+48 lỗi giả lập, 336 lượt cần dự báo\par\vspace{.35cm}
+\begin{tabular}{@{}lrr@{}}\toprule
+Cách xử lý & Lệch & Thiếu\\\midrule
+Chỉ rà soát thứ Hai & 190 & 0\\
+Chỉ sửa ngay theo cảnh báo & 88 & 0\\
+Có cảnh báo, chờ thứ Hai mới sửa & 88 & 143\\
+Sửa ngay và rà soát thứ Hai & \textbf{\color{lam}47} & 0\\\bottomrule
+\end{tabular}\par\vspace{.42cm}\raggedright
+Người rà soát được giả định tìm đủ lỗi còn sót.
 \end{frame}
 \end{document}

@@ -104,7 +104,7 @@
   <text x="459" y="626" class="head">Khi nào giữ bản cũ?</text>
   <text x="459" y="646">Dự báo mới không hợp lệ hoặc</text>
   <text x="459" y="666">độ lệch trung bình trên 28 ngày</text>
-  <text x="459" y="686">vượt ngưỡng (≈ 2,596 túi).</text>
+  <text x="459" y="686">vượt ngưỡng (≈ 2.596 túi).</text>
 </g>
 <path class="arrow" d="M404 631H443"/>
 <path class="arrow" d="M203 700V721"/>
