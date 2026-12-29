@@ -25,6 +25,7 @@ SPANS = (1, *HORIZONS)
 CADENCE = 90
 MARGIN = 0.01
 WINDOWS = (0, 90, 180, 337, 365)
+MAX_TRIALS = 5
 FOLDS = 6
 BLOCK = 14
 # Every model includes weekly seasonality. Other groups are evaluated jointly.
@@ -160,6 +161,34 @@ def spec(model):
     return {k: v for k, v in model.items() if k not in ("weights", "nodes")}
 
 
+def _shortlist(data, h, champion, ranking, baseline):
+    """Choose the top eligible recipe, then prefer new families, feature sets and windows."""
+    remaining = [(i, r) for i, r in enumerate(ranking, 1) if r["mae"] < baseline * (1 - MARGIN)]
+    seen = {k: set() for k in ("kind", "features", "window")}
+    trials = []
+    while remaining and len(trials) < MAX_TRIALS:
+        # max keeps validation order among equal diversity scores.
+        rank, recipe = max(remaining, key=lambda item: sum(item[1][k] not in seen[k] for k in seen))
+        remaining.remove((rank, recipe))
+        try:
+            model = fit(
+                data,
+                h,
+                data[0].index[-1],
+                recipe["kind"],
+                recipe["features"],
+                recipe["window"],
+                champion if recipe["update"] == "fine_tune" else None,
+            )
+        except InsufficientLabels:
+            recipe["ineligible"] = "insufficient_labels"
+            continue
+        trials.append(dict(model, update=recipe["update"], rank=rank))
+        for key, values in seen.items():
+            values.add(recipe[key])
+    return trials
+
+
 def propose(data, h, champion):
     """Rank training recipes on identical untouched folds; retain the frozen incumbent on ties."""
     frame, y = data
@@ -168,7 +197,7 @@ def propose(data, h, champion):
     start = max(pd.Timestamp(champion["cutoff"]) + DAY, cutoff - 365 * DAY)
     actual = actual.loc[start:]
     if len(actual) < FOLDS * BLOCK:
-        return {"decision": "insufficient_history"}, None
+        return {"decision": "insufficient_history"}, []
     starts = np.linspace(0, len(actual) - BLOCK, FOLDS, dtype=int)
     blocks = [actual.iloc[i : i + BLOCK] for i in starts]
     actual = pd.concat(blocks)
@@ -207,40 +236,22 @@ def propose(data, h, champion):
         )
     baseline = float(np.mean(abs(predict(champion, frame.loc[actual.index], h) - actual.to_numpy())))
     if not scores:
-        return {"decision": "insufficient_history"}, None
-    trial = None
+        return {"decision": "insufficient_history"}, []
     ranking = sorted(scores, key=lambda r: r["mae"])
-    for best in ranking:
-        if best["mae"] >= baseline * (1 - MARGIN):
-            break
-        try:
-            trial = fit(
-                data,
-                h,
-                cutoff,
-                best["kind"],
-                best["features"],
-                best["window"],
-                champion if best["update"] == "fine_tune" else None,
-            )
-        except InsufficientLabels:
-            # Recent gaps can make a short window unusable even after all folds passed.
-            best["ineligible"] = "insufficient_labels"
-            continue
-        trial["update"] = best["update"]
-        break
+    trials = _shortlist(data, h, champion, ranking, baseline)
     return {
-        "decision": "shadow" if trial else "keep",
+        "decision": "shadow" if trials else "keep",
+        "ranks": [m["rank"] for m in trials],
         "baseline": baseline,
         "ranking": ranking,
         "validation_n": len(actual),
         "fold_starts": [str(b.index[0].date()) for b in blocks],
         "validation_first": str(actual.index[0].date()),
         "validation_last": str(actual.index[-1].date()),
-    }, trial
+    }, trials
 
 
-def shadow_verdict(rows, h):
+def shadow_verdict(rows, h, *, count=1, final=False):
     """Each row holds an origin and signed errors for Champion, scheduled Huber and Challenger."""
     if len(rows) < max(28, 2 * h):
         return None
@@ -248,7 +259,7 @@ def shadow_verdict(rows, h):
     for i, row in enumerate(rows):
         if not disjoint or pd.Timestamp(row[0]) >= pd.Timestamp(rows[disjoint[-1]][0]) + h * DAY:
             disjoint.append(i)
-    if len(disjoint) < 6:
+    if len(disjoint) < (9 if final else 6):
         return None
     errors = np.array([r[1:] for r in rows])
     mae = np.abs(errors).mean(axis=0)
@@ -256,15 +267,23 @@ def shadow_verdict(rows, h):
     # Resample paired, non-overlapping totals. This is a screening rule, not a significance test.
     subset = np.abs(errors[disjoint])
     gap = subset[:, 2:] - subset[:, :2]
-    draws = np.random.default_rng(42).integers(len(gap), size=(2000, len(gap)))
-    upper = np.quantile(gap[draws].mean(axis=1), 0.95, axis=0)
+    draws = np.random.default_rng(42).integers(len(gap), size=(10000, len(gap)))
+    # Budget both controls and both looks for the full original cohort, even after attrition.
+    quantile = 1 - 0.05 / (count * 2 * 2)
+    upper = np.quantile(gap[draws].mean(axis=1), quantile, axis=0)
     checks = {
         "margin": bool(mae[2] < min(mae[:2]) * (1 - MARGIN)),
         "bias": bool(abs(bias[2]) <= min(abs(bias[:2]))),
         "uncertainty": bool(max(upper) < 0),
     }
+    action = "reject"
+    if all(checks.values()):
+        action = "promote"
+    elif not final and mae[2] < min(mae[:2]):
+        action = "extend"
     return {
-        "action": "promote" if all(checks.values()) else "reject",
+        "action": action,
+        "quantile": quantile,
         "n": len(rows),
         "disjoint": len(disjoint),
         "checks": checks,
@@ -274,6 +293,56 @@ def shadow_verdict(rows, h):
         "bias": bias.tolist(),
         "upper_gap": upper.tolist(),
     }
+
+
+def _judge(state, h):
+    trials, rows = state["challengers"], state["shadow"]
+    extension = state.get("extension")
+    if extension and len(rows) < extension["after"]:
+        return None
+    count = extension["count"] if extension else state.get("cohort_size", len(trials))
+    outcomes = []
+    for model in trials:
+        rank = str(model["rank"])
+        matched = [[day, old, ref, errors[rank]] for day, old, ref, errors in rows]
+        result = shadow_verdict(matched, h, count=count, final=bool(extension))
+        if result is None:
+            return None
+        outcomes.append(dict(result, candidate=spec(model)))
+    passed = [i for i, r in enumerate(outcomes) if r["action"] == "promote"]
+    if passed:
+        winner = min(passed, key=lambda i: (outcomes[i]["challenger_mae"], trials[i]["rank"]))
+        state.update(previous=state["champion"], champion=trials[winner])
+        for i, result in enumerate(outcomes):
+            if i != winner and result["action"] != "reject":
+                result["action"] = "superseded"
+        action = "promote"
+    else:
+        active = [model for model, r in zip(trials, outcomes) if r["action"] == "extend"]
+        action = "extend" if active else "reject"
+        if active:
+            state["extension"] = {"count": count, "after": len(rows) + max(14, 3 * h)}
+            state["challengers"] = active
+    return {"action": action, "look": 2 if extension else 1, "n": len(rows), "outcomes": outcomes}
+
+
+def _clear_trials(state):
+    state.update(challengers=[], shadow=[])
+    state.pop("extension", None)
+    state.pop("cohort_size", None)
+    state.pop("challenger", None)
+
+
+def _upgrade(state):
+    """Preserve an in-flight single trial and the forecasts it issued before the upgrade."""
+    old = state.pop("challenger", None)
+    if old:
+        state["challengers"] = [dict(old, rank=1)]
+        state["shadow"] = [[day, err, ref, {"1": other}] for day, err, ref, other in state["shadow"]]
+        for row in state["pending"]:
+            if row.get("candidate") == old["cutoff"]:
+                row["others"] = {"1": row["other"]}
+    state.setdefault("challengers", [])
 
 
 def _degradation(pairs, h):
@@ -305,16 +374,18 @@ def _advance(data, h, prior, mode, paused):
             "shadow": [],
             "review": str(first.date()),
             "recent": [],
-            "challenger": None,
+            "challengers": [],
         }
     audit = {}
-    champ, trial = state["champion"], state["challenger"]
+    champ = state["champion"]
     guarded = mode == "adaptive"
     if guarded and "scheduled" not in state:
         # Pre-upgrade shadow pairs lack the contemporaneous control and signed errors.
         state["shadow"] = []
         state["monitor"] = []
         state["scheduled"] = champ if not prior else fit(data, h, first, "huber", "recent", 0)
+    _upgrade(state)
+    trials = state["challengers"]
     if guarded and not paused and (first - pd.Timestamp(state["scheduled"]["cutoff"])).days >= CADENCE:
         state["scheduled"] = fit(data, h, first, "huber", "recent", 0)
     due = first - h * DAY
@@ -331,26 +402,25 @@ def _advance(data, h, prior, mode, paused):
             if guarded and "scheduled" in row:
                 control = row["scheduled"] - float(value)
                 state["monitor"] = (state["monitor"] + [[abs(error), abs(control)]])[-2 * max(14, h) :]
-                if trial and row.get("candidate") == trial["cutoff"]:
-                    state["shadow"].append([row["first"], error, control, row["other"] - float(value)])
+                if trials and row.get("candidate") == trials[0]["cutoff"]:
+                    errors = {rank: total - float(value) for rank, total in row["others"].items()}
+                    state["shadow"].append([row["first"], error, control, errors])
     state["errors"] = [r for r in state["errors"] if pd.Timestamp(r[0]) >= first - PAST * DAY]
     if guarded and not paused:
         verdict = _degradation(state["monitor"], h)
         if verdict:
             verdict["replaced"] = spec(champ)
             state.update(previous=champ, champion=state["scheduled"], review=str(first.date()))
-        elif trial:
-            verdict = shadow_verdict(state["shadow"], h)
-            if verdict:
-                verdict["candidate"] = spec(trial)
-                if verdict["action"] == "promote":
-                    state.update(previous=champ, champion=trial)
+            verdict["cancelled"] = [spec(m) for m in trials]
+        elif trials:
+            verdict = _judge(state, h)
         if verdict:
             audit["verdict"] = verdict
-            if verdict["action"] != "reject":
+            if verdict["action"] in ("rollback", "promote"):
                 _reset_monitor(state)
-            state.update(challenger=None, shadow=[])
-            champ, trial = state["champion"], None
+            if verdict["action"] != "extend":
+                _clear_trials(state)
+            champ, trials = state["champion"], state["challengers"]
     age = (first - pd.Timestamp(state["review"])).days
     if mode == "scheduled" and not paused and age >= CADENCE:
         state["champion"] = champ = fit(data, h, first, "huber", "recent", 0)
@@ -363,15 +433,31 @@ def _advance(data, h, prior, mode, paused):
             scheduled_total=pending["scheduled"],
             scheduled_cutoff=state["scheduled"]["cutoff"],
         )
-    if trial:
-        pending.update(other=int(predict(trial, frame.tail(1), h)[0]), candidate=trial["cutoff"])
+    totals = {}
+    for model in trials:
+        try:
+            totals[str(model["rank"])] = int(predict(model, frame.tail(1), h)[0])
+        except (ValueError, KeyError, IndexError, TypeError, ArithmeticError) as exc:
+            # A broken shadow must not displace the serving model or relax the other tests.
+            state.setdefault("cohort_size", len(trials))
+            audit.setdefault("failed_trials", []).append({"rank": model["rank"], "error": type(exc).__name__})
+            LOG.exception("Horizon %d dropped Challenger rank %d", h, model["rank"])
+    if len(totals) != len(trials):
+        trials = state["challengers"] = [m for m in trials if str(m["rank"]) in totals]
+        if not trials:
+            _clear_trials(state)
+    if trials:
+        pending.update(others=totals, candidate=trials[0]["cutoff"])
+        audit["challengers"] = [dict(spec(m), total=totals[str(m["rank"])]) for m in trials]
+        audit["extended"] = "extension" in state
+        audit["shadow_total"] = audit["challengers"][0]["total"]
     state["pending"].append(pending)
     recent = state["recent"]
     reason = None
     if (
         guarded
         and not paused
-        and not trial
+        and not trials
         and "verdict" not in audit
         and (first - pd.Timestamp(champ["cutoff"])).days >= FOLDS * BLOCK + h
     ):
@@ -384,14 +470,12 @@ def _advance(data, h, prior, mode, paused):
     state.setdefault("catalog", list(KINDS))
     audit.update(
         champion=spec(champ),
-        challenger=spec(trial) if trial else None,
+        challenger=spec(trials[0]) if trials else None,
         matched=len(state["shadow"]),
         raw=raw,
         review=reason,
         completed=len(state["errors"]),
     )
-    if trial:
-        audit["shadow_total"] = pending["other"]
     if state.pop("selection", None) is not None:
         audit["selection"] = prior["selection"]
     return state, audit
@@ -435,7 +519,7 @@ def issue(data, previous, fallback, mode="adaptive", paused=False, workers=3):
 
 
 def review(data, state, plan, workers=3):
-    """Only the top eligible recipe enters shadow, starting at the next issue."""
+    """Launch a matched cohort at the next issue, after committing the current forecast."""
     due = [h for h in SPANS if plan["periods"][str(h)].get("review")]
     if not due:
         return {}
@@ -464,7 +548,7 @@ def review(data, state, plan, workers=3):
             catalog=list(KINDS),
             review=str(data[0].index[-1].date()),
             selection=report,
-            challenger=candidate,
+            challengers=candidate or [],
         )
     return changes
 
@@ -508,10 +592,9 @@ def rollback(store, h, *, operator, reason):
             raise ValueError("No previous Champion for this horizon")
         lane.update(
             champion=lane.pop("previous"),
-            challenger=None,
-            shadow=[],
             review=st["last_run_day"],
         )
+        _clear_trials(lane)
         _reset_monitor(lane)
         lane["selection"] = {
             "decision": "rollback",

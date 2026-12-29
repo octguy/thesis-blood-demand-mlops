@@ -346,13 +346,39 @@ def _adaptive_outlook(plan: dict, first: pd.Timestamp) -> None:
             if "scheduled_total" in row:
                 st.caption(f'Huber huấn luyện lại mỗi 90 ngày dự báo {_bags(row["scheduled_total"])} túi '
                            f'· mốc huấn luyện {row["scheduled_cutoff"]}.')
-            if trial := row.get("challenger"):
+            for failed in row.get("failed_trials", []):
+                st.warning(f'Đã dừng Challenger hạng {failed["rank"]} do lỗi dự báo.')
+            if trials := row.get("challengers"):
+                phase = "Đang kéo dài thử nghiệm" if row["extended"] else "Đang chạy thử"
+                st.caption(f'{phase} · {len(trials)} Challenger · đã đối chiếu {row["matched"]} kỳ.')
+                st.dataframe([{
+                    "Hạng": r["rank"], "Challenger": names[r["kind"]], "Đặc trưng": features[r["features"]],
+                    "Lịch sử": f'{r["window"]} ngày' if r["window"] else "Toàn bộ",
+                    "Dự báo (túi)": r["total"],
+                } for r in trials], hide_index=True)
+            elif trial := row.get("challenger"):
                 st.caption(f'Challenger {names[trial["kind"]]} / {features[trial["features"]]} · đã đối chiếu {row["matched"]} kỳ.')
             if verdict := row.get("verdict"):
                 if verdict["action"] == "rollback":
                     st.write("Tự động chuyển về Huber theo lịch. MAE của Champion cao hơn trên 10% ở cả hai giai đoạn.")
                     for i, (active, control) in enumerate(verdict["blocks"], 1):
                         st.caption(f'Giai đoạn {i} · Champion {active:.2f} · Huber theo lịch {control:.2f} túi.')
+                    if cancelled := verdict.get("cancelled"):
+                        st.caption(f'Đã dừng chạy thử {len(cancelled)} Challenger.')
+                elif outcomes := verdict.get("outcomes"):
+                    first_result = outcomes[0]
+                    st.caption(f'Lần xét {verdict["look"]} · {first_result["disjoint"]} kỳ không chồng lấn '
+                               f'trong {verdict["n"]} kỳ. MAE của Champion {first_result["champion_mae"]:.2f}, '
+                               f'Huber theo lịch {first_result["scheduled_mae"]:.2f} túi.')
+                    decisions = {"reject": "Loại", "extend": "Chạy thêm", "promote": "Thay Champion",
+                                 "superseded": "Đã chọn ứng viên khác"}
+                    checks = {"margin": "MAE", "bias": "Độ lệch", "uncertainty": "Độ bất định"}
+                    st.dataframe([{
+                        "Hạng": r["candidate"]["rank"], "Challenger": names[r["candidate"]["kind"]],
+                        "MAE (túi)": round(r["challenger_mae"], 2),
+                        "Chưa đạt": ", ".join(checks[k] for k, ok in r["checks"].items() if not ok) or "—",
+                        "Quyết định": decisions[r["action"]],
+                    } for r in outcomes], hide_index=True)
                 else:
                     st.write("Đổi Champion" if verdict["action"] == "promote" else "Giữ Champion",
                              f'· MAE của Champion {verdict["champion_mae"]:.2f}, '

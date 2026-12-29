@@ -26,7 +26,7 @@ def comparisons(scores):
         draws = contiguous_block_indices(
             pd.DatetimeIndex(errors.index), max(14, h), 10000, np.random.default_rng(42)
         )
-        for other in ("current", "fixed", "scheduled", "single_control"):
+        for other in ("current", "fixed", "scheduled", "single_control", "one_challenger"):
             diff = (errors[other] - errors["adaptive"]).to_numpy()
             low, high = np.quantile(diff[draws].mean(axis=1), [0.025, 0.975])
             yield {"h": h, "reference": other, "gain": diff.mean(), "low": low, "high": high}
@@ -47,6 +47,52 @@ def weekly_windows(y, scores):
                 np.testing.assert_array_equal(forecast, group.forecast)
             errors.extend(abs(forecast - group.actual.to_numpy()))
         yield {"window_days": window or "all", "n": len(errors), "mae": np.mean(errors)}
+
+
+def trial_history(events):
+    """One row per actual shadow entry, retaining both looks and unfinished trials."""
+    trials = {}
+    for event in events:
+        h, date = event["h"], event["date"]
+        proposal = event.get("proposal") or {}
+        for rank in proposal.get("ranks", []):
+            recipe = proposal["ranking"][rank - 1]
+            trials[h, date, rank] = dict(
+                h=h, cutoff=date, rank=rank, **recipe, first_check=None, final_check=None, action="pending"
+            )
+        verdict = event.get("verdict") or {}
+        for outcome in verdict.get("outcomes", []):
+            model = outcome["candidate"]
+            trial = trials[h, model["cutoff"], model["rank"]]
+            check = "first_check" if verdict["look"] == 1 else "final_check"
+            trial[check] = date
+            trial["action"] = outcome["action"]
+            trial[f"{check}_mae"] = outcome["challenger_mae"]
+        for model in verdict.get("cancelled", []):
+            trials[h, model["cutoff"], model["rank"]].update(action="rollback", final_check=date)
+    return pd.DataFrame(trials.values())
+
+
+def august_shortlist(y, scores, events):
+    """Post-hoc replay of every eligible weekly recipe, including those outside the shortlist."""
+    cutoff = pd.Timestamp("2019-08-17")
+    proposal = next(e["proposal"] for e in events if e["date"] == "2019-08-17" and e["h"] == "7")
+    data = horizons.design(y, cutoff)
+    weeks = scores[(scores.h == 7) & (scores["first"] > "2019-08-17")]
+    weeks = weeks.pivot(index="first", columns="mode", values="error").iloc[:57]
+    origins = pd.DatetimeIndex(weeks.index)
+    frame, _ = horizons.design(y, origins[-1])
+    actual = y.rolling(7).sum().shift(-6).loc[origins].to_numpy()
+    assert len(actual) == 57 and np.isfinite(actual).all()
+    for rank, recipe in enumerate(proposal["ranking"], 1):
+        if recipe["mae"] >= (1 - horizons.MARGIN) * proposal["baseline"]:
+            continue
+        assert recipe["update"] != "fine_tune"  # This cohort contains only fresh fits.
+        model = horizons.fit(data, 7, cutoff, recipe["kind"], recipe["features"], recipe["window"])
+        errors = abs(horizons.predict(model, frame.loc[origins], 7) - actual)
+        yield dict(rank=rank, selected=rank in proposal["ranks"], **recipe,
+                   mae_36=errors[:36].mean(), mae_57=errors.mean(),
+                   scheduled_36=weeks.scheduled.iloc[:36].mean(), scheduled_57=weeks.scheduled.mean())
 
 
 def run(csv, database, output, workers):
@@ -95,6 +141,7 @@ def run(csv, database, output, workers):
             )
             assert len(updates) == sum(bool(r.get("review")) for r in plan["periods"].values())
             for h, row in plan["periods"].items():
+                assert not row.get("failed_trials"), row
                 assert "error" not in row and row["total"] == sum(plan["daily"][: int(h)]), row
                 if row["review"] or row.get("verdict"):
                     events.append(
@@ -138,14 +185,14 @@ def run(csv, database, output, workers):
                 )
     scores = pd.DataFrame(rows)
     # Frozen predictions only enter scoring after the entire replay.
-    control = pd.read_csv(
-        Path(__file__).resolve().parents[1] / "reports/thesis_study/exploratory/horizons/single_control.csv"
-    )
+    root = Path(__file__).resolve().parents[1] / "reports/thesis_study/exploratory/horizons"
     actuals = scores[scores["mode"] == "adaptive"][["first", "h", "actual"]].reset_index(drop=True)
-    pd.testing.assert_frame_equal(control[actuals.columns], actuals)
-    assert (control["mode"] == "single_control").all()
-    control["error"] = (control.forecast - control.actual).abs()
-    scores = pd.concat([scores, control], ignore_index=True)
+    for mode in ("single_control", "one_challenger"):
+        control = pd.read_csv(root / f"{mode}.csv")
+        pd.testing.assert_frame_equal(control[actuals.columns], actuals)
+        assert (control["mode"] == mode).all()
+        control["error"] = (control.forecast - control.actual).abs()
+        scores = pd.concat([scores, control], ignore_index=True)
     summary = scores.groupby(["h", "mode"]).agg(
         n=("error", "size"),
         mae=("error", "mean"),
@@ -165,6 +212,10 @@ def run(csv, database, output, workers):
     summary.to_csv(output / "summary.csv", float_format="%.6f")
     pd.DataFrame(costs).to_csv(output / "timing.csv", index=False)
     (output / "events.json").write_text(json.dumps(events, allow_nan=False, indent=2) + "\n")
+    trial_history(events).to_csv(output / "challengers.csv", index=False, float_format="%.6f")
+    pd.DataFrame(august_shortlist(y, scores, events)).to_csv(
+        output / "august_shortlist.csv", index=False, float_format="%.6f"
+    )
     print(summary.to_string())
     for e in events:
         print(e["date"], e["h"], e["reason"], e["verdict"] or e["proposal"]["decision"])

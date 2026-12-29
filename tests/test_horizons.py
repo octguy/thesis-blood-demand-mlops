@@ -165,11 +165,11 @@ def test_sustained_degradation_falls_back_to_live_control(history):
     later = hz.design(history, T + 95 * DAY)
     state["7"]["pending"] = []
     frozen, _ = hz.issue(later, state, FALLBACK, paused=True)
-    assert frozen["7"]["champion"] == before and frozen["7"]["challenger"]
+    assert frozen["7"]["champion"] == before and frozen["7"]["challengers"]
     restored, plan = hz.issue(later, frozen, FALLBACK)
     lane = restored["7"]
     assert lane["champion"] == lane["scheduled"] != before
-    assert lane["previous"] == before and lane["challenger"] is None
+    assert lane["previous"] == before and not lane["challengers"]
     assert plan["periods"]["7"]["verdict"]["action"] == "rollback"
     assert hz._degradation([[11, 10]] * 14 + [[20, 10]] * 14, 7) is None
     assert hz._degradation([[20, 10]] * 59, 30) is None
@@ -220,3 +220,90 @@ def test_replay_matches_public_controls():
     assert (shadow.challenger < shadow.actual).all()
     for name, mode in [("champion", "single_control"), ("scheduled", "scheduled")]:
         np.testing.assert_array_equal((shadow[name] - shadow.actual).abs(), weekly.loc[shadow.index, mode])
+
+
+def test_diverse_shortlist_still_requires_validation_margin(history):
+    data = hz.design(history, T)
+    champ = hz.fit(data, 7, T, "huber", "recent", 0)
+    recipes = [
+        ("ridge", "recent", 0),
+        ("ridge", "recent", 337),
+        ("tree", "trend", 180),
+        ("huber", "week", 90),
+        ("ridge", "trend", 365),
+        ("tree", "week", 365),
+    ]
+    ranking = [
+        {"kind": kind, "features": features, "window": window, "mae": i, "update": "alternative"}
+        for i, (kind, features, window) in enumerate(recipes, 1)
+    ]
+    trials = hz._shortlist(data, 7, champ, ranking, 10)
+    assert [m["rank"] for m in trials] == [1, 3, 4, 2, 5]
+    assert len(hz._shortlist(data, 7, champ, ranking, 3)) == 2
+
+
+def test_extend_keeps_original_correction_and_rejects_after_one_extra_look():
+    state = {"challengers": [{"rank": 4}, {"rank": 7}], "shadow": []}
+    for i in range(36):
+        state["shadow"].append([str((T + i * DAY).date()), 10, 8, {"4": 15, "7": 12 if i % 7 == 0 else 1}])
+    first = hz._judge(state, 7)
+    assert [r["action"] for r in first["outcomes"]] == ["reject", "extend"]
+    assert state["challengers"] == [{"rank": 7}]
+    assert state["extension"] == {"count": 2, "after": 57}
+    for i in range(36, 57):
+        assert hz._judge(state, 7) is None
+        state["shadow"].append([str((T + i * DAY).date()), 10, 8, {"7": 12 if i % 7 == 0 else 1}])
+    final = hz._judge(json.loads(json.dumps(state)), 7)
+    assert final["look"] == 2 and final["action"] == "reject"
+    assert final["outcomes"][0]["quantile"] == first["outcomes"][1]["quantile"] == 0.99375
+
+
+def test_only_one_winner_and_pending_rows_keep_identity(history):
+    state, _ = hz.issue(hz.design(history, T), {}, FALLBACK)
+    lane = state["7"]
+    models = [dict(lane["champion"], cutoff="2018-12-31", rank=k) for k in (1, 4, 2)]
+    lane.update(
+        challengers=models,
+        shadow=[[str((T - d * DAY).date()), 10, 9, {"1": 3, "4": 1, "2": 1}] for d in range(36, 0, -1)],
+    )
+    frozen, plan = hz.issue(hz.design(history, T + DAY), state, FALLBACK, paused=True)
+    assert len(plan["periods"]["7"]["challengers"]) == 3
+    assert set(frozen["7"]["pending"][-1]["others"]) == {"1", "2", "4"}
+    updated, plan = hz.issue(hz.design(history, T + 2 * DAY), json.loads(json.dumps(frozen)), FALLBACK)
+    assert updated["7"]["champion"] == models[2]
+    assert not updated["7"]["challengers"] and not updated["7"]["shadow"]
+    outcomes = plan["periods"]["7"]["verdict"]["outcomes"]
+    assert [r["action"] for r in outcomes] == ["superseded", "superseded", "promote"]
+
+
+def test_one_failed_trial_preserves_the_champion_and_correction(history):
+    state, _ = hz.issue(hz.design(history, T), {}, FALLBACK)
+    lane = state["7"]
+    lane["challengers"] = [
+        dict(lane["champion"], rank=1, features="broken"),
+        dict(lane["champion"], rank=4),
+    ]
+    updated, plan = hz.issue(hz.design(history, T + DAY), state, FALLBACK)
+    assert updated["7"]["champion"] == lane["champion"]
+    assert updated["7"]["cohort_size"] == 2
+    row = plan["periods"]["7"]
+    assert row["failed_trials"] == [{"rank": 1, "error": "KeyError"}]
+    assert row["challengers"][0]["rank"] == 4 and "error" not in row
+
+
+def test_public_shadow_history_is_consistent():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "reports/thesis_study/exploratory/horizons"
+    trials = pd.read_csv(root / "challengers.csv")
+    assert trials.groupby(["h", "cutoff"]).size().max() <= hz.MAX_TRIALS
+    assert not trials.duplicated(["h", "cutoff", "rank"]).any()
+    audit = pd.read_csv(root / "august_shortlist.csv").set_index("rank")
+    cohort = trials[trials.cutoff == "2019-08-17"].set_index("rank")
+    assert set(cohort.index) == set(audit.index[audit.selected])
+    np.testing.assert_allclose(cohort.first_check_mae, audit.loc[cohort.index, "mae_36"])
+    extended = cohort[cohort.final_check.notna()]
+    assert len(extended)
+    np.testing.assert_allclose(extended.final_check_mae, audit.loc[extended.index, "mae_57"])
+    totals = pd.read_csv(root / "scores.csv").pivot(index=["first", "h"], columns="mode", values="forecast")
+    np.testing.assert_array_equal(totals.adaptive, totals.one_challenger)
