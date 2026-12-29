@@ -510,6 +510,11 @@ def load_context(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
     received.limit_rows(ops, pcfg["source"])
+    if "multi_horizon" in ops and (
+        not isinstance(ops["multi_horizon"], bool) or not ops.get("policy")
+        or pcfg["source"]["name"] != "zenodo_platelet" or ops["target_series"] != "platelet_total"
+    ):
+        raise ValueError("multi_horizon requires a boolean and the public platelet_total policy")
     if "feature_drift" in ops and (
         ops["feature_drift"] not in ("observe", "trial") or not ops.get("daily_feed")
         or not ops.get("policy") or pcfg["source"]["name"] != "zenodo_platelet"
@@ -998,6 +1003,12 @@ def run_day(ctx: Context, T) -> dict:
     # Prefect can retry on the same connection after an inference or training error.
     with ctx.store.write():
         out = _run_day(ctx, T)
+    if work := out.pop("_horizon_review", None):
+        from . import horizons
+        try:
+            horizons.after_commit(ctx.store, *work)
+        except Exception:  # noqa: BLE001 - a committed forecast must not be retried
+            night_log.exception("Horizon search failed after publication; keeping existing Champions")
     _warn_missing_traces(ctx, T)
     return out
 
@@ -1445,6 +1456,10 @@ def _run_day(ctx: Context, T) -> dict:
             )
 
     plan = None if ctx.study_protocol else outlook.issue(ctx, T, out["champion"])
+    horizon_review = None
+    if plan and ctx.ops.get("multi_horizon") and evidence.public(ctx):
+        from . import horizons
+        horizon_review = horizons.nightly(ctx, T, plan, st)
     step("write")
     if ctx.inference_trace_destination is not None:
         # Export the traces before the commit: a night killed after it is not run again, so nobody could make them later.
@@ -1541,6 +1556,7 @@ def _run_day(ctx: Context, T) -> dict:
     return {
         "date": str(T.date()),
         "forecasts": out,
+        **({"_horizon_review": horizon_review} if horizon_review else {}),
         "alerts": todays_alerts,
         "events": new_events,
     }

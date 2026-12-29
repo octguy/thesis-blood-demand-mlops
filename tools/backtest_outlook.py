@@ -12,7 +12,7 @@ from bloodcast.ops.outlook import HORIZONS
 from bloodcast.reliability import DAY
 
 
-def replay(csv: Path, work: Path):
+def replay(csv: Path, work: Path, *, multi_horizon=False):
     work.mkdir(parents=True, exist_ok=False)
     os.environ.update(
         BLOODCAST_STORE_URL="", BLOODCAST_STORE_DIR=str(work), BLOODCAST_DIRECT="1",
@@ -24,6 +24,8 @@ def replay(csv: Path, work: Path):
     from bloodcast.ops import daily, policies, received
 
     ops = yaml.safe_load(Path("configs/public/ops_zenodo_prod2019.yaml").read_text())
+    if multi_horizon:
+        ops["multi_horizon"] = True
     pipe = yaml.safe_load(Path(ops["pipeline_config"]).read_text())
     pipe["source"]["path"] = str(csv)
     ops["pipeline_config"] = str(work / "pipe.yaml")
@@ -86,8 +88,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("work", type=Path, help="new directory outside the repository")
+    parser.add_argument("--multi-horizon", action="store_true", help="also issue the adaptive planning forecasts")
     args = parser.parse_args()
-    actual, plans = replay(args.csv.resolve(), args.work.resolve())
+    actual, plans = replay(args.csv.resolve(), args.work.resolve(), multi_horizon=args.multi_horizon)
     for n in HORIZONS:
         frame = pd.DataFrame(scores(actual, plans, n))
         frame.to_csv(args.work / f"{n}.csv", index=False)

@@ -314,7 +314,65 @@ def month_page(name: str, days: pd.DataFrame, mode: str = "light") -> str:
 {_days_table(days)}</div>"""
 
 
+def _adaptive_outlook(plan: dict, first: pd.Timestamp) -> None:
+    st.markdown("**Dự báo trực tiếp theo từng tầm · Thử nghiệm**")
+    st.caption("Ba mô hình dự báo tổng nhu cầu từ cùng một ngày. Kết quả ở đây độc lập với thẻ dự báo chính và gợi ý vận động hiến.")
+    names = {"huber": "Huber", "tree": "Cây quyết định", "ridge": "Ridge"}
+    features = {"week": "Theo thứ", "recent": "Gần đây", "trend": "Xu hướng"}
+    rows = []
+    for h, row in plan["periods"].items():
+        model = row.get("champion")
+        bounds = f'{_bags(row["lower"])} – {_bags(row["upper"])}' if "lower" in row else "Chưa đủ dữ liệu"
+        rows.append({
+            "Tầm dự báo": f"{h} ngày",
+            "Đến hết": (first + (int(h) - 1) * rel.DAY).strftime("%d/%m/%Y"),
+            "Tổng": _bags(row["total"]),
+            "Khoảng dự báo 80%": bounds,
+            "Champion": names[model["kind"]] if model else "Dự phòng",
+            "Bộ đặc trưng": features[model["features"]] if model else "—",
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    with st.expander("Xem quyết định và dự báo từng ngày"):
+        st.caption("Theo thứ dùng thứ trong tuần và nhu cầu cách 7 ngày. Gần đây thêm hôm qua và trung bình 7, 28 ngày. "
+                   "Xu hướng thêm tháng và trung bình 28, 56 ngày vào bộ Theo thứ.")
+        for h, row in plan["periods"].items():
+            if "error" in row:
+                st.warning(f"{h} ngày · Nhánh này gặp lỗi, dùng tổng dự phòng sau khi đối chiếu với tầm ngắn hơn.")
+                continue
+            m = row["champion"]
+            window = f'{m["window"]} ngày' if m["window"] else "toàn bộ lịch sử"
+            st.write(f'{h} ngày · {names[m["kind"]]} / {features[m["features"]]} · {window} · '
+                     f'{m["samples"]} nhãn từ {m["first"]} đến {m["last"]}.')
+            if trial := row.get("challenger"):
+                st.caption(f'Challenger {names[trial["kind"]]} / {features[trial["features"]]} · đã đối chiếu {row["matched"]} kỳ.')
+            if verdict := row.get("verdict"):
+                st.write("Đổi Champion" if verdict["action"] == "promote" else "Giữ Champion",
+                         f'· MAE {verdict["champion_mae"]:.2f} và {verdict["challenger_mae"]:.2f} túi.')
+            if selection := row.get("selection"):
+                if ranking := selection.get("ranking"):
+                    st.caption(f'MAE của Champion trên 42 mốc gần nhất: {selection["baseline"]:.2f} túi. '
+                               'Ba phương án có MAE thấp nhất trong lần xét vừa qua:')
+                    method = {"refit": "Huấn luyện lại", "fine_tune": "Fine-tuning", "alternative": "Cấu hình khác"}
+                    st.dataframe([{
+                        "Mô hình": names[r["kind"]], "Đặc trưng": features[r["features"]],
+                        "Lịch sử": "337 ngày" if r["window"] else "Toàn bộ",
+                        "Cập nhật": method[r["update"]], "MAE (túi)": round(r["mae"], 2),
+                    } for r in ranking[:3]], hide_index=True)
+                elif selection["decision"] == "rollback":
+                    st.caption("Đã khôi phục Champion trước đó.")
+                else:
+                    st.caption("Chưa đủ 42 mốc để so sánh.")
+        st.caption("Các ngày sau ngày đầu là phần phân bổ theo thứ trong tuần để khớp tổng 7 và 30 ngày.")
+        st.dataframe(pd.DataFrame({"Ngày": pd.date_range(first, periods=30).strftime("%d/%m/%Y"),
+                                   "Số túi": plan["daily"]}), hide_index=True)
+
+
 def _outlook(plan: dict, first: pd.Timestamp) -> None:
+    if plan.get("adaptive") and st.radio(
+        "Cách lập kế hoạch", ["Hiện hành", "Mô hình riêng cho 1, 7 và 30 ngày"], horizontal=True,
+    ) != "Hiện hành":
+        _adaptive_outlook(plan["adaptive"], first)
+        return
     cards = []
     for n in HORIZONS:
         period = plan["periods"][str(n)]
