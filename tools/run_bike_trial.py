@@ -1,5 +1,6 @@
 """One-day-ahead transfer trial on UCI Bike Sharing. Print aggregate results only."""
 
+import argparse
 import hashlib
 import io
 from urllib.request import urlopen
@@ -10,7 +11,7 @@ import pandas as pd
 
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.evaluate import interval_metrics, pinball_daily
-from bloodcast.features import build_features
+from bloodcast.features import BASELINE_COLUMNS, build_features
 from bloodcast.models import quantile_model_spec
 from bloodcast.ops import calibration, monitor
 
@@ -34,9 +35,14 @@ def demand(archive: bytes) -> pd.Series:
     return y
 
 
-def forecasts(frame, every):
+def forecasts(frame, every, *, anchor=None):
     spec = quantile_model_spec(
-        {"kind": "gradient_boosting", "params": {"random_state": 0}}, QUANTILES
+        {
+            "kind": "gradient_boosting",
+            "params": {"random_state": 0},
+            "target_anchor": anchor,
+        },
+        QUANTILES,
     )
     out = rolling_origin_quantiles(frame, spec, START, every)
     raw = out[QUANTILES].to_numpy()
@@ -83,11 +89,36 @@ def trial(y):
     for schedule, every in [("fixed", len(actual)), ("refit_28d", 28)]:
         raw, served = forecasts(frame, every)
         for bounds, predictions in [("raw", raw), ("cqr_56d", served)]:
-            rows.append({"schedule": schedule, "bounds": bounds, **metrics(actual, predictions)})
+            rows.append(
+                {"schedule": schedule, "bounds": bounds, **metrics(actual, predictions)}
+            )
     return pd.DataFrame(rows)
 
 
+def point_comparison(y):
+    """Separate the effect of a moving target anchor from the refit schedule."""
+    frame = build_features(y, None, {})
+    actual = y.loc[START:]
+    predictors = {
+        name: frame.loc[actual.index, col] for name, col in BASELINE_COLUMNS.items()
+    }
+    for target, anchor in [("direct", None), ("residual", "roll_mean_7")]:
+        for schedule, every in [("fixed", len(actual)), ("refit_28d", 28)]:
+            raw, _ = forecasts(frame, every, anchor=anchor)
+            predictors[f"{target}_{schedule}"] = raw[:, 1]
+    errors = pd.DataFrame(predictors, index=actual.index).sub(actual, axis=0).abs()
+    scores = errors.groupby(errors.index.quarter).mean().T.add_prefix("q")
+    scores.insert(0, "mae", errors.mean())
+    return scores.rename_axis("method").reset_index()
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--point", action="store_true", help="Compare point forecasts by quarter"
+    )
+    args = parser.parse_args()
     with urlopen(URL, timeout=30) as response:
         series = demand(response.read())
-    print(trial(series).to_csv(index=False, float_format="%.6f"), end="")
+    results = point_comparison(series) if args.point else trial(series)
+    print(results.to_csv(index=False, float_format="%.6f"), end="")
