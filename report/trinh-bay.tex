@@ -58,7 +58,7 @@ Cùng mô hình, tự kiểm tra mỗi tối & \kq{vh2018-chot-loi/S1/sai} & \te
 \ket{Số dự báo bị lệch trong 60 lần gây lỗi mỗi năm, với người sửa ngay khi phát hiện. Một lỗi có thể ảnh hưởng nhiều ngày.}
 \ket{\textbf{Phản ví dụ năm 2018.} Gõ 4 thành 40 lọt qua kiểm tra. Học lại khiến lỗi kéo dài.}}
 {Thử năm loại lỗi dữ liệu, mục 5.14 và 6.4 của khóa luận.}
-{Nhóm em phát lại cùng dữ liệu hai lần, một lần đúng và một lần có lỗi. Nhóm đếm dự báo bị thay đổi giữa hai lượt của cùng một cách chạy. Năm 2019, từ 228 lượt sai xuống 0 là lợi ích của việc phát hiện và sửa sớm. Nếu người của bên ML cũng kiểm tra mỗi tối thì lợi thế này mất đi. Nếu không có người sửa, hệ thống có thể phải dừng phát hành. Phép thử chưa dùng quy tắc hỏi lại khi tổng thấp hơn một phần năm mức thường.}
+{Nhóm em phát lại cùng dữ liệu hai lần, một lần đúng và một lần có lỗi. Nhóm đếm dự báo bị thay đổi giữa hai lượt của cùng một cách chạy. Năm 2019, từ 228 lượt sai xuống 0 là lợi ích của việc phát hiện và sửa sớm. Nếu người của bên ML cũng kiểm tra mỗi tối thì lợi thế này mất đi. Nếu không có người sửa, hệ thống có thể phải dừng phát hành. Bảng trên chưa tính bước hỏi lại khi tổng dưới một phần năm mức thường. Khi thử riêng bộ đọc có bước này, hệ thống chặn 17 trong 18 tệp lỗi. Tráo hai cột nhu cầu vẫn lọt vì tổng giữ nguyên.}
 
 \cau{Khi dữ liệu đúng, dự báo có sát hơn không?}
 {Chưa thấy sai số giảm rõ. Độ phủ tăng nhờ nới khoảng.}
@@ -117,7 +117,7 @@ Nhiệt độ cao nhất & 26.68 → 30.21 & 0.429 & 0.000\\}
 \ket{Cùng biến phải đạt cả hai ngưỡng qua hai tuần liên tiếp. Pinball 28 ngày cũng phải xấu đi trên 10\%.}
 \ket{\textbf{Chế độ thử chỉ đề nghị xem xét.} Chưa bật mặc định.}}
 {Hai cửa sổ 28 ngày cách nhau 52 tuần. Ngưỡng khoảng cách 0.40 và độ nhạy 0.5 túi.}
-{Nhóm đo khoảng cách lớn nhất giữa hai hàm phân phối thực nghiệm, rồi thay riêng từng cột bằng số cùng thứ năm trước để xem ba phân vị đổi bao nhiêu. Tối này pinball gốc 4.499 vượt ngưỡng 4.351. Chỉ thử khi đủ điểm cùng phiên bản, không trùng lịch học hay lượt thử khác. Trong sáu lượt mở thêm, một bản thắng sau 28 ngày nhưng lại kém hơn 0.054 túi trên 31 ngày tiếp. Tín hiệu chọn biến để điều tra, không tự xác định nguyên nhân hay thay siêu tham số.}
+{Nhóm đo khoảng cách lớn nhất giữa hai hàm phân phối thực nghiệm, rồi thay riêng từng cột bằng số cùng thứ năm trước để xem ba phân vị đổi bao nhiêu. Tối này pinball gốc 4.499 vượt ngưỡng 4.351. Chỉ thử khi đủ điểm cùng phiên bản, không trùng lịch học hay lượt thử khác. Trong sáu lượt mở thêm, một bản thắng sau 28 ngày nhưng lại kém hơn 0.054 túi trên 31 ngày tiếp. Khi chọn lại biến theo lịch, pinball tăng 0.020 túi. Chọn lại theo cảnh báo chưa có lợi rõ. Nhóm theo dõi từng biến để điều tra và giữ nguyên bộ đầu vào.}
 
 \cau{Khi nào huấn luyện lại, khi nào tinh chỉnh?}
 {Nếu chỉ khoảng quá hẹp, hãy thử chỉnh hai cận trước.}
@@ -175,7 +175,7 @@ Thiếu 10 so với trung vị.\\[4pt]
 \textbf{108 túi} → chưa đề xuất.
 \end{columns}}
 {Mô phỏng trên dữ liệu công khai. Không kết nối kho thực, không liên hệ người hiến.}
-{Em mở Xem ngày khác và chọn 12/10/2019. Dự báo tăng 32.4\% so với thứ Bảy trước. Ở phần mô phỏng, em nhập 80 và xác nhận. Người phụ trách cần xem hạn dùng, lịch tiếp nhận và thời gian xử lý trước khi cân nhắc vận động. Em bỏ xác nhận và thử 100, rồi 108. Mức 100 vẫn cách cận trên 8 túi. Ngay ở 108, nhu cầu vẫn có thể vượt khoảng. Chọn 19/10, dự báo giảm nên ô nhập không hiện.}
+{Trong 363 ngày chấm được, thẻ cần kiểm tra có MAE cao hơn, nhưng tỷ lệ vượt cận trên chỉ 8.2\% so với 11.0\% ở nhóm không cảnh báo. Em mở Xem ngày khác và chọn 12/10/2019. Dự báo tăng 32.4\% so với thứ Bảy trước. Ở phần mô phỏng, em nhập 80 và xác nhận. Người phụ trách cần xem hạn dùng, lịch tiếp nhận và thời gian xử lý trước khi cân nhắc vận động. Em bỏ xác nhận và thử 100, rồi 108. Mức 100 vẫn cách cận trên 8 túi. Ngay ở 108, nhu cầu vẫn có thể vượt khoảng. Chọn 19/10, dự báo giảm nên ô nhập không hiện.}
 
 \cau{Vì sao dùng ngưỡng tăng 20\% để nhắc kiểm tra?}
 {20\% là mức minh họa. Hạ ngưỡng giảm bỏ sót, tăng nhắc sai.}
@@ -196,10 +196,10 @@ Bước & Điều kiện chuyển tiếp\\\midrule
 GitHub Actions & Kiểm thử, dựng ảnh, chạy thử và quét Trivy\\
 GHCR → Amazon ECR & Đối chiếu mã ảnh, giữ nguyên bản đã kiểm tra\\
 ECS trên EC2 & Chờ dịch vụ ổn định trước khi đổi tác vụ đêm\\
-EventBridge → Fargate & 20:00 giờ Việt Nam, ghi PostgreSQL và sao lưu S3\\}
+EventBridge → Fargate & 20:00 và dự phòng 20:30, ghi PostgreSQL, sao lưu S3\\}
 \ket{Trong 24 lỗi cài thử, kiểm thử bắt 19, kiểm tra cấu hình bắt thêm 4. Một lỗi ánh xạ nhiệt độ chỉ lộ khi chạy đêm.}}
-{Cấu hình đến 28/12/2026. Thay lịch gọi cần áp dụng Terraform riêng. Lượt dự phòng 20:30 chưa bật trên AWS.}
-{Ở máy cục bộ, nhóm dùng Docker Compose, SQLite và Prefect. Trên AWS, dữ liệu ở RDS và trang nhập chưa triển khai. Khi đưa bản mới lên ECS, nếu dịch vụ chưa ổn định thì chưa cập nhật tác vụ đêm. Nếu bước sau lỗi, hai bên có thể lệch phiên bản. Vì vậy phải kiểm tra từng container và kết quả của lượt đêm. Nhóm chạy đầy đủ quy trình để trình diễn MLOps, không có bằng chứng rằng cấu hình này dự báo tốt hơn.}
+{AWS phát hành dự báo đầu tiên theo lịch ngày 28/12/2026. Lượt 20:30 bỏ qua nếu đã ghi dự báo.}
+{Thay lịch gọi cần áp dụng Terraform riêng. Trên máy nhóm dùng Docker Compose, SQLite và Prefect. Trên AWS, dữ liệu ở RDS và trang nhập chưa triển khai. Khi đưa bản mới lên ECS, nếu dịch vụ chưa ổn định thì chưa cập nhật tác vụ đêm. Nếu bước sau lỗi, hai bên có thể lệch phiên bản. Vì vậy phải kiểm tra từng container và kết quả của lượt đêm. Nhóm chạy đầy đủ quy trình để trình diễn MLOps, không có bằng chứng rằng cấu hình này dự báo tốt hơn.}
 
 \cau{Hệ thống mở rộng được đến đâu?}
 {Với 732 ngày lịch sử, độ trễ tăng mà thông lượng không tăng.}

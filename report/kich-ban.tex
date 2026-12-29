@@ -77,7 +77,7 @@ Khi thêm bước chỉnh khoảng, độ phủ lên \so{vh2019/S2/phu} phần t
 \trang{8}{Khi số liệu sai}{90 giây}
 Nếu chưa thấy khác biệt khi số liệu đúng, kiểm tra số liệu có đáng làm không? Để trả lời, nhóm thử riêng từng lỗi trên bản sao. Mỗi tháng, nhóm lần lượt thử thiếu ngày, trùng ngày, số âm, gõ thừa một chữ số 0 và ghi 0 vào ô trống. Mỗi lần thử đều có một lượt không lỗi để đối chiếu. Chỉ cần dự báo khác đi là nhóm tính một lần. Con số trong bảng là tổng qua các lần thử, không phải số ngày khác nhau trong năm.
 
-\lam{Đọc cột 2019 trước. Bảng dùng quy tắc cũ, trước khi thêm kiểm tra tổng thấp ngày 28/12.}
+\lam{Đọc cột 2019 trước. Phép thử này chưa tính bước hỏi lại khi tổng dưới $1/5$ mức nền.}
 Năm 2019, nếu có người kiểm tra mỗi tuần thì có \so{vh2019-loi/A/weekly/sai} dự báo bị lệch. Khi có người sửa ngay trong tối, kiểm tra tự động mỗi tối chặn được mọi lỗi đã đưa vào. Nếu có người kiểm tra mỗi tối trước khi dự báo thì lợi thế đó mất đi. Nếu chờ đến thứ Hai mới trả lời, hệ thống có thể để thiếu dự báo trong lúc chờ.
 
 Năm 2018, gõ 4 thành 40 vẫn lọt. Khi chỉ kiểm tra mỗi tối, số sai nằm trong mức nền nên làm lệch \so{vh2018-chot-loi/one zero too many/S1/sai} dự báo. Bản đầy đủ học lại từ số sai nên lệch \so{vh2018-chot-loi/one zero too many/C/sai} dự báo. Riêng 12 lần thử gõ thừa số 0, cộng độ lệch tuyệt đối của trung vị thì kiểm tra mỗi tuần lệch \so{vh2018-chot-loi/one zero too many/A/lech} túi, kiểm tra mỗi tối lệch \so{vh2018-chot-loi/one zero too many/S1/lech} túi và bản đầy đủ lệch \so{vh2018-chot-loi/one zero too many/C/lech} túi.
@@ -108,7 +108,7 @@ Nếu được hỏi vì sao có một dự báo cụ thể, em có thể tìm l
 
 Tìm được hồ sơ và tính lại con số là hai việc khác nhau. Nhóm chọn hai đêm mỗi cách mỗi năm để tính lại và đều khớp. Trên AWS, tác vụ đêm chạy riêng trên Fargate, còn trang dự báo đọc kết quả đã lưu. Vì thế thêm người xem không đòi hỏi chạy lại mô hình. Tốc độ phát lại cũng chưa cho biết có thể phục vụ bao nhiêu người cùng lúc.
 
-Trong một phép thử riêng trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay chưa có dự báo. Sau khi sửa mã, người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại thủ công. Cả ba lần đều cho dự báo khớp. Đây là diễn tập có kịch bản, chưa đo thời gian phục hồi trên AWS.
+Trong một phép thử riêng trên bản sao, nhóm ngắt tiến trình ngay trước khi ghi. Gọi lại ngay chưa có dự báo. Người vận hành chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại thủ công. Cả ba lần đều cho dự báo khớp. Đây là diễn tập có kịch bản, chưa đo thời gian phục hồi trên AWS.
 
 \clearpage
 \trang{13}{Từ ngày mai đến tổng nhu cầu 7 hoặc 30 ngày}{55 giây}
@@ -209,7 +209,7 @@ Nhóm dùng lại các hàm tạo biến, dự báo, hiệu chỉnh, chấm đi�
 
 \hoi{Vì sao chọn khoảng 80\%?}{Đó là mục tiêu nhóm quy ước. Các mức khác đã thử cũng có độ phủ gần mục tiêu riêng. Chưa có căn cứ để chọn duy nhất một mức.}
 
-\hoi{Vì sao trang không cho biết khi nào nên tin dự báo?}{Đếm số ngày vượt cận trên gần đây chưa cho thấy khả năng báo trước ngày vượt tiếp theo. Cùng trung vị, chỉ cần chỉnh độ rộng là số ngày cảnh báo đã có thể thay đổi.}
+\hoi{Cảnh báo có báo trước thiếu hàng không?}{Trong 363 ngày có điểm của bản đầy đủ, MAE khi cần kiểm tra là 19.15 túi so với 12.38 khi chưa có cảnh báo. Tỷ lệ vượt cận trên lại là 8.2\% so với 11.0\%. Cảnh báo mô tả sai số đã xảy ra. Để biết có thiếu hàng còn cần nguồn cung thực.}
 
 \hoi{Nếu khoảng tin cậy chứa 0 thì sao?}{Vẫn có thể bỏ sót một lợi ích nhỏ. Nhóm chưa đủ dữ liệu để phân biệt hai cách. Các ngày gần nhau có thể liên quan nên nhóm lấy mẫu lại theo khối ngày, ghép cặp trên cùng ngày.}
 
@@ -240,7 +240,7 @@ Nhóm dùng lại các hàm tạo biến, dự báo, hiệu chỉnh, chấm đi�
 \hoi{Lấy trung bình các mô hình được không?}{Chưa phân biệt được với bản đầy đủ khởi đầu bằng hồi quy phân vị. Đổi lại, phải chạy cả bảy mô hình mỗi tối. (T3)}
 \hoi{Vì sao phải đo lại lợi ích của học lại?}{Với mức nền tự cập nhật, lợi ích trên tiểu cầu chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Chưa biết nguyên nhân khác biệt. (T5, T10)}
 \hoi{Không có lỗi thì sao?}{Trong kịch bản năm 2019 không đưa lỗi vào, bản đầy đủ bớt 51 thao tác so với kiểm tra mỗi tuần. (T7)}
-\hoi{Phản ứng sớm hơn có giúp không?}{Chưa thấy dự báo tiểu cầu cải thiện rõ. (T11)}
+\hoi{Phản ứng sớm hơn có giúp không?}{Có 33 lượt học thêm do cảnh báo, chưa thấy dự báo cải thiện rõ. Ba trong tám đợt tăng không có cảnh báo mới. (T11)}
 \hoi{Bộ biến có ổn định?}{Thử đủ 64 tổ hợp cho mỗi mô hình. Đổi năm chọn từ 2017 sang 2018, cả bảy mô hình đều đổi bộ. Chọn lại theo lịch còn kém bản đầy đủ khi gộp hai năm. (T12)}
 \hoi{Thử bật, tắt riêng từng phần?}{Qua tám tổ hợp, chỉnh khoảng giúp độ phủ trung bình gần mục tiêu hơn. Chưa phần nào giảm pinball rõ. (T2)}
 \hoi{Có lỗi phần mềm nào lọt qua?}{Trong 24 lỗi cài thử, kiểm thử hành vi bắt trước 19 lỗi, đối chiếu cấu hình bắt thêm 4, còn một lỗi đến đêm chạy mới bị chặn. (T8)}
@@ -248,13 +248,13 @@ Nhóm dùng lại các hàm tạo biến, dự báo, hiệu chỉnh, chấm đi�
 \hoi{Còn Random Forest và Prophet?}{Random Forest dự báo lệch có điểm thấp hơn bản đầy đủ năm 2019, khoảng chênh lệch chứa 0. Prophet có điểm cao hơn bản đầy đủ cả hai năm. Đây là so sánh mô tả. (G15)}
 \hoi{Mô hình học sẵn lớn hơn thì sao?}{Small và Base được thêm sau khi xem Tiny. Chưa phân biệt được với bản đầy đủ. Chưa loại trừ việc đã gặp chuỗi này khi học trước. (G6)}
 \hoi{ARIMAX có hội tụ?}{Bản gốc không hội tụ. Khi chuẩn hóa biến và dùng SARIMAX, mọi lượt đều hội tụ, chưa thấy điểm khác rõ với bản cũ hay bản đầy đủ. (G15, kiểm tra bổ sung)}
-\hoi{Tệp sai vẫn được nhận?}{Có, 2 trong 20 tệp thử. Bản sửa đã gộp vào \texttt{main} ngày 28/12, hỏi khi tổng dưới $1/5$ mức thường và không đoán tuần thiếu. Tráo D1 và D2 vẫn lọt. (G8)}
+\hoi{Tệp sai vẫn được nhận?}{Chạy lại G8 với bộ đọc hiện hành, hai tệp hợp lệ được đọc đúng, 17/18 tệp lỗi bị chặn. Tráo D1 và D2 vẫn lọt vì tổng giữ nguyên.}
 \hoi{Chưa thử gì?}{SVR, TBATS, CatBoost, học Transformer từ đầu, thử tải trên AWS và kiểm tra trên năm mới.}
 \hoi{Khởi động tháng 1 có lợi?}{Chưa thấy lợi thế rõ so với trung bình các lịch còn lại. Các lịch dùng chung dữ liệu. (G5)}
 \hoi{Có dùng thông tin tương lai?}{Đổi nhu cầu và thời tiết từ ngày dự báo trở đi không làm đổi kết quả tại 17 mốc thử. Phép thử không bao quát bước chọn biến và thông số. (G9)}
 \hoi{Khôi phục có đủ dữ liệu?}{Khi dừng ghi, cả hai bản thử giữ đủ nội dung trong phạm vi sao lưu. Cần cấp lại cấu hình bên ngoài. Chưa thử trên AWS. (G14)}
 \hoi{AWS đã chạy ổn định?}{Chưa kết luận. Kế hoạch thu nhật ký kéo dài đến hết 26/01/2027. (O1)}
-\hoi{Nếu tiến trình bị ngắt thì AWS có tự gọi lại trong tối?}{Lần gọi lúc 20:30 có trong cấu hình nhưng chưa bật trên AWS ngày 28/12. Trong diễn tập, người vận hành gọi lại. (O2)}
-\hoi{Chỉ đọc hướng dẫn cũ có đủ?}{Cả hai tác nhân cần đọc mã để làm lại năm 2018. Chỉ một làm được năm 2019 sau khi tự gắn nhãn trên bản mã khác bản khóa. (O3a)}
+\hoi{AWS có tự gọi lại?}{Có lượt 20:30 từ 28/12. Nếu đã ghi dự báo thì bỏ qua. Ba lần diễn tập trên bản sao dùng lệnh gọi thủ công. (O2)}
+\hoi{Người khác có tái lập được không?}{Cả hai tác nhân cần đọc mã để làm lại năm 2018. Chỉ một làm lại được 2019 với nhãn tự tạo. Chưa kiểm tra độc lập bằng đúng nhãn gốc. (O3a)}
 \hoi{Hồ sơ hệ thống giúp trả lời đúng hơn?}{Mỗi bên đúng 14/15 câu. Dùng tệp của chương trình đơn giản nhanh hơn và ít bước hơn. Hệ thống cung cấp thêm căn cứ về nguồn gốc dự báo. (O3b)}
 \end{document}

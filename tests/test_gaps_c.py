@@ -12,7 +12,7 @@ import gaps_c_files as files
 import gaps_c_future as future
 import run_gaps_c as tool
 
-from bloodcast.ops import policies
+from bloodcast.ops import policies, received
 from bloodcast.validate import DataValidationError
 
 
@@ -57,11 +57,21 @@ def test_reject_or_preserve_input(source, name):
     pd.testing.assert_frame_equal(altered, clean)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Weekday reconstruction shifts a whole missing week")
-def test_report_the_missing_week(source):
-    with pytest.raises(policies.UnknownDays) as stop:
+def test_missing_week_requires_reconciliation(source):
+    with pytest.raises(received.MissingWeeks, match="thiếu 7 dòng"):
         ingest(source, "missing_7")
-    assert stop.value.days == list(pd.date_range("2018-06-05", periods=7))
+
+
+def test_cut_digit_below_lower_limit_requires_confirmation(source):
+    spec, content = source
+    spec["path"].write_bytes(content["clean"])
+    raw = pd.read_csv(spec["path"])
+    raw.index = pd.date_range("2018-04-01", files.LAST)
+    raw.loc[files.LAST, ["D1", "D2"]] = [1, 21]
+    case = spec, dict(files.cases(raw))
+    ingest(case, "clean")
+    with pytest.raises(policies.UnusualValue):
+        ingest(case, "cut_digit")
 
 
 def test_suffix_starts_at_target_including_weather(source, tmp_path):

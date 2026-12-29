@@ -2,6 +2,21 @@
 
 Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc.
 
+## Tra kết quả trong khóa luận
+
+[Bản đầy đủ](../report/bao-cao.pdf) gồm kết quả theo giao thức, các phép kiểm tra độ bền và thử nghiệm thăm dò. [Slide bảo vệ](../report/slides.pdf) có [kịch bản 15 phút](../report/kich-ban.pdf). [Bộ 15 câu hỏi](../report/trinh-bay.pdf) có [lời trình bày riêng](../report/loi-trinh-bay.pdf).
+
+| Nội dung | Mục trong khóa luận | Căn cứ |
+|---|---|---|
+| Nguồn, ngày cắt, chọn biến và thông số | 5.1–5.12 | [Căn cứ](so-can-cu.md), [bảng nghiên cứu](../reports/thesis_study/) |
+| ML và MLOps khi đầu vào đúng, sai hoặc đến muộn | 5.13–5.16, 6.1–6.6 | [Nghiên cứu một ngày](giao-thuc-2019-v2.md), [tái lập](tai-lap.md) |
+| Tổ hợp, độ nhạy, sức phát hiện, chi phí và khoảng dự báo | 6.7–6.9 | [T1–T12](ket-qua-kiem-tra-do-ben.md), [mức nền và phần lệch](khac-biet-giua-hai-chuoi.md) |
+| Khởi động vào các tháng khác nhau, mô hình thống kê, học sẵn và học từ đầu | 6.8.4 | [G5, G6](ket-qua-bo-sung-B.md), [G15](ket-qua-bo-sung-E.md) |
+| Chất lượng đầu vào, thông tin tương lai, sao lưu | 6.9.2–6.9.3 | [G8 với bộ đọc hiện hành](../reports/thesis_study/exploratory/ingestion.csv), [G9](../reports/thesis_study/gaps/C/), [G14](ket-qua-bo-sung-D.md) |
+| Triển khai, tải, khôi phục và truy vết | 4.5–4.6, 6.9, phụ lục A | [AWS](../infra/ecs/README.md), [đo tải](ha-tang-va-kha-nang-mo-rong.md), [O1–O3](ket-qua-kiem-tra-do-ben.md) |
+| Giao diện, cảnh báo và điều phối | 4.2, 6.5, 6.10 | [Nhiều kỳ](du-bao-nhieu-ky.md), [phát lại và mô phỏng](demo-su-dung-du-bao.md) |
+| Phát hiện biến thay đổi, cập nhật mô hình và ứng dụng ngoài ngành | 6.11–6.12 | [Dịch chuyển](dich-chuyen-dac-trung.md), [tinh chỉnh](hoc-lai-va-tinh-chinh.md), [thuê xe](thu-tren-chuoi-khac.md) |
+
 ## Vận hành hệ thống
 
 | Bạn muốn | Đọc |
@@ -20,7 +35,7 @@ Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc
 | Tìm một thí nghiệm trong MLflow | [mlflow-huong-dan.md](mlflow-huong-dan.md); các quyết định: [mlflow-plan.md](mlflow-plan.md) |
 | Đọc kết quả kiểm tra độ bền, thử lỗi phần mềm, phục hồi và truy vết | [ket-qua-kiem-tra-do-ben.md](ket-qua-kiem-tra-do-ben.md) |
 | So các tháng bắt đầu và các mốc dự báo, kể cả Chronos-Bolt | [Kết quả G5 và G6](ket-qua-bo-sung-B.md) |
-| Xem các tệp sai lọt qua và kiểm tra rò rỉ dữ liệu tương lai | [Kết quả G8 và G9](ket-qua-bo-sung-C.md) |
+| Kiểm tra tệp đầu vào và rò rỉ dữ liệu tương lai | [Kiểm tra bộ đọc](tai-lap.md#kiểm-tra-tệp-với-bộ-đọc-đang-vận-hành), [kết quả về dữ liệu tương lai](ket-qua-bo-sung-C.md) |
 | Kiểm tra nội dung sau khi khôi phục bản sao | [Kết quả G14](ket-qua-bo-sung-D.md) |
 | Chạy lại các nghiên cứu | [nghien-cuu.md](nghien-cuu.md) |
 | Tự tính bảng 4a và 4b, dựng năm Production không cần Docker hoặc kiểm tra gói bằng chứng | [tai-lap.md](tai-lap.md) |
@@ -47,7 +62,7 @@ Các giao thức ghi quy tắc và những thay đổi sau khi khóa. Nhóm lậ
 
 | Bạn muốn | Đọc |
 |---|---|
-| Xem kết quả mới nhất | [Kiểm tra độ bền và vòng bổ sung](ket-qua-kiem-tra-do-ben.md) |
+| Xem kết quả nghiên cứu và vận hành | [Khóa luận](../report/bao-cao.pdf) |
 | Xem kết quả từng phần của MLOps | [Báo cáo tiến độ 26/12 – 28/12](meetings/2026-12-28-bao-cao-tien-do.md) |
 | Xem tiến độ cuối tháng 12 | [Báo cáo tiến độ 24/12 – 26/12](meetings/2026-12-26-bao-cao-tien-do.md) |
 | Xem các báo cáo trước | [07/12 – 23/12](meetings/2026-12-20-bao-cao-tien-do.md), [đề xuất thí nghiệm](meetings/2026-12-23-de-xuat-thi-nghiem.md) |

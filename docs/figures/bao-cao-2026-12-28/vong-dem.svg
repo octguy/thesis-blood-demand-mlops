@@ -142,6 +142,6 @@
   <rect x="2" y="924" width="756" height="78" rx="7" class="stop"/>
   <text x="15" y="948" class="head">Nếu tiến trình bị ngắt đột ngột trước khi ghi</text>
   <text x="15" y="968">Có thể gọi lại sau 15 phút kể từ khi nhận lượt nếu khóa đã nhả và ngày dự báo chưa tiến.</text>
-  <text x="15" y="988">Lịch gọi dự phòng 20:30 đã có trong mã, chưa bật trên AWS tại mốc ghi nhận.</text>
+  <text x="15" y="988">20:30   /   AWS gọi dự phòng. Nếu đã ghi dự báo, tác vụ bỏ qua để tránh chạy sang ngày sau.</text>
 </g>
 </svg>

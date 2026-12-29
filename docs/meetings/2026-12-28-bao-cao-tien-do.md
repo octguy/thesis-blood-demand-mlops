@@ -70,7 +70,7 @@ Ngày 27/12, một thay đổi của ứng dụng tự lên AWS sau khi gộp m�
 
 ![Từ kiểm tra mã trên GitHub Actions đến triển khai ứng dụng trên AWS](../figures/bao-cao-2026-12-28/ci-cd.svg)
 
-**Chỗ dễ nhầm nhất là lịch chạy.** Bản ứng dụng có thể đã lên AWS trong khi lịch gọi vẫn giữ nguyên. Đó là lý do mã đã có lượt 20:30 mà AWS chưa gọi lần hai. Nhóm em mới thử tình huống triển khai lỗi và quay về ảnh cũ bằng lệnh mô phỏng.
+**Chỗ dễ nhầm nhất là lịch chạy.** Bản ứng dụng có thể đã lên AWS trong khi lịch gọi vẫn giữ nguyên. Lịch được áp dụng riêng bằng Terraform. Từ ngày 28/12, AWS gọi dự phòng lúc 20:30 và bỏ qua nếu đã ghi dự báo. Nhóm em mới thử tình huống triển khai lỗi và quay về ảnh cũ bằng lệnh mô phỏng.
 
 ---
 
@@ -86,7 +86,7 @@ Nhóm em chọn bản đầy đủ ngày 27/12, sau khi đã xem kết quả 201
 
 ## Đến 28/12, nhóm em còn cần kiểm chứng điều gì?
 
-**Bản trình diễn đã chạy trên AWS.** Lúc 17:50 giờ Việt Nam ngày 28/12, bản có kiểm tra tổng thấp và tuần thiếu đã lên AWS. Dịch vụ và bốn cảnh báo đều bình thường. Tại mốc ghi nhận này, nhóm em chưa có kết quả lượt tự chạy lúc 20:00.
+**Bản trình diễn đã chạy trên AWS.** Lúc 17:50 giờ Việt Nam ngày 28/12, bản có kiểm tra tổng thấp và tuần thiếu đã lên AWS. Dịch vụ và bốn cảnh báo đều bình thường. Tối 28/12, AWS đã phát hành dự báo đầu tiên theo lịch. Chừng đó chưa đủ để kết luận về độ ổn định.
 
 ### Ba việc nhóm em muốn trao đổi với giảng viên
 
@@ -104,9 +104,13 @@ Nhóm em chọn bản đầy đủ ngày 27/12, sau khi đã xem kết quả 201
 
 - Theo dõi đến 26/01/2027, ghi đêm chạy đúng giờ, thời gian chạy, đêm lỗi và đêm hết dữ liệu. Kiểm tra riêng lịch dự phòng và cảnh báo gói phần mềm của ảnh Grafana tùy chọn.
 - Thử kiểm tra chéo hai cột cấp cứu và thường. Lỗi tráo cột vẫn lọt vì tổng số túi giữ nguyên.
-- Chạy lại từ đầu trên phiên bản đã khóa. Khóa luận, 14 trang chiếu và kịch bản 15 phút đã có bản biên dịch. Nhóm em còn phải điền thông tin trường, khoa, đề tài, thành viên, giảng viên, phân công và căn cứ về quy trình bệnh viện.
+- Chạy lại từ đầu trên phiên bản đã khóa. Nhóm em đã biên dịch khóa luận, 14 slide chính cho 15 phút, 11 slide dự phòng và bộ 15 câu hỏi riêng. Nhóm em còn phải điền thông tin trường, khoa, đề tài, thành viên, giảng viên, phân công và căn cứ về quy trình bệnh viện.
 
-*Hệ thống chỉ dự báo ngày kế tiếp. Nhóm em chưa đánh giá đầy đủ dữ liệu đến muộn, khả năng chịu tải, an toàn truy cập hay hiệu quả khi áp dụng tại bệnh viện.*
+**Từ dự báo đến điều phối.** Ngoài ngày mai, [trang dự báo](../du-bao-nhieu-ky.md) còn hiện tổng 7 và 30 ngày. Với kỳ 30 ngày, sai số tổng trung bình là 264,10 túi so với 293,47 của mốc đơn giản. Trong [bản mô phỏng](../demo-su-dung-du-bao.md), cùng dự báo 90 túi, người điều phối cân nhắc vận động nếu chỉ có 80 túi dùng kịp và tiếp tục theo dõi nếu có 100 túi. Chưa có nguồn cung thực để đo hiệu quả.
+
+**Học lại còn tùy chuỗi.** Trong sáu [lượt thử do biến thay đổi](../dich-chuyen-dac-trung.md), chỉ một bản thắng sau 28 ngày, rồi kém hơn ở 31 ngày tiếp theo. [Tinh chỉnh LSTM](../hoc-lai-va-tinh-chinh.md) tốn ít thời gian học hơn nhưng chưa giảm sai số nhất quán. Với [lượt thuê xe](../thu-tren-chuoi-khac.md), học lại giảm sai số tuyệt đối trung bình từ 1.726 còn 858 lượt, còn chỉnh khoảng riêng giữ nguyên trung vị.
+
+**Sức tải.** Trên [máy thử](../ha-tang-va-kha-nang-mo-rong.md) với lịch sử 732 ngày, tăng từ một lên bốn tác vụ đọc làm độ trễ P95 tăng từ 5,55 lên 34,11 ms. Chưa đo sức tải AWS hoặc hiệu quả khi áp dụng tại bệnh viện.
 
 ---
 
@@ -285,9 +289,9 @@ Nhóm em thử thiếu ngày, trùng ngày, số âm, số 0 thay ô trống và
 
 ### Khi tổng vẫn hợp lý, sai từng cột có thể lọt qua
 
-Trong 20 tệp thử, hệ thống đọc đúng hai tệp hợp lệ đổi định dạng, chặn 16/18 tệp lỗi, có một lần chỉ sai tuần. Hai tệp lọt qua cho thấy hai giới hạn khác nhau.
+Khi [chạy lại 20 tình huống](../tai-lap.md) với bộ đọc hiện hành, hệ thống đọc đúng hai tệp hợp lệ đổi định dạng và chặn 17/18 tệp lỗi. Khi thiếu trọn tuần, nhóm em yêu cầu đối chiếu với sổ có ngày.
 
-- **Gõ 60 thành 6** làm tổng giảm từ 66 xuống 12 túi. Nghiên cứu chỉ hỏi khi tổng bằng 0 hoặc trên 5 lần trung bình tối đa 90 ngày trước (ít nhất 28 ngày). Ngưỡng này không báo nhầm trong 1.068 ngày thật và bắt 1.031 lần gõ thừa số 0. Sau phép thử, nhóm em thêm ngưỡng dưới 1/5, lấy nghịch đảo của 5, chưa dò ngưỡng. Quy tắc này hỏi lại 9 ngày thấp nhưng đúng trong 2016–2019, trong đó 5 ngày thuộc 2018–2019. Xác nhận xong, cả 730 dự báo của bản đầy đủ đều khớp trong sai số cho phép.
+- **Gõ 60 thành 6** làm tổng giảm từ 66 xuống 12 túi. Nghiên cứu chỉ hỏi khi tổng bằng 0 hoặc trên 5 lần trung bình tối đa 90 ngày trước (ít nhất 28 ngày). Ngưỡng này không báo nhầm trong 1.068 ngày thật và bắt 1.031 lần gõ thừa số 0. Khi vận hành, ngưỡng dưới 1/5 chặn trường hợp này. Nhóm em lấy nghịch đảo của 5, chưa dò ngưỡng. Quy tắc này hỏi lại 9 ngày thấp nhưng đúng trong 2016–2019, trong đó 5 ngày thuộc 2018–2019. Xác nhận xong, cả 730 dự báo của bản đầy đủ đều khớp trong sai số cho phép.
 - **Tráo hai cột cấp cứu và thường** làm sai thành phần cả 902 ngày nhưng tổng vẫn đúng. Kiểm tra tổng vẫn để lọt lỗi này.
 
 **Công việc của người trực.** Năm 2019 khi không đưa lỗi vào, kiểm tra mỗi tuần cần 53 thao tác, bản đầy đủ cần 2. Nếu mỗi ngày thiếu đều phải hỏi và chạy lại thì hai bên hòa vốn ở 51 lỗi/năm. Với 60 lỗi, bản đầy đủ phát sinh 180 thao tác so với 120 của kiểm tra mỗi tuần. Nhóm em chưa đo số giờ làm hay tần suất lỗi thực tế.
@@ -304,7 +308,7 @@ Năm 2019, độ phủ khi chỉ kiểm tra mỗi tối là 72,3% [67,0; 77,7], 
 
 *Hai cách kiểm tra cho cùng độ phủ. Chỉ cần chỉnh hai cận đã đưa độ phủ gần 80% trong năm 2019.*
 
-**Cảnh báo trên trang nói được gì?** Với cách khuyên dùng, tỷ lệ vượt cận trên là 14,8% khi trang ghi “Cần kiểm tra thêm” và 14,9% khi không báo. Vì thế nhóm em hiển thị sai số thường gặp, 28 ngày và tuần vừa qua, lịch sử theo tháng, ngày vượt cận và lý do cảnh báo. Người xem biết chuyện đã xảy ra. Chưa có căn cứ dùng cảnh báo này để chấm độ tin cậy cho ngày mai.
+**Cảnh báo trên trang nói được gì?** Khi [phát lại bản đầy đủ](../demo-su-dung-du-bao.md), trong 363 ngày có số để chấm, sai số tuyệt đối trung bình là 19,15 túi khi trang nhắc kiểm tra, so với 12,38 khi chưa có cảnh báo. Tỷ lệ vượt cận trên lại là 8,2% so với 11,0%. Cảnh báo mô tả sai số gần đây, chưa cho biết ngày mai có thiếu hàng hay không.
 
 ### Hai lớp kiểm tra trước khi dùng một phiên bản mới
 
@@ -338,7 +342,7 @@ Khi áp dụng cả điều kiện phải thấp điểm hơn từ bước so, c
 
 ### Một đêm bị ngắt có thể trông như đã chạy xong
 
-Trong cả ba lần ngắt đột ngột trước khi ghi, hệ thống giữ dấu nhận lượt 12 giờ. Chạy lại báo thành công nhưng không có dự báo, nhóm em phải xóa dấu bằng SQL. Nhóm em lưu thêm ngày dự báo cuối lúc nhận lượt để phân biệt đã ghi với chưa ghi.
+Khi nhận lượt, hệ thống ghi lại ngày dự báo cuối để phân biệt đã ghi với chưa ghi. Nếu gọi lại ngay sau khi ngắt, khóa vẫn còn nên không tạo dự báo.
 
 Sau khi đợi đủ 15 phút và kiểm tra tiến trình cũ đã dừng, cả ba lần chạy bù thủ công trên bản sao đều cho dự báo khớp trong 17–22 giây, chưa tính thời gian phát hiện và chờ. Không chạy bù thì cả năm cách đều thiếu dự báo khi bị ngắt trước lúc ghi.
 

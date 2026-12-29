@@ -87,6 +87,39 @@ PYTHON
 
 Khi đủ năm, tìm `COMPLETE` với 19/19 phép kiểm tra đạt trên 365 đêm, rồi `THE SAME AS THE STUDY` khi so với cách C. Nếu chỉ thử đến `2019-01-03`, chương trình kiểm chứng báo `INCOMPLETE` (mã 3) vì mới có ba đêm. Chỉ so với nghiên cứu khi đã chạy hết năm. Kết quả này kiểm tra lịch sử vừa tạo, không xác nhận lịch sử gốc của nhóm.
 
+## Kiểm tra tệp với bộ đọc đang vận hành
+
+Từ gốc bản mã kèm khóa luận, đặt biến `SOURCE` trỏ đến CSV gốc đã kiểm tra mã băm. Dùng lại 20 tình huống của G8, một đối chứng nguyên vẹn, mốc 20/06/2018 và thư mục tạm trống. Đây là phép kiểm tra thăm dò riêng với cấu hình vận hành. Chương trình đối chiếu từng trường hợp với [kết quả lưu kèm](../reports/thesis_study/exploratory/ingestion.csv).
+
+```bash
+PYTHONPATH=src:tools BLOODCAST_STORE_URL='' python - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import os
+import pandas as pd
+import yaml
+from gaps_c_files import files
+
+def read(name):
+    return yaml.safe_load(Path(name).read_text())
+
+def check(out, name, rows):
+    expected = pd.read_csv("reports/thesis_study/exploratory/ingestion.csv")
+    actual = pd.DataFrame(rows)[expected.columns].replace("", pd.NA)
+    pd.testing.assert_frame_equal(actual, expected, check_dtype=False)
+    print(actual.query("scenario == 'simulated'").outcome.value_counts())
+
+config = read("configs/public/zenodo_operations.yaml")
+config["source"]["path"] = Path(os.environ["SOURCE"])
+config["holidays_file"] = config["features"]["holidays_file"]
+with TemporaryDirectory() as folder:
+    files(SimpleNamespace(s=config), Path(folder), check, read)
+PY
+```
+
+Hai biến thể hợp lệ giữ đúng dữ liệu. Trong 18 tệp lỗi, 17 bị chặn. Một tệp tráo tên hai cột làm sai thành phần ở 902 ngày nhưng không làm sai tổng. Tệp bị mất chữ số cuối giảm tổng từ 66 còn 12 túi, thấp hơn một phần năm mức nền 79,1 nên phải xác nhận. Tệp thiếu trọn tuần phải đối chiếu với sổ gốc vì không có cột ngày. Một lỗi gõ làm tổng vẫn nằm trong ngưỡng có thể lọt. Phép thử không đo tần suất lỗi thực tế.
+
 ## Kiểm tra lịch sử Production khi đã có gói bằng chứng
 
 Phần sau dùng gói của lần chạy cũ. Bảng `fixed`, `scheduled` và phép thử Ridge bên dưới thuộc thiết kế trước.
