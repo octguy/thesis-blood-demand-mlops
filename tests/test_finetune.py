@@ -153,7 +153,7 @@ def test_the_checker_refuses_a_false_word_about_an_update(history, monkeypatch, 
     def edit(where, **new):
         def change(frame):
             frame = frame.copy()
-            row = frame.index[(frame["event"] == "train") & frame["details"].str.contains("fine-tuned") & frame["details"].str.contains(where)][0]
+            row = frame.index[(frame["event"] == "train") & frame["details"].str.contains('"initial"' if where == "initial" else "fine-tuned") & frame["details"].str.contains(where)][0]
             frame.loc[row, "details"] = json.dumps({**json.loads(frame.loc[row, "details"]), **new})
             return frame
         return change
@@ -162,7 +162,7 @@ def test_the_checker_refuses_a_false_word_about_an_update(history, monkeypatch, 
         assert status == 1 and told[verify.CHECKS[15 if "because" in new else 9]][0] == "FAIL", new
     few, corrected = "the new days gave too few trees", "a day it had learned was corrected"
     assert (few, corrected) == (verify.FEW, verify.CORRECTED) == (policies.FEW, corrected)
-    for where, reason in (("alert", corrected), ("alert", few), ("calendar", corrected), ("calendar", few), ("calendar", "another reason")):  # trees were added all the same
+    for where, reason in (("alert", corrected), ("alert", few), ("calendar", corrected), ("calendar", few), ("calendar", "another reason"), ("initial", corrected)):  # trees were added all the same
         status, told = check(changed(history, tmp_path, "model_events", edit(where, because=reason)), monkeypatch, capsys)
         assert status == 1 and told[verify.CHECKS[9]][0] == "FAIL", (where, reason)
 

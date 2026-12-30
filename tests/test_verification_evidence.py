@@ -489,7 +489,7 @@ def test_one_unrelated_run_with_an_invented_commit_is_not_evidence(clean, tmp_pa
     ("invented commit", "UPDATE params SET value = '" + "a" * 40 + "' WHERE key = 'git_head'", "commit"),
     ("missing data hash", "DELETE FROM params WHERE key = 'data_sha256'", "data_sha256"),
     ("missing configuration hash", "DELETE FROM params WHERE key = 'config_sha256'", "config_sha256"),
-    ("altered fit date", "INSERT INTO params (run_uuid, key, value) SELECT run_uuid, 'fit_as_of', '2000-01-01' "
+    ("altered fit date", "INSERT OR REPLACE INTO params (run_uuid, key, value) SELECT run_uuid, 'fit_as_of', '2000-01-01' "
      "FROM tags WHERE key = 'run_type' AND value = 'training'", "trained"),
     ("deleted training run", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
      "(SELECT run_uuid FROM tags WHERE key = 'run_type' AND value = 'training')", "training run"),

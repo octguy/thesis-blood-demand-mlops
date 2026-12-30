@@ -125,6 +125,7 @@ CHECKS = [
 
 # Why an update that should have added trees was a new fit (policy.finetune)
 FEW, CORRECTED = "the new days gave too few trees", "a day it had learned was corrected"
+UPDATE = ("update", "because", "continues", "trees_added", "new_days", "new_from", "new_until")  # what a train event says about an update
 
 
 def close(a, b, tol=TOL):
@@ -1268,6 +1269,9 @@ class Replay:
 
         init = st["initial_version"]
         self.versions[init] = dict(spec=self.ops["model"], cutoff=self.start, model=self.ops["model"].get("name"))
+        for e in (x for x in self.by_date.get(str(self.start.date()), []) if x["event"] == "train" and str(x["model_version"]) == str(init)):
+            if extra := [k for k in UPDATE if e["det"].get(k) is not None]:
+                R.fail(CHECKS[9], f"{e['date']}: v{init} is the first fit, not an update, and says {', '.join(extra)}")
         champion, challenger = init, None
         trained_until, last_train, shadow_start = self.start, self.start, None
         pairs: list = []
@@ -1665,7 +1669,7 @@ class Replay:
             want = {"update": "fine-tuned", "continues": after, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
         elif due:
             want = {"update": "fine-tuned", "trees_added": n}
-        told = {k: d.get(k) for k in ("update", "because", "continues", "trees_added", "new_days", "new_from", "new_until") if d.get(k) is not None}
+        told = {k: d.get(k) for k in UPDATE if d.get(k) is not None}
         if told != want:
             self.R.fail(CHECKS[9], f"{e['date']}: v{v} says it was made as {told}, expected {want}")
         self.versions[v].update(again=want["update"] == "fitted again", because=because)
