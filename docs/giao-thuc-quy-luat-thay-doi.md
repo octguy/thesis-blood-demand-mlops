@@ -40,3 +40,8 @@ Cả ba cách thủ công dùng cùng dữ liệu sạch, cùng biến và mức
 - **Ngày lễ.** Ngày lễ liên bang Hoa Kỳ (kể cả Juneteenth từ 2021) và bank holiday của Anh và xứ Wales, gồm các ngày đổi năm 2020 và 2022. Mỗi ngày là một đợt nghỉ một ngày.
 - **Lấy mẫu lại** theo khối vòng tròn trên toàn bộ năm năm, vì thay đổi kéo dài qua ranh giới năm.
 - **Điện của Anh:** tổng ND của mọi nửa giờ trong ngày, chia cho số nửa giờ rồi nhân 48, để ngày đổi giờ so được với ngày khác.
+
+## Thêm sau khi đã thấy điểm (30/12/2026)
+
+- Lượt chạy đầu cho kết quả ở `reports/thesis_study/exploratory/changed_pattern/`. Không số nào của chín phép chính thay đổi sau đó.
+- Thêm ba mốc không dùng mô hình (cùng thứ tuần trước, trung bình bốn tuần cùng thứ, trung bình 7 ngày), khoảng lấy từ 56 sai số gần nhất. Lý do: hội đồng có thể hỏi cách đơn giản có đủ không. Các phép so này chỉ mô tả.

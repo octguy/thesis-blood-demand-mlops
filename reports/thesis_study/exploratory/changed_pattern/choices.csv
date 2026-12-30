@@ -1,0 +1,4 @@
+series,starting_model,manual_2018,manual_2019,manual_2020,manual_2021,manual_2022,react_refits,switches,days
+cta_bus,quantile_regression,quantile_regression,quantile_regression,quantile_regression,elasticnet,xgboost,2019-02-14 2020-01-14 2020-04-14 2020-07-14 2020-10-14 2021-01-14,5,1826
+cta_rail,quantile_regression,quantile_regression,quantile_regression,quantile_regression,elasticnet,xgboost,2018-12-14 2020-01-14 2020-04-14 2020-07-14 2020-10-14 2021-01-14,4,1826
+gb_power,quantile_regression,quantile_regression,quantile_regression,quantile_regression,quantile_regression,quantile_regression,,1,1826
