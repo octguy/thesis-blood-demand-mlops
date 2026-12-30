@@ -10,12 +10,14 @@ Two-sided p-values from centred block bootstrap means, Holm over all rows with a
 
 import argparse
 import json
+import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import robustness_statistics as statistics
 import run_robustness_study as t
+from lightgbm import LGBMRegressor
 from scipy.stats import binomtest
 
 from bloodcast.features import build_features
@@ -38,12 +40,16 @@ def horizons(demand, boot):
     scores, rows = pd.read_csv(HORIZONS / "scores.csv", parse_dates=["first"]), []
     average = demand.rolling(7, min_periods=1).mean().shift()
     for h, block in ((7, 28), (30, 60)):
+        errors = {}
         for mode, name in (("current", "page: same weekday of 8 weeks"), ("scheduled", "own model per horizon, refit every 90 days")):
             d = scores[(scores.h == h) & (scores["mode"] == mode)].dropna(subset=["actual"]).set_index("first")
             base = (d["actual"] - h * average.reindex(d.index)).abs()
             error = (d["actual"] - d["forecast"]).abs()
             rows.append({"question": 2, "claim": f"{h}-day total, {name}, against 7-day average", "unit": "bags per period", "option": error.mean(),
                          "reference": base.mean(), **tested(base - error, block, boot)})
+            errors[mode] = error
+        rows.append({"question": 2, "claim": f"{h}-day total, own model per horizon, against the page", "unit": "bags per period", "option": errors["scheduled"].mean(),
+                     "reference": errors["current"].mean(), **tested(errors["current"] - errors["scheduled"], block, boot)})
     return rows
 
 
@@ -60,6 +66,27 @@ def stored():
                (4, "difference between those two gains", gain.loc["direct minus level", "mean of 7"]), (4, "refit gain from the weekday coefficients alone", group.set_index("group").loc["weekday"])]
     return [{"question": q, "claim": c, "unit": "pinball, bags", "n": 729, "estimate": r["gain"], "low": r["gain_low"], "high": r["gain_high"],
              "low_block7": r["gain_low_block7"], "high_block7": r["gain_high_block7"], "low_block28": r["gain_low_block28"], "high_block28": r["gain_high_block28"], "block": 14, "p": r["p"]} for q, c, r in picked]
+
+
+def training(frame, gaps, s):
+    """Labels of every fit of the year, and the time of one fit of LightGBM on the last of them, one thread, median of nine."""
+    origins = pd.date_range(s["start"], s["end"], freq=f"{s['cadence_days']}D")
+    observed = frame[~frame.index.isin(gaps)]
+    rows = [{"fit_as_of": o.date(), "first_label": observed.index[0].date(), "last_label": observed.index[observed.index < o][-1].date(), "labels": int((observed.index < o).sum())} for o in origins]
+    pd.DataFrame(rows).to_csv(OUT / "training_rows.csv", index=False)
+    spec, took = s["specs"]["lightgbm"], {"retrain": [], "finetune": []}
+    old, whole, new = observed[observed.index < origins[-2]], observed[observed.index < origins[-1]], observed.loc[origins[-2]:origins[-1] - DAY]
+    for _ in range(9):
+        began = time.perf_counter()
+        make_model(spec).fit(whole)
+        took["retrain"].append(time.perf_counter() - began)
+        model = make_model(spec).fit(old)
+        began = time.perf_counter()
+        for member in model.inner.members:
+            again = LGBMRegressor(**{**member.model.get_params(), "n_estimators": 10})
+            again.fit(new[member.columns], new["y"] - new[model.anchor], init_model=member.model)
+        took["finetune"].append(time.perf_counter() - began)
+    pd.DataFrame([{"way": w, "labels": len(whole if w == "retrain" else new), "median_seconds": np.median(v)} for w, v in took.items()]).to_csv(OUT / "timing.csv", index=False, float_format="%.4f")
 
 
 def detector(years):
@@ -121,6 +148,7 @@ def main():
         s = t.nightly.resolve(year, plan, cfg, rules, identity)
         s["source"]["path"] = str(a.csv)
         years[year] = (*t.nightly.make_frame(s), s)
+    training(*years[2019])
     found = detector(years)
     found.to_csv(OUT / "detector.csv", index=False, float_format="%.4f")
     if a.drift:

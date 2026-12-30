@@ -1,15 +1,17 @@
 question,claim,unit,option,reference,n,estimate,low,high,block,p,low_block7,high_block7,low_block28,high_block28,p_holm
-1,"learn from everything, against the last 90 days","pinball, bags",,,729,0.514211,0.341611,0.675265,14.000000,0.000100,0.350159,0.663575,0.311434,0.713728,0.001400
-1,"learn from everything, against the last 180 days","pinball, bags",,,729,0.305055,0.202876,0.406293,14.000000,0.000100,0.202051,0.406762,0.209567,0.396274,0.001400
-1,"learn from everything, against the last 365 days","pinball, bags",,,729,0.092256,0.026730,0.158035,14.000000,0.006299,0.030102,0.154768,0.022364,0.149443,0.056691
+1,"learn from everything, against the last 90 days","pinball, bags",,,729,0.514211,0.341611,0.675265,14.000000,0.000100,0.350159,0.663575,0.311434,0.713728,0.001600
+1,"learn from everything, against the last 180 days","pinball, bags",,,729,0.305055,0.202876,0.406293,14.000000,0.000100,0.202051,0.406762,0.209567,0.396274,0.001600
+1,"learn from everything, against the last 365 days","pinball, bags",,,729,0.092256,0.026730,0.158035,14.000000,0.006299,0.030102,0.154768,0.022364,0.149443,0.062990
 2,"7-day total, page: same weekday of 8 weeks, against 7-day average",bags per period,79.392045,81.499053,352,2.107008,-14.674432,17.937642,28.000000,0.808519,,,,,1.000000
-2,"7-day total, own model per horizon, refit every 90 days, against 7-day average",bags per period,70.284091,81.499053,352,11.214962,-1.612855,19.883594,28.000000,0.039296,,,,,0.314369
+2,"7-day total, own model per horizon, refit every 90 days, against 7-day average",bags per period,70.284091,81.499053,352,11.214962,-1.612855,19.883594,28.000000,0.039296,,,,,0.340166
+2,"7-day total, own model per horizon, against the page",bags per period,70.284091,79.392045,352,9.107955,-1.210511,16.011435,28.000000,0.037796,,,,,0.340166
 2,"30-day total, page: same weekday of 8 weeks, against 7-day average",bags per period,264.104575,293.474790,306,29.370215,0.400794,112.830357,60.000000,0.326067,,,,,1.000000
-2,"30-day total, own model per horizon, refit every 90 days, against 7-day average",bags per period,221.065359,293.474790,306,72.409430,40.860668,120.726786,60.000000,0.002200,,,,,0.021998
+2,"30-day total, own model per horizon, refit every 90 days, against 7-day average",bags per period,221.065359,293.474790,306,72.409430,40.860668,120.726786,60.000000,0.002200,,,,,0.026397
+2,"30-day total, own model per horizon, against the page",bags per period,221.065359,264.104575,306,43.039216,-1.305556,53.607925,60.000000,0.003600,,,,,0.039596
 3,trials opened by drift that the new copy won,share,,,6,0.166667,0.004211,0.641235,,,,,,,
-4,"refit gain, learning demand itself","pinball, bags",,,729,0.062817,0.028150,0.099315,14.000000,0.001900,0.031152,0.095534,0.024899,0.102056,0.020900
+4,"refit gain, learning demand itself","pinball, bags",,,729,0.062817,0.028150,0.099315,14.000000,0.001900,0.031152,0.095534,0.024899,0.102056,0.024700
 4,"refit gain, learning the distance to the 90-day level","pinball, bags",,,729,-0.009766,-0.021259,-0.000193,14.000000,0.068193,-0.021453,0.001993,-0.019713,-0.001710,0.477351
-4,difference between those two gains,"pinball, bags",,,729,0.072582,0.036660,0.112149,14.000000,0.000800,0.040710,0.105399,0.030800,0.116460,0.009600
+4,difference between those two gains,"pinball, bags",,,729,0.072582,0.036660,0.112149,14.000000,0.000800,0.040710,0.105399,0.030800,0.116460,0.011200
 4,refit gain from the weekday coefficients alone,"pinball, bags",,,729,0.004637,-0.002865,0.012882,14.000000,0.240176,-0.002340,0.012863,-0.003247,0.011292,1.000000
 5,"retrain every 90 days, against no update","pinball, bags",,,729,-0.007624,-0.028192,0.005961,14.000000,0.383362,-0.027790,0.010028,-0.025786,0.002173,1.000000
 5,"LightGBM fine-tuned, against retrained","pinball, bags",,,729,-0.004768,-0.028646,0.033452,14.000000,0.764824,-0.035601,0.033880,-0.019748,0.033711,1.000000
