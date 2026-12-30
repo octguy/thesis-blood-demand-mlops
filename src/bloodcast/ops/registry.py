@@ -260,7 +260,11 @@ class Registry:
                     f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
                 )
             began = time.perf_counter()
-            model, seconds = fitted or (model.fit(train), time.perf_counter() - began)
+            if fitted:
+                model, seconds = fitted
+            else:
+                model.fit(train)
+                seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
             sig_X = train[used_cols] if used_cols else train[feature_columns(train)]

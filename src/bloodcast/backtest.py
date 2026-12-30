@@ -71,7 +71,10 @@ def _rolling_predictions(
         if not keep.any():
             raise ValueError(f"No training observations before {origin.date()}")
         tuned = finetuned(before[0], frame[keep & (frame.index >= before[1])], finetune) if finetune and before else None
-        model = tuned or model.fit(frame[keep])
+        if tuned:
+            model = tuned
+        else:
+            model.fit(frame[keep])
         before = model, origin
         test = frame.loc[block]
         preds = model.predict(test)
