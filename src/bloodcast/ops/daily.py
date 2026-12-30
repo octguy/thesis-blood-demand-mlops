@@ -621,6 +621,7 @@ def _backtest(
         None if end is None else str(pd.Timestamp(end).date()),
         exclude_train=ctx.imputed,
         capture=capture,
+        finetune=((ctx.ops.get("policy") or {}).get("finetune") or {}).get((model_cfg or ctx.ops["model"]).get("name")),
     )
     return out[~out.index.isin(list(ctx.imputed))]
 

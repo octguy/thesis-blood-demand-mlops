@@ -264,6 +264,10 @@ def changes_when(ops: dict) -> str:
     if policy["kind"] in ("checked", "adjusted"):
         return "; ".join(filter(None, ["không bao giờ, bản đầu tiên được dùng mãi", asks, interval]))
     text = f"huấn luyện lại mỗi {policy['cadence_days']} ngày"
+    if tuned := policy.get("finetune"):
+        text = f"cập nhật mỗi {policy['cadence_days']} ngày: " + ", ".join(f"{model_name(algorithm((policy.get('models') or {k: ops['model']})[k]['kind'], k))} được tinh chỉnh (giữ các cây cũ, thêm {n} cây học từ những ngày mới)" for k, n in tuned.items())
+        if set(tuned) != set(policy.get("models") or tuned):
+            text += ", các mô hình khác học lại từ đầu"
     if gate := policy.get("refit_gate"):
         text += f" (giữ bản trước nếu hai bản dự báo {gate['window_days']} ngày gần nhất khác nhau trung bình quá {number(gate['tolerance'])} {BAGS})"
     if policy["kind"] == "pool":
@@ -395,6 +399,9 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     tags = {"outcome": status, "trigger": trigger(reason), "data_through": params["train_end"],
             "data_id": labelled(source_name(ctx.pcfg["source"]), params.get("data_dvc_md5") or params.get("data_sha256")) or "not recorded"}
     text = f"{_why(ctx.ops, reason)}. Học dữ liệu từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
+    if trained.get("update") == "fine-tuned":
+        text += (f" Tinh chỉnh từ bản {trained['continues']}: giữ các cây cũ, thêm {trained['trees_added']} cây cho mỗi mức, chỉ học từ {trained['new_days']} ngày mới."
+                 if trained.get("continues") else f" Đã được tinh chỉnh: mỗi lần giữ các cây cũ và thêm {trained['trees_added']} cây cho mỗi mức, học từ những ngày mới.")
     if params.get("evaluation"):
         text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
                  "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")

@@ -38,6 +38,10 @@ def differences(state: dict, ops: dict) -> list[str]:
     ours, found = ops.get("policy") or {}, []
     if (theirs := state.get("policy")) is not None and (theirs.get("kind"), sorted(theirs.get("models") or {})) != (ours.get("kind"), sorted(ours.get("models") or {})):
         found.append(f"the history has {_words(theirs)}, the configuration {_words(ours)}")
+    if theirs is not None and (theirs.get("finetune") or {}) != (ours.get("finetune") or {}):
+        said = lambda p: ", ".join(p.get("finetune") or {}) or "no model"  # noqa: E731
+        found.append(f"the history fine-tunes {said(theirs)}, the configuration {said(ours)}" if set(theirs.get("finetune") or {}) != set(ours.get("finetune") or {})
+                     else "the two add another number of trees when they fine-tune")
     if (name := state.get("registered_model")) and name != ops["registered_model"]:
         found.append(f"its model is registered as {name!r}, not {ops['registered_model']!r}")
     return found

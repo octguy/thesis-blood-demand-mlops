@@ -209,9 +209,11 @@ class Registry:
         evidence=None,
         datasets=(),
         labels: dict | None = None,
+        update=None,
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới.
-        `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký."""
+        `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký.
+        `update`: hàm trả về model đã tinh chỉnh từ bản trước (ops/policies.py); không có thì học lại từ đầu trên `train`."""
         if not FeatureModel.__module__.startswith("bloodcast."):
             # The model is pickled under this name; outside this process nobody could load it.
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
@@ -252,7 +254,7 @@ class Registry:
                     f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
                 )
             began = time.perf_counter()
-            model.fit(train)
+            model = update() if update else model.fit(train)
             seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
@@ -338,9 +340,16 @@ class Registry:
         except Exception:
             return None
 
-    def predict(self, version: str, frame: pd.DataFrame):
-        """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache), kiểm tra hợp đồng cột."""
+    def _loaded(self, version: str) -> FeatureModel:
         if version not in self._cache:
             loaded = mlflow.pyfunc.load_model(f"models:/{self.name}/{version}")
             self._cache[version] = loaded.unwrap_python_model()
-        return self._cache[version].predict(None, frame)
+        return self._cache[version]
+
+    def model(self, version: str):
+        """The fitted model of a version, to go on learning from. The version itself never changes."""
+        return self._loaded(version).model
+
+    def predict(self, version: str, frame: pd.DataFrame):
+        """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache), kiểm tra hợp đồng cột."""
+        return self._loaded(version).predict(None, frame)

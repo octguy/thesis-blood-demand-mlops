@@ -64,6 +64,7 @@ def _resolved(monkeypatch, tmp_path, year):
 @pytest.mark.parametrize(("path", "year"), [(PROD, 2019), (PROD.with_name("ops_zenodo_rehearsal2018.yaml"), 2018)])
 def test_production_and_its_rehearsal_are_the_pool_of_the_study_and_choose_nothing_themselves(monkeypatch, tmp_path, path, year):
     running, (study, inputs) = _load(path), _resolved(monkeypatch, tmp_path, year)
+    finetune = running["policy"].pop("finetune")
     names = {"pipeline_config", "experiment", "registered_model", "store_dir", "store_name", "mlflow_tracking_uri"}
     ours = {k: running[k] for k in study if k not in (*names, "monitoring", "simulation")}
     assert ours == {k: v for k, v in study.items() if k in ours} and set(study) - set(ours) == {*names, "monitoring", "simulation"}
@@ -71,7 +72,9 @@ def test_production_and_its_rehearsal_are_the_pool_of_the_study_and_choose_nothi
     assert {k: running["simulation"][k] for k in ("start", "end")} == study["simulation"]
     # The one alert that acts is the one of the study. The others only tell people (tests/test_policies.py).
     assert running["monitoring"]["window_days"] == study["monitoring"]["window_days"] and running["monitoring"]["rules"]["upper_misses"] == study["monitoring"]["rules"]["upper_misses"]
-    policies.check(running)
+    # The one thing that is not the study's: the author's decision to fine-tune LightGBM (configs/public/decisions.yaml).
+    assert finetune == {"lightgbm": 10}
+    policies.check({**running, "policy": {**running["policy"], "finetune": finetune}})
     pipeline = _load(ROOT / running["pipeline_config"])
     assert {**pipeline["features"], "holidays_file": Path(pipeline["features"]["holidays_file"]).name} == {**inputs["features"], "holidays_file": Path(inputs["features"]["holidays_file"]).name}
     assert pipeline["source"]["start_date"] == inputs["source"]["start_date"] and "validation" not in pipeline
