@@ -24,7 +24,7 @@ LOOKUP = r"\providecommand{\kq}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsn
 
 
 def table(q, header, rows):
-    assert len(rows) <= 6 and all(len(r) == len(header) for r in rows)
+    assert len(rows) <= 8 and all(len(r) == len(header) for r in rows)
     lines = [HEADER + r"\begin{tabular}{@{}l" + "r" * (len(header) - 1) + r"@{}}\toprule",
              " & ".join(header) + r"\\\midrule", *[" & ".join(r) + r"\\" for r in rows], r"\bottomrule\end{tabular}"]
     (OUT / f"nam-cau-hoi-{q}.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -66,7 +66,8 @@ def main():
     gain = pd.read_csv(updates / "refit_gain.csv").set_index(["way", "model"])
     power = pd.read_csv(updates / "relation_power.csv").sort_values("size")
     calm = power[power["kind"] == "no change, blocks kept"].iloc[0]
-    power = power[power["kind"] != "no change, blocks kept"]
+    late = power[power["kind"] == "weekday effect changed, any day"].iloc[0]
+    power = power[power["kind"].isin(["no change", "weekday effect changed"])]
     checks = pd.read_csv(updates / "relation_checks.csv")
     funnel = pd.read_csv(updates / "funnel.csv").pivot(index="year", columns="step", values="checks")
     lstm = pd.read_csv(DATA / "lstm.csv")
@@ -125,29 +126,29 @@ def main():
         for k, day in (("moc", r.fit_as_of), ("cuoi", r.last_label), ("dau", r.first_label)):
             macros[f"1/hoc/{i}/{k}"] = pd.Timestamp(day).strftime("%d/%m/%Y")
 
-    straight = q2.index.str.endswith("against the page")
-    direct, q2 = q2[straight], q2[~straight]
-    q2 = q2.assign(h=q2.index.str.split("-").str[0].astype(int), page=q2.index.str.contains("page:"))
+    names = {"average 7": ("tb7", "Trung bình 7 ngày"), "average 28": ("tb28", "Trung bình 28 ngày"), "average 90": ("tb90", "Trung bình 90 ngày"),
+             "same weekday": ("thu", "Cùng thứ 8 tuần (cách của trang)"), "own model": ("rieng", "Mô hình riêng")}
     np.testing.assert_allclose(q2.reference - q2.option, q2.estimate, atol=2e-6)
-    baseline, = q2.index.str.extract(r"against (\d+)-day average", expand=False).astype(int).unique()
-    number("2/so-ngay-moc", baseline)
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6), sharey=True, layout="constrained")
     rows = []
-    for ax, (h, group) in zip(axes, q2.groupby("h"), strict=True):
-        page, own = group.sort_values("page", ascending=False).itertuples()
-        assert page.reference == own.reference and page.n == own.n and page.page and not own.page
-        for row, code, label in [(page, "trang", "Trang"), (own, "rieng", "Riêng")]:
-            key = f"2/{h}/{code}"
-            rows.append([label + ", " + number(f"2/{h}/ngay", h) + " ngày", number(key + "/mae", row.option, 2),
-                         number(f"2/{h}/moc", row.reference, 2), *result(key, row, 2)])
-        bars(ax, [f"Trung bình\n{baseline} ngày", "Trang\nhiện tại", "Mô hình\nriêng"], [page.reference, page.option, own.option],
-             [GREY, BLUE, ORANGE], f"MAE tổng {h} ngày (túi) · n = {page.n}")
-    axes[0].set_ylim(0, q2[["reference", "option"]].max().max() * 1.17)
-    np.testing.assert_allclose(direct.reference - direct.option, direct.estimate, atol=2e-6)
-    for claim, row in direct.iterrows():
-        h = claim.split("-")[0]
-        rows.append([rf"Riêng so với trang, \kq{{nam/2/{h}/ngay}} ngày", rf"\kq{{nam/2/{h}/rieng/mae}}", rf"\kq{{nam/2/{h}/trang/mae}}", *result(f"2/{h}/rieng-trang", row, 2)])
-    table(2, ["Dự báo", "MAE", "Mốc", "Giảm MAE", *tail], rows)
+    for claim, row in q2.iterrows():
+        head, option, reference = claim.split(", ")
+        h, (a, first), (b, second) = head.split("-")[0], names[option], names[reference.removeprefix("against ")]
+        first, second = ("Trang" if x.startswith("Cùng") else x for x in (first, second))
+        rows.append([rf"{h} ngày: {first} so với {second[0].lower() + second[1:]}", *result(f"2/{h}/{a}-{b}", row, 1)])
+    table(2, ["Phép so", "Giảm sai số", *tail], rows)
+    mae = pd.read_csv(updates / "horizon_scores.csv")
+    for r in mae.itertuples():
+        number(f"2/{r.h}/{names[r.method][0]}/{r.year}", r.mae, 1)
+        number(f"2/{r.h}/n/{r.year}", r.n)
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6), layout="constrained")
+    for ax, (h, group) in zip(axes, mae[mae.year == "pooled"].groupby("h"), strict=True):
+        values = group.set_index("method")["mae"].loc[list(names)]
+        y = np.arange(len(values))
+        ax.barh(y, values, height=.6, color=[GREY, GREY, GREY, BLUE, ORANGE])
+        for i, v in enumerate(values):
+            ax.text(v * 1.02, i, f"{v:.0f}", va="center", weight="bold")
+        ax.set(yticks=y, yticklabels=[n.replace(" (", "\n(") for _, n in names.values()] if h == 7 else [""] * len(y), xticks=[], xlim=(0, values.max() * 1.15), ylim=(len(y) - .45, -.55),
+               title=f"Tổng {h} ngày: sai số trung bình (túi)")
     save(fig, 2)
 
     alarms = checks.filter(regex="^alarm ").any(axis=1)
@@ -242,6 +243,7 @@ def main():
         number(f"5/lstm/{year}/giam", by_method.pinball["full"] - by_method.pinball["continue"], 5)
         number(f"5/lstm/{year}/them", by_method.days_above["continue"] - by_method.days_above["full"])
     number("3/0/any", power.iloc[0].any_group * 100, 0)
+    number("3/10/bat-ky", late.weekday * 100, 0)
     number("3/0/any-khoi", calm.any_group * 100, 0)
     old = {}
     for year in years:

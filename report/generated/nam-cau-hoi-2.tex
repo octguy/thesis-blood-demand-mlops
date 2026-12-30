@@ -1,10 +1,12 @@
 % Sinh bởi tools/five_question_tables.py từ CSV tiểu cầu công khai.
-\begin{tabular}{@{}lrrrrrr@{}}\toprule
-Dự báo & MAE & Mốc & Giảm MAE & Khoảng 95\% & $n$ & $p$ Holm\\\midrule
-Trang, \kq{nam/2/7/ngay} ngày & \kq{nam/2/7/trang/mae} & \kq{nam/2/7/moc} & $\kq{nam/2/7/trang/estimate}$ & $[\kq{nam/2/7/trang/low};\,\kq{nam/2/7/trang/high}]$ & \kq{nam/2/7/trang/n} & \kq{nam/2/7/trang/holm}\\
-Riêng, \kq{nam/2/7/ngay} ngày & \kq{nam/2/7/rieng/mae} & \kq{nam/2/7/moc} & $\kq{nam/2/7/rieng/estimate}$ & $[\kq{nam/2/7/rieng/low};\,\kq{nam/2/7/rieng/high}]$ & \kq{nam/2/7/rieng/n} & \kq{nam/2/7/rieng/holm}\\
-Trang, \kq{nam/2/30/ngay} ngày & \kq{nam/2/30/trang/mae} & \kq{nam/2/30/moc} & $\kq{nam/2/30/trang/estimate}$ & $[\kq{nam/2/30/trang/low};\,\kq{nam/2/30/trang/high}]$ & \kq{nam/2/30/trang/n} & \kq{nam/2/30/trang/holm}\\
-Riêng, \kq{nam/2/30/ngay} ngày & \kq{nam/2/30/rieng/mae} & \kq{nam/2/30/moc} & $\kq{nam/2/30/rieng/estimate}$ & $[\kq{nam/2/30/rieng/low};\,\kq{nam/2/30/rieng/high}]$ & \kq{nam/2/30/rieng/n} & \kq{nam/2/30/rieng/holm}\\
-Riêng so với trang, \kq{nam/2/7/ngay} ngày & \kq{nam/2/7/rieng/mae} & \kq{nam/2/7/trang/mae} & $\kq{nam/2/7/rieng-trang/estimate}$ & $[\kq{nam/2/7/rieng-trang/low};\,\kq{nam/2/7/rieng-trang/high}]$ & \kq{nam/2/7/rieng-trang/n} & \kq{nam/2/7/rieng-trang/holm}\\
-Riêng so với trang, \kq{nam/2/30/ngay} ngày & \kq{nam/2/30/rieng/mae} & \kq{nam/2/30/trang/mae} & $\kq{nam/2/30/rieng-trang/estimate}$ & $[\kq{nam/2/30/rieng-trang/low};\,\kq{nam/2/30/rieng-trang/high}]$ & \kq{nam/2/30/rieng-trang/n} & \kq{nam/2/30/rieng-trang/holm}\\
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Phép so & Giảm sai số & Khoảng 95\% & $n$ & $p$ Holm\\\midrule
+7 ngày: Mô hình riêng so với trung bình 7 ngày & $\kq{nam/2/7/rieng-tb7/estimate}$ & $[\kq{nam/2/7/rieng-tb7/low};\,\kq{nam/2/7/rieng-tb7/high}]$ & \kq{nam/2/7/rieng-tb7/n} & \kq{nam/2/7/rieng-tb7/holm}\\
+7 ngày: Mô hình riêng so với trang & $\kq{nam/2/7/rieng-thu/estimate}$ & $[\kq{nam/2/7/rieng-thu/low};\,\kq{nam/2/7/rieng-thu/high}]$ & \kq{nam/2/7/rieng-thu/n} & \kq{nam/2/7/rieng-thu/holm}\\
+7 ngày: Mô hình riêng so với trung bình 90 ngày & $\kq{nam/2/7/rieng-tb90/estimate}$ & $[\kq{nam/2/7/rieng-tb90/low};\,\kq{nam/2/7/rieng-tb90/high}]$ & \kq{nam/2/7/rieng-tb90/n} & \kq{nam/2/7/rieng-tb90/holm}\\
+7 ngày: Trang so với trung bình 7 ngày & $\kq{nam/2/7/thu-tb7/estimate}$ & $[\kq{nam/2/7/thu-tb7/low};\,\kq{nam/2/7/thu-tb7/high}]$ & \kq{nam/2/7/thu-tb7/n} & \kq{nam/2/7/thu-tb7/holm}\\
+30 ngày: Mô hình riêng so với trung bình 7 ngày & $\kq{nam/2/30/rieng-tb7/estimate}$ & $[\kq{nam/2/30/rieng-tb7/low};\,\kq{nam/2/30/rieng-tb7/high}]$ & \kq{nam/2/30/rieng-tb7/n} & \kq{nam/2/30/rieng-tb7/holm}\\
+30 ngày: Mô hình riêng so với trang & $\kq{nam/2/30/rieng-thu/estimate}$ & $[\kq{nam/2/30/rieng-thu/low};\,\kq{nam/2/30/rieng-thu/high}]$ & \kq{nam/2/30/rieng-thu/n} & \kq{nam/2/30/rieng-thu/holm}\\
+30 ngày: Mô hình riêng so với trung bình 90 ngày & $\kq{nam/2/30/rieng-tb90/estimate}$ & $[\kq{nam/2/30/rieng-tb90/low};\,\kq{nam/2/30/rieng-tb90/high}]$ & \kq{nam/2/30/rieng-tb90/n} & \kq{nam/2/30/rieng-tb90/holm}\\
+30 ngày: Trang so với trung bình 7 ngày & $\kq{nam/2/30/thu-tb7/estimate}$ & $[\kq{nam/2/30/thu-tb7/low};\,\kq{nam/2/30/thu-tb7/high}]$ & \kq{nam/2/30/thu-tb7/n} & \kq{nam/2/30/thu-tb7/holm}\\
 \bottomrule\end{tabular}

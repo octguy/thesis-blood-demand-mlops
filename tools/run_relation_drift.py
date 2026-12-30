@@ -7,10 +7,12 @@ use still depend on an input. If they do, that relation is out of date. Rules wr
 - Every 7 days, take the errors (actual minus median, over the 90-day level) of the last 84 days, 12 whole weeks.
 - For each group (weekday, recent demand, weather): R2 of the errors on that group alone. Weekday p-value: shuffle days inside
   each week. Others: shift the errors in time, all shifts of at least 7 days, which keeps their own dependence.
-- Alarm: the same group at p <= 0.02 in two checks running. The smallest p of the shifts is 1/71.
+- Alarm: the same group at p <= 0.02 in two checks running. The smallest p of the shifts is 1/72.
 - False alarms: the same rule on errors whose days are shuffled inside each week and whose weeks are shuffled in the period.
   Added after a review: "blocks kept" only moves whole 28-day blocks, so days near each other stay alike; and "any group".
-- Power: from a random day on, Saturday and Sunday demand falls and Tuesday and Wednesday demand rises by the same share.
+- Power: from a random day on, the errors of Saturday and Sunday fall and those of Tuesday and Wednesday rise by a share of
+  the level. Forecasts do not react. The day lies between day 84 and day 196, or anywhere up to the end ("any day"); demand
+  itself is changed in run_changed_demand_study.py.
 """
 
 import argparse
@@ -96,7 +98,7 @@ def job(args):
         e.iloc[:n] = np.take_along_axis(weeks, np.argsort(rng.random(weeks.shape), axis=1), axis=1).ravel()
     begin = None
     if size:
-        begin = e.index[0] + int(rng.integers(WINDOW, len(e) - 2 * WINDOW)) * DAY
+        begin = e.index[0] + int(rng.integers(WINDOW, len(e) if kind.endswith("any day") else len(e) - 2 * WINDOW)) * DAY
         push = e.index.day_of_week.map({5: -size, 6: -size, 1: size, 2: size}).to_numpy(dtype=float, na_value=0.0)
         e += np.where(e.index >= begin, push, 0.0)
     seen = watch(e, prepared, seed)
@@ -116,7 +118,7 @@ def main():
         raise SystemExit("Expected the public Zenodo CSV")
     plan, cfg, rules = map(t.read, (t.nightly.CONFIG, t.study.CONFIG, t.nightly.THRESHOLDS))
     natural, simulated = [], []
-    with ProcessPoolExecutor(3) as pool:
+    with ProcessPoolExecutor(4) as pool:
         for year in plan["years"]:
             s = t.nightly.resolve(year, plan, cfg, rules, identity)
             s["source"]["path"] = str(a.csv)
@@ -125,6 +127,7 @@ def main():
             prepared = prepare(frame, errors.index)
             natural.append(watch(errors, prepared, year).assign(year=year))
             jobs = [("no change" if not size else "weekday effect changed", size, 1000 * year + i, errors, prepared) for size in (0, *SIZES) for i in range(RUNS)]
+            jobs += [("weekday effect changed, any day", 0.1, 9000 * year + i, errors, prepared) for i in range(RUNS)]
             jobs += [("no change, blocks kept", 0, 5000 * year + i, errors, prepared) for i in range(RUNS)]
             simulated += [{"year": year, **r} for r in pool.map(job, jobs, chunksize=10)]
     natural, simulated = pd.concat(natural), pd.DataFrame(simulated)

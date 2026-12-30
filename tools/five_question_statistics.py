@@ -2,10 +2,9 @@
 
     python tools/five_question_statistics.py CSV
 
-Reads what run_update_study.py, compare_refit_gain.py and probe_refit_groups.py wrote, adds the tests of questions 2 and 3, and
+Reads what run_update_study.py, compare_refit_gain.py, probe_refit_groups.py and run_horizon_replication.py wrote, adds question 3, and
 writes evidence.csv, detector.csv and funnel.csv beside them. All of it is exploratory: both years had been seen before.
-Two-sided p-values from centred block bootstrap means, Holm over all rows with a p-value. Blocks: 14 days for daily scores;
-28 days for 7-day totals and 60 for 30-day totals, because those periods overlap.
+Two-sided p-values from centred block bootstrap means, Holm over all rows with a p-value. Blocks of 14 days for daily scores.
 """
 
 import argparse
@@ -25,31 +24,19 @@ from bloodcast.models import make_model
 from bloodcast.ops import feature_drift as fd
 
 OUT = t.study.OUT / "exploratory/updates"
-HORIZONS = OUT.with_name("horizons")
 DAY = pd.Timedelta(days=1)
 
 
-def tested(gain, block, boot):
-    samples = t.resampled(gain, block, boot["draws"], boot["seed"])
-    low, high = np.quantile(samples, [0.025, 0.975])
-    return {"n": len(gain), "estimate": gain.mean(), "low": low, "high": high, "block": block, "p": statistics.centred_p(samples, gain.mean())}
-
-
-def horizons(demand, boot):
-    """Total of the next 7 and 30 days against the mean of the last 7 days carried forward, on the same start days."""
-    scores, rows = pd.read_csv(HORIZONS / "scores.csv", parse_dates=["first"]), []
-    average = demand.rolling(7, min_periods=1).mean().shift()
-    for h, block in ((7, 28), (30, 60)):
-        errors = {}
-        for mode, name in (("current", "page: same weekday of 8 weeks"), ("scheduled", "own model per horizon, refit every 90 days")):
-            d = scores[(scores.h == h) & (scores["mode"] == mode)].dropna(subset=["actual"]).set_index("first")
-            base = (d["actual"] - h * average.reindex(d.index)).abs()
-            error = (d["actual"] - d["forecast"]).abs()
-            rows.append({"question": 2, "claim": f"{h}-day total, {name}, against 7-day average", "unit": "bags per period", "option": error.mean(),
-                         "reference": base.mean(), **tested(base - error, block, boot)})
-            errors[mode] = error
-        rows.append({"question": 2, "claim": f"{h}-day total, own model per horizon, against the page", "unit": "bags per period", "option": errors["scheduled"].mean(),
-                     "reference": errors["current"].mean(), **tested(errors["current"] - errors["scheduled"], block, boot)})
+def horizons():
+    """Totals of 7 and 30 days over 2017 to 2019, from run_horizon_replication.py: every start day can be drawn."""
+    tests = pd.read_csv(OUT / "horizon_tests.csv")
+    scores = pd.read_csv(OUT / "horizon_scores.csv").set_index(["h", "year", "method"])["mae"]
+    keep = [("own model", "average 7"), ("same weekday", "average 7"), ("own model", "same weekday"), ("own model", "average 90")]
+    rows = []
+    for r in tests[tests.year == "pooled"].itertuples():
+        if (r.option, r.reference) in keep:
+            rows.append({"question": 2, "claim": f"{r.h}-day total, {r.option}, against {r.reference}", "unit": "bags per period", "option": scores[r.h, "pooled", r.option],
+                         "reference": scores[r.h, "pooled", r.reference], "n": r.n, "estimate": r.estimate, "low": r.low, "high": r.high, "block": r.block, "p": r.p})
     return rows
 
 
@@ -143,7 +130,7 @@ def main():
     if t.study.file_hash(a.csv) != identity["data_sha256"]:
         raise SystemExit("Expected the public Zenodo CSV")
     plan, cfg, rules = map(t.read, (t.nightly.CONFIG, t.study.CONFIG, t.nightly.THRESHOLDS))
-    boot, years = rules["bootstrap"], {}
+    years = {}
     for year in plan["years"]:
         s = t.nightly.resolve(year, plan, cfg, rules, identity)
         s["source"]["path"] = str(a.csv)
@@ -153,8 +140,7 @@ def main():
     found.to_csv(OUT / "detector.csv", index=False, float_format="%.4f")
     if a.drift:
         funnel(a.drift).to_csv(OUT / "funnel.csv", index=False)
-    frame, gaps, _ = years[2019]
-    evidence = horizons(years[2019][0]["y"].mask(frame.index.isin(gaps)), boot)
+    evidence = horizons()
     outcomes = [o for y in (2018, 2019) for o in json.loads((OUT.parent / f"summary-{y}.json").read_text())["metrics"]["scheduled_trial"]["outcomes"].values()]
     wins = sum(o["status"] == "review" for o in outcomes)
     exact = binomtest(wins, len(outcomes)).proportion_ci()
