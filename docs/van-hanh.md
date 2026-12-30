@@ -28,14 +28,14 @@ Production prod_zenodo_2019.db · chế độ replay
 
 - **Production** là năm 2019, chạy từ kho trống. Bootstrap đo mức tham chiếu trên 112 ngày cuối năm 2018, rồi **mỗi đêm là một lượt `nightly` của Prefect**: nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, cập nhật cảnh báo, làm phần việc với mô hình ở bảng dưới, phát hành dự báo mới. Mặc định 20 giây thực là một đêm (cả năm khoảng 2 giờ nếu chạy kịp lịch). Hết 31/12/2019 thì dừng.
 - **Dev** là năm 2018 đã phát lại đến 25/04/2018, để thử mà không đụng Production. Dev vẫn chạy vòng lặp của **thiết kế trước** (chỉ Ridge, vòng kiểm tra rồi chạy thử), vì các nghiên cứu cũ và notebook 06 đến 12 dựa vào nó. Muốn thử đúng cách Production chạy thì dùng [bản diễn tập 2018](#chạy-thử-không-đụng-2019). Điều khiển Dev cần khóa (`./demo key`).
-- Cấu hình Production là tệp đọc được `configs/public/ops_zenodo_prod2019.yaml`. Thời gian ghi của mỗi lượt chạy là giờ thật; chỉ các ngày của 2019 là phát lại từ dữ liệu có sẵn.
+- Cấu hình của bản chạy tại máy là `configs/public/ops_zenodo_finetune2019.yaml`; AWS dùng `ops_zenodo_prod2019.yaml`. Hai tệp chỉ khác một điều: bản tại máy tinh chỉnh LightGBM. Thời gian ghi của mỗi lượt chạy là giờ thật; chỉ các ngày của 2019 là phát lại từ dữ liệu có sẵn.
 
 ### Production làm gì với các mô hình
 
 | Khi nào | Hệ thống làm gì |
 |---|---|
 | Ngày thiếu số, tổng bằng 0, dưới 1/5 hoặc trên 5 lần mức thường ngày | **Dừng và hỏi người**, chưa đưa ra dự báo. Người trả lời ở [trang nhập số liệu](#nhập-số-liệu-bằng-tay), rồi đêm chạy lại |
-| Mỗi 90 ngày, tính từ 01/01 | Cập nhật mô hình đang dùng (và mô hình đang chạy thử, nếu có). LightGBM được **tinh chỉnh**: giữ các cây cũ, thêm 10 cây cho mỗi mức, học từ những ngày sau lần cập nhật trước. Sáu loại còn lại **học lại từ đầu** trên toàn bộ lịch sử. Cách của từng mô hình nằm ở `policy.finetune`. LightGBM cũng học lại từ đầu khi một ngày đã học được sửa số, vì cây cũ không tự quên số sai, hoặc khi những ngày mới không đủ để thêm hết các cây. Bản mới được dùng ngay, trừ khi dự báo của nó cho 28 ngày gần nhất lệch bản trước trung bình quá 2,6 túi: khi đó giữ bản trước |
+| Mỗi 90 ngày, tính từ 01/01 | Cập nhật mô hình đang dùng (và mô hình đang chạy thử, nếu có). Ở bản tại máy, LightGBM được **tinh chỉnh**: giữ các cây cũ, thêm 10 cây cho mỗi mức, học từ những ngày sau lần cập nhật trước. Sáu loại còn lại **học lại từ đầu** trên toàn bộ lịch sử. Trên AWS, cả bảy loại học lại từ đầu. Cách của từng mô hình nằm ở `policy.finetune`. LightGBM cũng học lại từ đầu khi một ngày đã học được sửa số, vì cây cũ không tự quên số sai, hoặc khi những ngày mới không đủ để thêm hết các cây. Bản mới được dùng ngay, trừ khi dự báo của nó cho 28 ngày gần nhất lệch bản trước trung bình quá 2,6 túi: khi đó giữ bản trước |
 | 7 trong 28 đêm gần nhất vượt mức cao đã báo (`upper_misses`) | So cả bảy loại mô hình trên 28 ngày gần nhất. Mô hình tốt nhất, nếu tốt hơn bản đang dùng, bắt đầu chạy thử song song. Lần so sau cách ít nhất 28 ngày |
 | Chạy thử đủ 28 đêm | Thay nếu mô hình mới vẫn tốt hơn hẳn; bằng nhau hoặc kém thì giữ bản đang dùng |
 | Sai số cao, độ phủ thấp, nhu cầu dưới mức thấp 6 trong 28 đêm, nhu cầu lệch (PSI) | **Chỉ báo người.** Các cảnh báo này tả những tuần vừa qua. Trong nghiên cứu, những ngày sau khi chúng mở không được dự báo tệ hơn rõ ràng, nên chúng không báo trước điều gì và không làm hệ thống đổi gì |
@@ -343,7 +343,7 @@ Staging là một bản riêng (project, image, cổng, volume), chạy `configs
 ./demo staging reset       # xóa bản diễn tập, Production không đổi
 ```
 
-Chỉ cấu hình Production (`ops_zenodo_prod2019.yaml`) có `source_nrows` đủ cho 2019. `tests/test_operations.py` kiểm tra điều này, và `tools/init_demo_env.py` từ chối cấu hình Dev không giới hạn số dòng.
+Chỉ hai cấu hình Production (`ops_zenodo_prod2019.yaml`, `ops_zenodo_finetune2019.yaml`) có `source_nrows` đủ cho 2019. `tests/test_operations.py` kiểm tra điều này, và `tools/init_demo_env.py` từ chối cấu hình Dev không giới hạn số dòng.
 
 ## Dữ liệu nguồn
 

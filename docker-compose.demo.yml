@@ -4,7 +4,7 @@
 #
 # Production bắt đầu từ kho TRỐNG: dịch vụ bootstrap đo mức tham chiếu rồi scheduler chạy mỗi đêm một lượt `nightly`
 # của Prefect, mỗi DEMO_SECONDS_PER_DAY giây một đêm. Cấu hình Production là PROD_CONFIG (mặc định
-# configs/public/ops_zenodo_prod2019.yaml, file có trong image). Không có lịch sử dựng sẵn.
+# configs/public/ops_zenodo_finetune2019.yaml, file có trong image). Không có lịch sử dựng sẵn.
 #
 # Mỗi kho có một nơi ghi: scheduler (qua Prefect) ghi Production; `DemoController` (trong `api`) ghi Dev
 # `/ops/dev_replay_2018.db`. Ghi vào Dev cần BLOODCAST_PRESENTER_KEY.
@@ -22,13 +22,13 @@ services:
       BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
       BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
       BLOODCAST_RELEASE_NOTE: ${BLOODCAST_RELEASE_NOTE:-}
-      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_finetune2019.yaml}
 
   scheduler:
     environment:
       BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
       BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
-      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_finetune2019.yaml}
       OPS_MODE: replay
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
     volumes:
@@ -36,7 +36,7 @@ services:
 
   verifier:
     environment:
-      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_finetune2019.yaml}
     volumes:
       - ${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro
 
@@ -46,7 +46,7 @@ services:
       BLOODCAST_STORE_DIR: /ops
       BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
       # API chọn kho Production theo store_name của cấu hình này, nên đổi PROD_CONFIG là đổi cả kho.
-      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_finetune2019.yaml}
       BLOODCAST_DB: ""
       BLOODCAST_DEV_DB: /ops/dev_replay_2018.db
       BLOODCAST_DEV_SEED_DB: /ops/dev_replay_2018_seed.db
@@ -64,13 +64,13 @@ services:
 
   entry:
     environment:
-      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_finetune2019.yaml}
       BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
 
   dashboard:
     environment:
       BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
-      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_finetune2019.yaml}
       BLOODCAST_GRAFANA_URL: http://127.0.0.1:${GRAFANA_PORT:-3300}
       BLOODCAST_DEMO_OVERLAY: "1"
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}

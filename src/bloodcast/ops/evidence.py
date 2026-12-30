@@ -31,8 +31,9 @@ def public(ctx):
     )
 
 
-def fit_params(ctx, before, train):
-    """Account for each day once, at the fit cutoff even for a candidate registered later."""
+def fit_params(ctx, before, train, tuned=False):
+    """Account for each day once, at the fit cutoff even for a candidate registered later. `tuned`: the last step of this version
+    added trees learned from new days; the days counted here are those of all its steps together."""
     if not public(ctx) or ctx.source_rows is None:
         return {}
     source = ctx.source_rows.index
@@ -40,7 +41,7 @@ def fit_params(ctx, before, train):
     days = int((ctx.total.index < before).sum())
     features = int((ctx.frame.index < before).sum())
     return {
-        "fit_as_of": str(before.date()), "fit_method": "from_scratch", "train_window": "expanding",
+        "fit_as_of": str(before.date()), "fit_method": "fine_tuned" if tuned else "from_scratch", "train_window": "new days after an expanding history" if tuned else "expanding",
         "source_start": str(seen[0].date()), "source_end": str(seen[-1].date()), "n_source": len(seen),
         "history_days": days, "excluded_features": days - features, "excluded_labels": features - len(train),
     }

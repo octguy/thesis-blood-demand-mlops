@@ -305,14 +305,12 @@ def _as_of(ctx, version: str) -> pd.Timestamp:
     return pd.Timestamp(ctx.store.get_state()["runs"][version]["as_of"])
 
 
+FEW = "the new days gave too few trees"
+
+
 def trees(ops: dict, name: str) -> int | None:
     """How many trees an update adds to this model. None: an update fits it again from nothing."""
     return (ops["policy"].get("finetune") or {}).get(name)
-
-
-def made_trees(spec: dict) -> int:
-    """The trees of a LightGBM that was fitted from nothing."""
-    return int((spec.get("params") or {}).get("n_estimators", 100))
 
 
 def _continued(ctx, spec: dict, before: tuple, as_of):
@@ -328,8 +326,11 @@ def _fit(ctx, spec: dict, as_of, cost: dict, extra: str = "", before: tuple | No
     `before`: the copy in use and its day, which a model that is fine-tuned goes on from."""
     train = _train(ctx, as_of)
     began = time.perf_counter()
-    tuned = _continued(ctx, spec, before, as_of) if before and trees(ctx.ops, spec["name"]) else None
+    due = bool(before) and trees(ctx.ops, spec["name"]) is not None
+    tuned = _continued(ctx, spec, before, as_of) if due else None
     model = tuned or make_model(model_spec(ctx, spec)).fit(train)
+    if trees(ctx.ops, spec["name"]):  # the copy says how it came about, for the version that may be made of it
+        model.last_update = {"update": "fine-tuned", "trees_added": trees(ctx.ops, spec["name"])} if tuned else {"update": "fitted again", **({"because": FEW} if due else {})}
     cost[f"{extra}fits"] = cost.get(f"{extra}fits", 0) + 1
     cost[f"{extra}fit_seconds"] = cost.get(f"{extra}fit_seconds", 0.0) + time.perf_counter() - began
     cost.setdefault(f"{extra}learned", []).append([spec["name"], str(as_of.date()), str(train.index.max().date())])
@@ -415,22 +416,19 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
     fitted, how = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
     if n and made is not None:
         fitted = made, 0.0  # its time is in the comparison
-        if getattr(made, "inner", made).members[0].model.booster_.num_trees() > made_trees(spec):
-            how = {"update": "fine-tuned", "trees_added": n}
-        elif as_of > pd.Timestamp(ctx.ops["simulation"]["start"]):
-            how["because"] = "the new days gave too few trees"
+        how = dict(made.last_update)
     elif n and replaces:
         since, began = _as_of(ctx, replaces), time.perf_counter()
         if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(train[train.index < since]):
             how["because"] = "a day it had learned was corrected"
         elif (model := _continued(ctx, spec, (ctx.registry.model(replaces), since), as_of)) is None:
-            how["because"] = "the new days gave too few trees"
+            how["because"] = FEW
         else:
             new, fitted = train.index[train.index >= since], (model, time.perf_counter() - began)
             how = {"update": "fine-tuned", "continues": replaces, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
     version = ctx.registry.train_and_register(
         train, model_spec(ctx, spec), as_of.date(),
-        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train), **how},
+        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train, tuned=how.get("update") == "fine-tuned"), **how},
         fitted=fitted,
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),

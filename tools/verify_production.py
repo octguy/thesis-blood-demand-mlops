@@ -1938,6 +1938,8 @@ class RefitReplay(Replay):
                     self.rf.models[version] = tuned or self.rf.fit(spec, rows)
                 else:  # chosen in a comparison, which had made this copy
                     self.rf.models[version] = self.calendar_copy(v["model"], v["cutoff"])[0]
+                    if self.added[v["model"], v["cutoff"]] == bool(v.get("again")):
+                        self.R.fail(CHECKS[15], f"v{version}: stored as {'fitted again' if v.get('again') else 'fine-tuned'}, the compared copy was {'fine-tuned' if v.get('again') else 'fitted again'}")
             return self.rf.model_for(version, spec, v["cutoff"])
         except (KeyError, TypeError, ValueError) as exc:
             self.R.fail(CHECKS[15], f"v{version}: its stored specification cannot be trained ({type(exc).__name__}: {exc})")
@@ -1971,19 +1973,21 @@ class RefitReplay(Replay):
         refits that were held back on the way. Copies of the warm-up have no gate."""
         self.copies = getattr(self, "copies", {})
         self.made_on = getattr(self, "made_on", {})  # the day on which the copy of a day last learned something
+        self.added = getattr(self, "added", {})  # whether that step added trees to the copy before it
         if (m, day) in self.copies:
             return self.copies[m, day]
         spec, n, rows = self.policy["models"][m], self.trees(m), self.rf.train_rows(day)
         first, gate = day in (self.start, pd.Timestamp(self.ops["initial_validation"]["start"])), self.policy.get("refit_gate") and day > self.start
         if first or not (n or gate):
-            self.copies[m, day], self.made_on[m, day] = (self.rf.fit(spec, rows), {}), day
+            self.copies[m, day], self.made_on[m, day], self.added[m, day] = (self.rf.fit(spec, rows), {}), day, False
             return self.copies[m, day]
         before = day - pd.Timedelta(days=self.policy["cadence_days"])
         old, held = self.calendar_copy(m, before)
-        new = (more_trees(spec, old, rows[rows.index >= self.made_on[m, before]], n, self.q) if n else None) or self.rf.fit(spec, rows)
-        self.copies[m, day], self.made_on[m, day] = (new, held), day
+        tuned = more_trees(spec, old, rows[rows.index >= self.made_on[m, before]], n, self.q) if n else None
+        new = tuned or self.rf.fit(spec, rows)
+        self.copies[m, day], self.made_on[m, day], self.added[m, day] = (new, held), day, tuned is not None
         if gate and self.too_far(apart := self.distance(day, new, old)):
-            self.copies[m, day], self.made_on[m, day] = (old, {**held, f"{m} {day.date()}": apart}), self.made_on[m, before]
+            self.copies[m, day], self.made_on[m, day], self.added[m, day] = (old, {**held, f"{m} {day.date()}": apart}), self.made_on[m, before], self.added[m, before]
         return self.copies[m, day]
 
     def calendar_forecasts(self, m, days):

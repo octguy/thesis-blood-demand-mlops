@@ -73,7 +73,7 @@ Các trang phải đang chạy.
 | `./job.sh night`, `./job.sh run ...`, lịch mỗi đêm | Dừng **trước khi ghi gì** vào kho hay MLflow, in một câu cho biết khác ở đâu và phải làm gì. Ghi lý do (`note`) hay sửa `accepted_changes.yaml` cũng không cho qua |
 | `./job.sh load TỆP` với lịch sử của thiết kế cũ | Từ chối |
 
-Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**. Bản có tinh chỉnh LightGBM (30/12/2026) cũng vậy: lịch sử cũ học lại cả bảy mô hình.
+Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**. Chuyển AWS sang tinh chỉnh LightGBM (`ops_zenodo_finetune2019.yaml`) cũng phải làm như vậy; hiện AWS giữ cấu hình cũ.
 
 ### Các bước
 

@@ -100,6 +100,7 @@ def test_the_nights_give_the_forecasts_of_the_backtest_and_each_version_names_th
         assert (new["update"], new["continues"], new["trees_added"], new["new_days"]) == ("fine-tuned", old["version"], TREES, 15)
         params = ctx.registry.client.get_run(ctx.registry.run_metadata[new["version"]]["run_id"]).data.params
         assert (params["update"], params["continues"], params["trees_added"]) == ("fine-tuned", old["version"], str(TREES))
+        assert params.get("fit_method", "fine_tuned") == "fine_tuned"  # never also "from_scratch"
     sizes = [ctx.registry.model(d["version"]).inner.members[0].model.booster_.num_trees() for _, _, d in trained]
     assert sizes == [10 + TREES * i for i in range(4)]
     args = (ctx.frame, model_spec(ctx), str(START.date()), 15, str(day(45).date()))
@@ -156,9 +157,9 @@ def test_the_checker_refuses_a_false_word_about_an_update(history, monkeypatch, 
             frame.loc[row, "details"] = json.dumps({**json.loads(frame.loc[row, "details"]), **new})
             return frame
         return change
-    for where, new in (("calendar", {"update": "fitted again"}), ("calendar", {"new_days": 9999}), ("calendar", {"continues": "1"}), ("alert", {"trees_added": 9999}), ("alert", {"as_of": str(day(3).date())})):
-        status, told = check(changed(history, tmp_path, "model_events", edit(where, **new)), monkeypatch, capsys)
-        assert status == 1 and told[verify.CHECKS[9]][0] == "FAIL", new
+    for where, new in (("calendar", {"update": "fitted again"}), ("calendar", {"new_days": 9999}), ("calendar", {"continues": "1"}), ("alert", {"trees_added": 9999}), ("alert", {"update": "fitted again", "because": "the new days gave too few trees", "trees_added": None}), ("alert", {"as_of": str(day(3).date())})):
+        status, told = check(changed(history, tmp_path, "model_events", edit(where, **new)), monkeypatch, capsys, *(["--refit"] if "because" in new else []))
+        assert status == 1 and told[verify.CHECKS[15 if "because" in new else 9]][0] == "FAIL", new
 
 
 def test_a_corrected_day_or_too_few_days_lead_to_a_fit_from_nothing(lightgbm_in_use):
@@ -176,7 +177,7 @@ def test_a_corrected_day_or_too_few_days_lead_to_a_fit_from_nothing(lightgbm_in_
 
 def test_the_trees_come_from_the_table_of_2017():
     scores = pd.read_csv(ROOT / "reports/thesis_study/exploratory/updates/scores.csv").query("year == 2017").set_index("option")["raw_pinball"]
-    for name in ("ops_zenodo_prod2019", "ops_zenodo_rehearsal2018"):
+    for name in ("ops_zenodo_finetune2019",):
         chosen = yaml.safe_load((ROOT / f"configs/public/{name}.yaml").read_text())
         assert scores.idxmin() == f"finetune_{chosen['policy']['finetune']['lightgbm']}" and len(scores) == 3
         assert "LightGBM được tinh chỉnh" in records.changes_when(chosen) and "học lại từ đầu" in records.changes_when(chosen)

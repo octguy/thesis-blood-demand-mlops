@@ -4,7 +4,7 @@
 
 Khóa luận tốt nghiệp: **Xây dựng hệ thống MLOps dự báo nhu cầu sử dụng chế phẩm máu tại bệnh viện**.
 
-Mỗi đêm, hệ thống nhận số liệu của ngày vừa qua, kiểm tra dữ liệu, chấm lại dự báo cũ và phát hành dự báo cho ngày mai kèm khoảng thấp đến cao. Số thiếu hoặc bất thường thì hệ thống dừng lại và hỏi người. Bản đang dùng được cập nhật mỗi 90 ngày: LightGBM giữ các cây cũ và học thêm cây từ những ngày mới (tinh chỉnh), sáu loại còn lại học lại từ đầu. Khi nhu cầu vượt mức cao đã báo ít nhất 7 trong 28 ngày, bảy loại model được so với nhau, và model tốt hơn chỉ được thay vào sau 28 đêm chạy song song mà vẫn tốt hơn.
+Mỗi đêm, hệ thống nhận số liệu của ngày vừa qua, kiểm tra dữ liệu, chấm lại dự báo cũ và phát hành dự báo cho ngày mai kèm khoảng thấp đến cao. Số thiếu hoặc bất thường thì hệ thống dừng lại và hỏi người. Bản đang dùng được cập nhật mỗi 90 ngày. Trên AWS, cả bảy loại model học lại từ đầu; bản chạy tại máy tinh chỉnh LightGBM (giữ các cây cũ, học thêm cây từ những ngày mới) và học lại sáu loại còn lại. Khi nhu cầu vượt mức cao đã báo ít nhất 7 trong 28 ngày, bảy loại model được so với nhau, và model tốt hơn chỉ được thay vào sau 28 đêm chạy song song mà vẫn tốt hơn.
 
 > Bản trình diễn chỉ dùng **dữ liệu công khai** Zenodo 14651033: nhu cầu tiểu cầu mỗi ngày của một bệnh viện, 2016–2019. Dữ liệu bệnh viện của đề tài không nằm trong repo này.
 

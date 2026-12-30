@@ -64,7 +64,6 @@ def _resolved(monkeypatch, tmp_path, year):
 @pytest.mark.parametrize(("path", "year"), [(PROD, 2019), (PROD.with_name("ops_zenodo_rehearsal2018.yaml"), 2018)])
 def test_production_and_its_rehearsal_are_the_pool_of_the_study_and_choose_nothing_themselves(monkeypatch, tmp_path, path, year):
     running, (study, inputs) = _load(path), _resolved(monkeypatch, tmp_path, year)
-    finetune = running["policy"].pop("finetune")
     names = {"pipeline_config", "experiment", "registered_model", "store_dir", "store_name", "mlflow_tracking_uri"}
     ours = {k: running[k] for k in study if k not in (*names, "monitoring", "simulation")}
     assert ours == {k: v for k, v in study.items() if k in ours} and set(study) - set(ours) == {*names, "monitoring", "simulation"}
@@ -72,9 +71,7 @@ def test_production_and_its_rehearsal_are_the_pool_of_the_study_and_choose_nothi
     assert {k: running["simulation"][k] for k in ("start", "end")} == study["simulation"]
     # The one alert that acts is the one of the study. The others only tell people (tests/test_policies.py).
     assert running["monitoring"]["window_days"] == study["monitoring"]["window_days"] and running["monitoring"]["rules"]["upper_misses"] == study["monitoring"]["rules"]["upper_misses"]
-    # The one thing that is not the study's: the author's decision to fine-tune LightGBM (configs/public/decisions.yaml).
-    assert finetune == {"lightgbm": 10}
-    policies.check({**running, "policy": {**running["policy"], "finetune": finetune}})
+    policies.check(running)
     pipeline = _load(ROOT / running["pipeline_config"])
     assert {**pipeline["features"], "holidays_file": Path(pipeline["features"]["holidays_file"]).name} == {**inputs["features"], "holidays_file": Path(inputs["features"]["holidays_file"]).name}
     assert pipeline["source"]["start_date"] == inputs["source"]["start_date"] and "validation" not in pipeline
@@ -144,7 +141,7 @@ def test_only_production_configurations_may_reach_2019_rows():
         ops = _load(path)
         rows = ops.get("source_nrows")
         last = None if rows is None else start + pd.Timedelta(days=rows - 1)
-        if path in (PROD, ROOT / "configs/public/ops_zenodo_daily.yaml"):
+        if path in (PROD, PROD.with_name("ops_zenodo_finetune2019.yaml"), ROOT / "configs/public/ops_zenodo_daily.yaml"):
             continue
         assert last is not None and last <= pd.Timestamp("2018-12-31"), f"{path.name} could read 2019 rows"
         assert last <= pd.Timestamp(ops["simulation"]["end"])
@@ -708,6 +705,14 @@ def test_the_scheduler_offers_no_job_that_can_reset_the_store(monkeypatch):
     assert not flows.verify_flow.parameters.properties
 
 
+def test_the_local_system_differs_from_production_only_in_the_way_lightgbm_is_updated():
+    """AWS goes on with the history it has, whose seven models are all fitted again. What runs on this machine fine-tunes LightGBM."""
+    local, prod = _load(PROD.with_name("ops_zenodo_finetune2019.yaml")), _load(PROD)
+    assert local["policy"].pop("finetune") == {"lightgbm": 10} and local == prod and "finetune" not in prod["policy"]
+    assert "ops_zenodo_prod2019.yaml" in (ROOT / "infra/ecs/task/main.tf").read_text() and "finetune2019" not in (ROOT / "infra/ecs/make-history.sh").read_text()
+    assert (ROOT / "demo").read_text().count("DEFAULT_PROD_CONFIG=configs/public/ops_zenodo_finetune2019.yaml") == 1
+
+
 def test_the_rehearsal_is_production_on_another_year():
     rehearsal = _load(PROD.with_name("ops_zenodo_rehearsal2018.yaml"))
     prod = _load(PROD)
@@ -737,7 +742,7 @@ def test_staging_is_a_separate_stack_on_the_rehearsal_year(tmp_path):
 
     (real, real_env), (staging, staging_env) = settings(), settings("staging")
     assert real == ["bloodcast-demo", ".env.demo"] and staging == ["bloodcast-staging", ".env.staging"]
-    assert real_env["PROD_CONFIG"].endswith("ops_zenodo_prod2019.yaml")
+    assert real_env["PROD_CONFIG"].endswith("ops_zenodo_finetune2019.yaml")
     assert staging_env["PROD_CONFIG"].endswith("ops_zenodo_rehearsal2018.yaml")
     for key in ("BLOODCAST_IMAGE", "BLOODCAST_GRAFANA_IMAGE", *(k for k in real_env if k.endswith("_PORT"))):
         assert real_env[key] != staging_env[key], key

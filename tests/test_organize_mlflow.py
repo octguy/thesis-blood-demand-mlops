@@ -370,10 +370,9 @@ def test_the_pages_say_what_production_uses_and_read_it_from_its_configuration(l
     lab.apply()
     start = lab.note("0. Bắt đầu ở đây")
     ops, rows = tool.read(tool.track_zenodo.PRODUCTION_CONFIG), table(start)
-    policy, same = ops["policy"], "Cấu hình Production **khác** các lựa chọn này"
-    assert "LightGBM được tinh chỉnh, các mô hình khác học lại từ đầu" in rows["Cập nhật theo lịch"][1]
+    policy, same = ops["policy"], "Production đang dùng đúng các lựa chọn này"
     assert rows["Phần"] == ["Nghiên cứu chọn", "Production đang dùng"] and len(rows) == 9
-    assert [k for k, (study, now) in rows.items() if study != now] == ["Phần", "Cập nhật theo lịch"]  # the design that the study chose, but LightGBM is fine-tuned
+    assert [k for k, (study, now) in rows.items() if study != now] == ["Phần"]  # this is the design that the study chose
     assert rows["Mô hình khởi đầu"] == ["hồi quy phân vị"] * 2 and rows["Chạy song song trước khi thay (shadow)"][1] == f"{policy['shadow_days']} ngày"
     assert same in start and "Chưa có kết quả" not in start and start.count("/blob/main/docs/meetings/2026-12-26") == 3
     assert "chưa phân biệt được với các cách đơn giản hơn" in start and "khuyên dùng một cách đơn giản hơn (S1)" in start
@@ -382,17 +381,13 @@ def test_the_pages_say_what_production_uses_and_read_it_from_its_configuration(l
     assert "**Production đang dùng:** hồi quy phân vị khi bắt đầu" in lab.note("models")
     # another configuration, another text; and one the texts do not fit stops the tool
     other = tmp_path / "production.yaml"
-    tuned = policy.pop("finetune")
+    ops["monitoring"]["rules"]["upper_misses"], policy["shadow_days"] = 9, 21
     other.write_text(yaml.safe_dump(ops))
     monkeypatch.setattr(tool.track_zenodo, "PRODUCTION_CONFIG", other)
     lab.apply()
-    assert "Production đang dùng đúng các lựa chọn này" in lab.note("0. Bắt đầu ở đây")  # without it, all of it is the study's
-    policy["finetune"], ops["monitoring"]["rules"]["upper_misses"], policy["shadow_days"] = tuned, 9, 21
-    other.write_text(yaml.safe_dump(ops))
-    lab.apply()
     start = lab.note("0. Bắt đầu ở đây")
     assert table(start)["Cảnh báo"][1].startswith("9 trong 28") and table(start)["Chạy song song trước khi thay (shadow)"][1] == "21 ngày"
-    assert same in start
+    assert same not in start and "Cấu hình Production **khác** các lựa chọn này" in start
     for change, why in (({"policy": {"kind": "scheduled"}}, "another policy"), ({"model": {**ops["model"], "columns": ops["model"]["columns"][:-1]}}, "not whole groups")):
         other.write_text(yaml.safe_dump({**ops, **change}))
         with pytest.raises(SystemExit, match=why):

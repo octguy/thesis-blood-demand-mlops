@@ -381,10 +381,10 @@ def production(words: dict, chosen: dict) -> dict:
         stop(f"{model['name']} of {track_zenodo.PRODUCTION_CONFIG.name} has no words in {PAGES.name}")
     alert, margin = limits["rules"]["upper_misses"], policy["margin_percent"]
     found = {"columns": ", ".join(words["groups"][g] for g in groups_of(model["columns"])), "model": words["models"][model["name"]],
-             "cadence": f"{policy['cadence_days']} ngày một lần" + (f", {', '.join(words['models'][m] for m in tuned)} được tinh chỉnh, các mô hình khác học lại từ đầu" if (tuned := policy.get("finetune")) else ""), "alert": f"{alert} trong {limits['window_days']} ngày vượt cận trên", "shadow": f"{policy['shadow_days']} ngày",
+             "cadence": f"{policy['cadence_days']} ngày một lần", "alert": f"{alert} trong {limits['window_days']} ngày vượt cận trên", "shadow": f"{policy['shadow_days']} ngày",
              "margin": f"phải tốt hơn (mức tối thiểu {vn(format(margin, 'g'))}%)", "calibration": f"theo {ops['calibration']['window_days']} ngày", "recheck": f"ít nhất {policy['recheck_days']} ngày"}
     same = (found["columns"], model["name"], *map(str, (policy["cadence_days"], alert, limits["window_days"], policy["shadow_days"], margin, ops["calibration"]["window_days"], policy["recheck_days"])))
-    differs = bool(policy.get("finetune")) or same != tuple(str(chosen[k]) for k in ("start_groups", "start_model", "cadence", "alert", "monitor", "shadow", "margin", "calibration", "recheck"))
+    differs = same != tuple(str(chosen[k]) for k in ("start_groups", "start_model", "cadence", "alert", "monitor", "shadow", "margin", "calibration", "recheck"))
     return {**{f"production_{k}": v for k, v in found.items()}, "relation": words["production"]["differs" if differs else "same"]}
 
 
