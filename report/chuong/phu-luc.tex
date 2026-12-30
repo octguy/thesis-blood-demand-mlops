@@ -35,7 +35,7 @@ Cửa sổ, cập nhật, tuần và tháng & Thư mục \nolinkurl{exploratory/
 Quy luật thay đổi & Thư mục \nolinkurl{exploratory/changed_pattern} & \nolinkurl{run_changed_pattern_study.py}\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Giao thức năm 2019 được ghi ở \nolinkurl{docs/giao-thuc-2019-v2.md}, giao thức kiểm tra độ bền ở \nolinkurl{docs/giao-thuc-kiem-tra-do-ben.md} và kế hoạch của phép thử về quy luật thay đổi ở \nolinkurl{docs/giao-thuc-quy-luat-thay-doi.md}. Căn cứ của từng giá trị trong các cấu hình nghiên cứu và cấu hình AWS nằm trong \nolinkurl{configs/public/decisions.yaml}; số cây tinh chỉnh của bản chạy tại máy được \nolinkurl{tests/test_finetune.py} đối chiếu với kết quả năm 2017.
+Giao thức năm 2019 được ghi ở \nolinkurl{docs/giao-thuc-2019-v2.md}, giao thức kiểm tra độ bền ở \nolinkurl{docs/giao-thuc-kiem-tra-do-ben.md} và kế hoạch của phép thử về quy luật thay đổi ở \nolinkurl{docs/giao-thuc-quy-luat-thay-doi.md}. Căn cứ của từng con số trong bảy tệp cấu hình chính, gồm cấu hình trên AWS, nằm trong \nolinkurl{configs/public/decisions.yaml}; số cây tinh chỉnh của bản chạy tại máy được \nolinkurl{tests/test_finetune.py} đối chiếu với kết quả năm 2017.
 
 \section{Sáu phép so chính về độ bền}
 Sáu phép so ở Bảng~\ref{tab:sauphep} được lên kế hoạch sau khi đã biết kết quả chính của hai năm, nhằm kiểm tra xem kết luận có phụ thuộc vào thiết lập ban đầu hay không. Mỗi phép dùng 50\,000 lần lấy mẫu với khối 14 ngày. Chỉ ảnh hưởng của mức nền lên lợi ích của học lại còn rõ sau hiệu chỉnh Holm.

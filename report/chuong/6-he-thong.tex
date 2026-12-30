@@ -57,7 +57,7 @@ Hình~\ref{fig:kientruc} trình bày các thành phần và luồng dữ liệu.
 \begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{../docs/figures/2026-12-28-fig-mlops-architecture.pdf}
 \caption{Kiến trúc tổng thể của Bloodcast, bản tại máy và bản trên AWS}\label{fig:kientruc}\nguon{\tutao}\end{figure}
 
-Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Theo quy ước của nhóm phát triển, thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi giá trị trong các cấu hình dùng cho nghiên cứu và cho AWS có một mục ghi căn cứ, và công cụ kiểm tra báo lỗi khi giá trị bị đổi mà căn cứ chưa được cập nhật.
+Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Theo quy ước của nhóm phát triển, thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi con số trong bảy tệp cấu hình chính, gồm cấu hình trên AWS, có một mục ghi căn cứ; công cụ kiểm tra báo lỗi khi con số bị đổi mà căn cứ chưa được cập nhật.
 
 \begin{table}[!htb]\caption{Tổ chức kho mã nguồn}\label{tab:kho}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{4.3cm} Y@{}}\toprule
@@ -104,7 +104,7 @@ Hình~\ref{fig:erd} trình bày quan hệ giữa các bảng. Ngày dự báo l�
 \end{tikzpicture}
 \caption{Quan hệ giữa các bảng chính trong kho vận hành}\label{fig:erd}\nguon{\tutao{} Tên gạch chân là khóa chính. Hai bảng không gạch chân dùng số thứ tự dòng.}\end{figure}
 
-Các loại dữ liệu khác nhau được lưu ở những nơi khác nhau. Git chứa mã nguồn, cấu hình, kết quả công khai và tệp con trỏ của DVC, không chứa dữ liệu và mô hình. Tệp mô hình và hồ sơ huấn luyện nằm trong MLflow. Bản sao lưu mỗi đêm được đưa lên Amazon S3. Khi kho vận hành và MLflow khác nhau, kho vận hành là lịch sử chính thức và bí danh trên MLflow được đồng bộ lại ở đêm sau.
+Các loại dữ liệu khác nhau được lưu ở những nơi khác nhau. Git chứa mã nguồn, cấu hình, kết quả công khai và tệp con trỏ của DVC, không chứa tệp dữ liệu gốc và mô hình. Tệp mô hình và hồ sơ huấn luyện nằm trong MLflow. Bản sao lưu mỗi đêm được đưa lên Amazon S3. Khi kho vận hành và MLflow khác nhau, kho vận hành là lịch sử chính thức và bí danh trên MLflow được đồng bộ lại ở đêm sau.
 
 \subsection{Triển khai trên AWS}\label{sec:hatang}
 Hình~\ref{fig:aws} trình bày hạ tầng trên AWS. Các dịch vụ luôn bật, gồm trang dự báo, API, Grafana, Prometheus và MLflow, chạy trên một máy EC2. Đêm chạy là một tác vụ riêng trên Fargate, dịch vụ cấp máy theo từng lần chạy, để việc huấn luyện không tranh tài nguyên với trang web. EventBridge Scheduler gọi tác vụ này lúc 20:00 và gọi dự phòng lúc 20:30; lượt sau tự bỏ qua nếu dự báo đã phát hành.
