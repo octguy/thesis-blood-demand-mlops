@@ -5,11 +5,11 @@ Khóa luận đã xây dựng Bloodcast, một hệ thống MLOps dự báo nhu 
 Về mặt thực nghiệm, khóa luận trả lời ba câu hỏi nghiên cứu như sau.
 \begin{enumerate}
 \item Trên chuỗi tiểu cầu, bước có tác dụng trực tiếp nhất là kiểm tra số liệu trước khi phát hành. Hiệu chỉnh đưa độ phủ gần mục tiêu hơn nhưng làm khoảng rộng hơn. Học lại và thay mô hình chưa đủ bằng chứng về lợi ích, một phần vì mức nền 90 ngày đã tự thích nghi mỗi đêm.
-\item Khi người phụ trách sửa số ngay trong tối, số dự báo bị lệch do năm loại lỗi thử giảm từ \so{vh2018-chot-loi/A/weekly/sai} xuống \so{vh2018-chot-loi/S1/sai} trong năm 2018 và từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} trong năm 2019. Phần kiểm tra không bắt được mọi lỗi: trong một phép thử khác, 13 trên 48 lỗi bị bỏ sót. Các đêm bị ngắt trong diễn tập đều khôi phục được và cho lại đúng dự báo.
+\item Khi người phụ trách sửa số ngay trong tối, số dự báo bị lệch do năm loại lỗi thử giảm từ \so{vh2018-chot-loi/A/weekly/sai} xuống \so{vh2018-chot-loi/S1/sai} trong năm 2018 và từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} trong năm 2019. Trong một phép thử khác, 13 trên 48 lỗi bị bỏ sót. Các đêm bị ngắt trong diễn tập đều khôi phục được và cho lại đúng dự báo.
 \item Trên hai chuỗi giao thông có quy luật thay đổi mạnh từ năm 2020, quy trình MLOps đầy đủ tốt hơn rõ ba quy trình thủ công đã đặt trước, nhưng ba quy trình này là đối chứng yếu. So với quy trình mỗi năm có hiệu chỉnh khoảng mỗi đêm, mức chênh quan sát được là \so{qd/xe-buyt/C-m-nam-chinh/phan-tram}\% và \so{qd/tau/C-m-nam-chinh/phan-tram}\%. Một người chọn lại mô hình mỗi quý, kèm hiệu chỉnh khoảng tự động, đạt kết quả ngang với quy trình đầy đủ. Trên chuỗi điện, C và các quy trình thủ công chưa phân biệt được.
 \end{enumerate}
 
-Từ các kết quả trên, khóa luận khuyến nghị cách vận hành S1, kết hợp với rà soát hằng tuần, cho chuỗi tiểu cầu đã xét; lý do chọn S1 thay vì S2 được nêu ở Mục~\ref{sec:dathu}. Quy trình đầy đủ C nên được cân nhắc khi quy luật dễ thay đổi, và được dùng trong bản triển khai để thể hiện trọn vẹn một hệ thống MLOps.
+Từ các kết quả trên, khóa luận khuyến nghị cách vận hành S1 cho chuỗi tiểu cầu đã xét, kèm rà soát hằng tuần vì vẫn có lỗi bị bỏ sót (lý do chọn S1 thay vì S2: Mục~\ref{sec:dathu}). Quy trình đầy đủ C nên được cân nhắc khi quy luật dễ thay đổi, và được dùng trong bản triển khai để thể hiện trọn vẹn một hệ thống MLOps.
 
 \section{Hạn chế}\label{sec:hanche}
 \begin{itemize}
