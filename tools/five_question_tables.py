@@ -134,7 +134,7 @@ def main():
         head, option, reference = claim.split(", ")
         h, (a, first), (b, second) = head.split("-")[0], names[option], names[reference.removeprefix("against ")]
         first, second = ("Trang" if x == "Cách của trang" else x for x in (first, second))
-        rows.append([rf"{h} ngày: {first} so với {second[0].lower() + second[1:]}", *result(f"2/{h}/{a}-{b}", row, 1)])
+        rows.append([rf"{h} ngày: {first} so với {second[0].lower() + second[1:]}", *result(f"2/{h}/{a}-{b}", row, 2 if h == "7" else 1)])
     table(2, ["Phép so", "Giảm sai số", *tail], rows)
     mae = pd.read_csv(updates / "horizon_scores.csv")
     for r in mae.itertuples():
@@ -280,7 +280,7 @@ def main():
                 r, key = changed.loc[(model, way)], f"6/{short_name}/{code}"
                 n = number("6/ca", r.cases)
                 row += [f"${number(key + '/giam', r.gain, 3)}$", number(key + "/hon", r.better) + "/" + n]
-                number(key + "/lan", cases[(cases.model == model) & (cases.way == way)].refits_after_change.mean(), 2)
+                number(key + "/lan", cases[(cases.model == model) & (cases.way == way)].updates_in_window.mean(), 2)
             else:
                 row += ["--", "--"]
         rows.append(row)

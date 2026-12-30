@@ -8,7 +8,9 @@ Real platelet demand with one known change. Rules written before the first run:
 - Ways: keep the copy; retrain every 90 days on everything, or on the last 365 or 180 days; retrain on everything, or on the
   last 180 days, the day after the weekday alarm of run_relation_drift.py (then no check for 84 days); schedule and alarm
   together; for LightGBM also 10 rounds of fine-tuning every 90 days.
-- Score: pinball after the 56-day calibration on the 180 days from the change, the same days for every way.
+- Every way that follows the calendar updates on the same dates, 90 days apart. Alarms are checked every 7 days.
+- Score: pinball after the 56-day calibration on the 180 calendar days from the change, the same days for every way. Updates are
+  counted in that window.
 The cases share days, so they are not independent: the table gives the mean, the worst and the best case and no p-value.
 """
 
@@ -62,16 +64,18 @@ def walk(frame, gaps, spec, start, end, cadence, alarm, window):
 
     warm = pd.date_range(first - WARM * DAY, first - DAY)
     raw = [pd.DataFrame(learn(warm[0]).predict(frame.loc[warm]), index=warm, columns=Q)]
-    model, day, refits, quiet, before = learn(first), first, [], first, 1.0
+    model, refits, quiet, before = learn(first), [], first, 1.0
     rng = np.random.default_rng(0)
     level = frame["level_90"]
     error = ((frame["y"].loc[warm] - raw[0][0.5]) / level.loc[warm]).mask(warm.isin(gaps)).fillna(0.0)
-    while day <= pd.Timestamp(end):
-        days = pd.date_range(day, min(day + 6 * DAY, pd.Timestamp(end)))
+    stops = {*pd.date_range(first, end, freq=7 * DAY), *(pd.date_range(first, end, freq=cadence * DAY) if cadence else [])}
+    stops = [*sorted(stops), pd.Timestamp(end) + DAY]
+    for day, after in zip(stops, stops[1:]):
+        days = pd.date_range(day, after - DAY)
         if day > first:
-            due = cadence and any((d - first).days % cadence == 0 for d in pd.date_range(day - 6 * DAY, day))
-            fire = False
-            if alarm and day >= quiet:
+            elapsed = (day - first).days
+            due, fire = bool(cadence) and elapsed % cadence == 0, False
+            if alarm and elapsed % 7 == 0 and day >= quiet:
                 last = pd.date_range(day - relation.WINDOW * DAY, day - DAY)
                 p = relation.p_values(error.loc[last].to_numpy(), {"weekday": np.eye(7)[last.day_of_week]}, rng)["weekday"]
                 fire, before = p <= relation.LIMIT and before <= relation.LIMIT, p
@@ -83,7 +87,6 @@ def walk(frame, gaps, spec, start, end, cadence, alarm, window):
         got = pd.DataFrame(model.predict(frame.loc[days]), index=days, columns=Q)
         raw.append(got)
         error = pd.concat([error, ((frame["y"].loc[days] - got[0.5]) / level.loc[days]).mask(days.isin(gaps)).fillna(0.0)])
-        day += 7 * DAY
     return pd.concat(raw), refits
 
 
@@ -94,15 +97,15 @@ def job(args):
         first = pd.Timestamp(start)
         make = continued(10)
         raw = pd.concat([make(frame, spec, str((first - WARM * DAY).date()), 10_000, str((first - DAY).date()), gaps), make(frame, spec, start, STEP, end, gaps)])
-        refits = []
+        refits = list(pd.date_range(first + STEP * DAY, end, freq=STEP * DAY))
     else:
         raw, refits = walk(frame, gaps, spec, start, end, *WAYS[way])
     y = frame["y"].mask(frame.index.isin(gaps)).loc[raw.index]
     days = y.loc[begin:begin + (SCORE - 1) * DAY].dropna().index
     served = policy.served_quantiles(raw, y, 56)
-    after = [r for r in refits if r > begin]
+    after = [r for r in refits if begin < r < begin + SCORE * DAY]
     return {"way": way, "model": model, "year": year, "change_after_days": offset, "days": len(days), "pinball": pinball_daily(y.loc[days], served.loc[days], Q).mean(),
-            "mae": (served.loc[days, 0.5] - y.loc[days]).abs().mean(), "refits_after_change": len(after), "first_refit_after": (after[0] - begin).days if after else np.nan}
+            "mae": (served.loc[days, 0.5] - y.loc[days]).abs().mean(), "updates_in_window": len(after), "first_update_after": (after[0] - begin).days if after else np.nan}
 
 
 def main():
@@ -136,10 +139,10 @@ def main():
         cases = pd.DataFrame(pool.map(job, jobs, chunksize=2))
     kept = cases[cases["way"] == "keep"].set_index(["model", "year", "change_after_days"])["pinball"]
     cases["gain"] = [kept[m, y, c] - p for m, y, c, p in cases[["model", "year", "change_after_days", "pinball"]].itertuples(index=False)]
-    cases.to_csv(a.out / "changed_demand_cases.csv", index=False, float_format="%.6f")
+    cases.to_csv(a.out / "changed_demand_cases.csv", index=False, float_format="%.9f")
     table = cases.groupby(["model", "way"], sort=False).agg(cases=("gain", "size"), pinball=("pinball", "mean"), mae=("mae", "mean"), gain=("gain", "mean"), worst=("gain", "min"), best=("gain", "max"),
-                                                              better=("gain", lambda g: int((g > 0).sum())), first_refit=("first_refit_after", "median")).reset_index()
-    table.to_csv(a.out / "changed_demand.csv", index=False, float_format="%.6f")
+                                                              better=("gain", lambda g: int((g > 0).sum())), updates=("updates_in_window", "mean"), first_update=("first_update_after", "median")).reset_index()
+    table.to_csv(a.out / "changed_demand.csv", index=False, float_format="%.9f")
     print(table.round(3).to_string())
 
 

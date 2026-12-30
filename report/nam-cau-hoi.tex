@@ -59,7 +59,7 @@
 2. Dự báo tuần, tháng? & Trang tại máy nhóm đã có 7 và 30 ngày. Cách tính hiện tại đủ tốt.\\
 3. Đặc trưng nào cần học lại? & Đặc trưng còn giải thích được sai số của mô hình.\\
 4. Tiểu cầu khác hồng cầu? & Mức nền 90 ngày đã giúp tiểu cầu. Hồng cầu còn sai theo thứ.\\
-5. Học lại hay tinh chỉnh? & Chỉ cập nhật khi quan hệ đã đổi. Cách nào tốt hơn tùy mô hình.\\}}
+5. Học lại hay tinh chỉnh? & Cập nhật khi có dấu hiệu quan hệ đã đổi. Cách làm tùy mô hình.\\}}
 {Tiểu cầu: Zenodo 14651033, 2016--2019. Hồng cầu: dữ liệu bệnh viện, chỉ nêu kết luận.}
 {Em xin trả lời lần lượt từng câu hỏi thầy cô đã nêu. Mỗi slide có câu trả lời trước, bằng chứng sau. Nhóm chỉ nói ``rõ'' khi khoảng tin cậy 95\% không chứa 0 và $p$ đã hiệu chỉnh nhỏ hơn 0.05. Đây là các phép thử thăm dò, vì nhóm đã xem dữ liệu các năm này trước đó.}
 
@@ -73,9 +73,9 @@
 \cau{2. Người dùng xem được tuần tới, tháng tới không?}
 {Có trên trang tại máy nhóm, chưa có trên AWS. Giữ cách tính hiện tại.}
 {\hinhs{.78}{nam-cau-hoi-2}
-{\small Kỳ 30 ngày: trang tốt hơn rõ trung bình 7 ngày. Thêm mô hình riêng thì chưa rõ lợi ích.\par}}
-{Tiểu cầu 2017--2019. Sai số trung bình. Cách của trang: trung bình cùng thứ của 8 tuần gần nhất.}
-{Trang chạy tại máy nhóm hiện ngày mai, tổng 7 ngày và tổng 30 ngày. Từ ngày thứ hai, trang lấy trung bình cùng thứ của 8 tuần gần nhất. Riêng năm 2019, mô hình riêng trông tốt hơn nhiều. Khi chấm thêm 2017 và 2018 thì lợi thế đó không còn ở kỳ 30 ngày: \nam{2/30/rieng/pooled} so với \nam{2/30/thu/pooled} túi. Vì vậy nhóm không thêm mô hình. Ở kỳ 7 ngày, kết quả nghiêng về mô hình riêng nhưng chưa rõ. Việc còn lại là đưa phần này lên AWS.}
+{\small Kỳ 30 ngày: tốt hơn rõ trung bình 7 ngày. Thêm mô hình riêng thì chưa rõ lợi ích.\par}}
+{Tiểu cầu 2017--2019. Sai số trung bình. Cách của trang chấm gần đúng: cùng thứ 8 tuần, không thay ngày đầu.}
+{Trang chạy tại máy nhóm hiện ngày mai, tổng 7 ngày và tổng 30 ngày. Từ ngày thứ hai, trang lấy trung bình cùng thứ của 8 tuần gần nhất. Phép chấm ba năm dùng trung bình cùng thứ cho mọi ngày, gần đúng với trang. Riêng năm 2019, mô hình riêng trông tốt hơn nhiều. Khi chấm thêm 2017 và 2018 thì lợi thế đó không còn ở kỳ 30 ngày: \nam{2/30/rieng/pooled} so với \nam{2/30/thu/pooled} túi. Vì vậy nhóm không thêm mô hình. Ở kỳ 7 ngày, kết quả nghiêng về mô hình riêng nhưng chưa rõ. Việc còn lại là đưa phần này lên AWS.}
 
 \cau{3. Hệ thống tự biết đặc trưng nào cần học lại thế nào?}
 {Tìm đặc trưng còn giải thích được sai số của mô hình.}
@@ -87,7 +87,7 @@ Mỗi tuần kiểm tra ba nhóm: \textbf{thứ trong tuần, nhu cầu gần đ
 \textbf{Báo nhầm:} tính cả ba nhóm, \nam{3/0/any}\% số năm không đổi. Vì vậy báo động chỉ mở lượt so sánh.
 \end{columns}}
 {Mô phỏng \nam{3/0/n} năm mỗi mức, cộng thay đổi vào sai số. Công cụ nghiên cứu, chưa chạy hằng đêm.}
-{Đặc trưng dịch chuyển nhiều nhất là mức nền 90 ngày. Nhưng tuần nào cũng có dịch chuyển nên không thể dựa vào đó để học lại. Cách mới lấy sai số 84 ngày gần nhất và kiểm tra ba nhóm: thứ trong tuần, nhu cầu gần đây, thời tiết. Nếu một nhóm giải thích được sai số trong hai tuần liền, hệ thống báo tên nhóm đó. Với thay đổi 10\%, phép kiểm cần trung vị \nam{3/10/tre} ngày, không nhanh hơn lịch 90 ngày. Giá trị của nó là chỉ ra cần xem phần nào. Vì còn báo nhầm, báo động chỉ mở một lượt so sánh, không tự thay mô hình.}
+{Đặc trưng dịch chuyển nhiều nhất là mức nền 90 ngày. Nhưng tuần nào cũng có dịch chuyển nên không thể dựa vào đó để học lại. Cách mới lấy sai số 84 ngày gần nhất và kiểm tra ba nhóm: thứ trong tuần, nhu cầu gần đây, thời tiết. Nếu một nhóm giải thích được sai số trong hai tuần liền, hệ thống báo tên nhóm đó. Với thay đổi 10\%, phép kiểm cần trung vị \nam{3/10/tre} ngày ở các năm bắt được, nên nhóm chưa nói là nhanh hơn lịch 90 ngày. Giá trị của nó là chỉ ra cần xem phần nào. Vì còn báo nhầm, báo động chỉ mở một lượt so sánh, không tự thay mô hình.}
 
 \cau{4. Vì sao học lại ít giúp tiểu cầu mà giúp hồng cầu?}
 {Mức nền 90 ngày đã giúp tiểu cầu. Hồng cầu còn sai theo thứ.}
@@ -102,11 +102,11 @@ Chưa chứng minh được nhịp tuần của hồng cầu đã đổi.
 {Mô hình dự báo phần chênh so với trung bình 90 ngày. Trung bình này đổi mỗi tối nên mô hình cũ vẫn theo kịp. Trên tiểu cầu, khi bỏ mức nền, học lại giảm \nam{4/thang/estimate} túi. Khi có mức nền, con số là $\nam{4/nen/estimate}$. Chênh lệch giữa hai cách là \nam{4/hieu/estimate} túi, $p$ Holm \nam{4/hieu/holm}. Trên hồng cầu, nhóm chạy cùng chương trình. Chỉ sửa phần thứ trong tuần đã có lợi ích rõ. Có thể nhịp tuần đã đổi, cũng có thể bản đầu học chưa tốt. Hai chuỗi ở hai bệnh viện khác nhau, nên không thể quy khác biệt cho loại chế phẩm.}
 
 \cau{5. Khi nào học lại, khi nào tinh chỉnh?}
-{Khi quan hệ đã đổi: hồi quy phân vị học lại, LightGBM thử tinh chỉnh.}
+{Có dấu hiệu quan hệ đổi thì cập nhật, thử cách hợp với từng mô hình.}
 {\hinhs{.80}{nam-cau-hoi-6}\vspace{.12cm}
 {\small{\textbf{Học lại:} làm lại từ đầu. \textbf{Tinh chỉnh:} giữ mô hình cũ, học thêm từ ngày mới.}\par}}
 {\nam{6/ca} ca giả lập nhu cầu theo thứ đổi 20\%. Các ca trùng giai đoạn nên không kiểm định.}
-{Khi quan hệ không đổi, chưa cách nào hơn rõ việc giữ nguyên mô hình. Nhóm cài một thay đổi thật vào nhu cầu theo thứ rồi thử lại. Với hồi quy phân vị, học lại tốt hơn giữ nguyên ở cả \nam{6/qr/lich-het/hon} ca, và chỉ học 365 ngày gần nhất còn giảm nhiều hơn. Với LightGBM, học lại toàn bộ gần như không giúp, còn tinh chỉnh tốt hơn học lại ở \nam{6/tinh-hon-hoc} trên \nam{6/ca} ca. Hồi quy phân vị không tinh chỉnh được vì mỗi lần đều giải từ đầu. Nếu chỉ khoảng dự báo hẹp thì hệ thống đã tự chỉnh khoảng mỗi tối.}
+{Trên dữ liệu gốc, chưa cách nào hơn rõ việc giữ nguyên mô hình. Nhóm giả lập một thay đổi của nhu cầu theo thứ rồi thử lại. Với hồi quy phân vị, học lại tốt hơn giữ nguyên ở cả \nam{6/qr/lich-het/hon} ca, và chỉ học 365 ngày gần nhất còn giảm nhiều hơn. Với LightGBM, học lại toàn bộ gần như không giúp, còn tinh chỉnh tốt hơn học lại ở \nam{6/tinh-hon-hoc} trên \nam{6/ca} ca. Hồi quy phân vị không tinh chỉnh được vì mỗi lần đều giải từ đầu. Tám ca này chưa đủ để nêu quy tắc chung, đây là hướng nên thử trước. Nếu chỉ khoảng dự báo hẹp thì hệ thống đã tự chỉnh khoảng mỗi tối.}
 
 \cau{Phụ lục 1. Độ dài lịch sử và các lần học}
 {Giữ 90 và 180 ngày thì kém rõ. Với 365 ngày thì chưa rõ.}
@@ -130,7 +130,7 @@ Không đổi (báo nhầm về thứ) & \nam{3/0/thu}\% & --\\
 Không đổi (báo nhầm, cả ba nhóm) & \nam{3/0/any}\% & --\\}
 \ket{Cửa sổ 84 ngày gần nhất, báo khi $p\le0.02$ trong hai tuần liền.}}
 {Tệp \texttt{relation\_power.csv}. Thay đổi bắt đầu trong khoảng giữa năm.}
-{Nếu thay đổi 10\% xảy ra vào bất cứ lúc nào đến cuối năm thì chỉ kịp báo trong năm ở \nam{3/10/bat-ky}\% số trường hợp.}
+{Nếu thay đổi 10\% bắt đầu vào bất cứ ngày nào sau 84 ngày đầu thì chỉ kịp báo trong năm ở \nam{3/10/bat-ky}\% số trường hợp.}
 
 \cau{Phụ lục 4. Lợi ích của học lại trên tiểu cầu}
 {Chênh lệch do mức nền là rõ.}
@@ -138,13 +138,13 @@ Không đổi (báo nhầm, cả ba nhóm) & \nam{3/0/any}\% & --\\}
 {Đơn vị: túi. Ba dòng đầu: trung bình bảy mô hình. Dòng cuối: hồi quy phân vị.}
 {Nhóm cũng thử cho bản đầu chỉ thấy 180, 270 hoặc 365 ngày. Lợi ích của học lại trên tiểu cầu vẫn chưa rõ. Như vậy lịch sử ngắn một mình chưa giải thích được khác biệt giữa hai chuỗi.}
 
-\cau{Phụ lục 5. Khi quan hệ không đổi}
+\cau{Phụ lục 5. Cập nhật trên dữ liệu gốc}
 {Chưa đủ bằng chứng để phân biệt ba cách cập nhật.}
 {\bangs{5}}
 {Tệp \texttt{comparisons.csv}, \texttt{refit\_gain.csv}. Đơn vị: túi. Tiểu cầu 2018--2019. Dòng cuối: hồi quy phân vị và LightGBM.}
 {Chưa khác nhau rõ không có nghĩa là bằng nhau. Trên tiểu cầu thật, bản thân việc học lại cũng chưa đem lại lợi ích rõ, nên phép thử này chưa cho biết cách nào tốt khi cần cập nhật. Vì vậy nhóm làm thêm phép thử ở slide sau.}
 
-\cau{Phụ lục 6. Khi nhịp tuần thật sự đổi}
+\cau{Phụ lục 6. Khi giả lập nhịp tuần thay đổi}
 {Hồi quy phân vị nên học lại. LightGBM nên thử tinh chỉnh.}
 {{\renewcommand{\small}{\footnotesize}\bangs{6}}}
 {Tệp \texttt{changed\_demand.csv}. Mức giảm pinball so với giữ nguyên (túi), \nam{6/ca} ca dùng chung ngày.}
