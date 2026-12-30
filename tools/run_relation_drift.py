@@ -9,6 +9,7 @@ use still depend on an input. If they do, that relation is out of date. Rules wr
   each week. Others: shift the errors in time, all shifts of at least 7 days, which keeps their own dependence.
 - Alarm: the same group at p <= 0.02 in two checks running. The smallest p of the shifts is 1/71.
 - False alarms: the same rule on errors whose days are shuffled inside each week and whose weeks are shuffled in the period.
+  Added after a review: "blocks kept" only moves whole 28-day blocks, so days near each other stay alike; and "any group".
 - Power: from a random day on, Saturday and Sunday demand falls and Tuesday and Wednesday demand rises by the same share.
 """
 
@@ -86,8 +87,13 @@ def job(args):
     rng, e = np.random.default_rng(seed), errors.copy()
     n = len(e) // 7 * 7
     weeks = e.to_numpy()[:n].reshape(-1, 7)
-    weeks = weeks[rng.permutation(len(weeks))]
-    e.iloc[:n] = np.take_along_axis(weeks, np.argsort(rng.random(weeks.shape), axis=1), axis=1).ravel()
+    if kind == "no change, blocks kept":
+        whole = len(weeks) // 4 * 4
+        weeks = np.concatenate([weeks[:whole].reshape(-1, 4, 7)[rng.permutation(whole // 4)].reshape(-1, 7), weeks[whole:]])
+        e.iloc[:n] = weeks.ravel()
+    else:
+        weeks = weeks[rng.permutation(len(weeks))]
+        e.iloc[:n] = np.take_along_axis(weeks, np.argsort(rng.random(weeks.shape), axis=1), axis=1).ravel()
     begin = None
     if size:
         begin = e.index[0] + int(rng.integers(WINDOW, len(e) - 2 * WINDOW)) * DAY
@@ -96,7 +102,7 @@ def job(args):
     seen = watch(e, prepared, seed)
     after = seen if begin is None else seen[seen["check"] > begin]
     first = {g: after.loc[after[f"alarm {g}"], "check"].min() for g in GROUPS}
-    return {"kind": kind, "size": size, **{g: pd.notna(first[g]) for g in GROUPS},
+    return {"kind": kind, "size": size, **{g: pd.notna(first[g]) for g in GROUPS}, "any group": any(pd.notna(v) for v in first.values()),
             "days_to_alarm": (first["weekday"] - begin).days if begin is not None and pd.notna(first["weekday"]) else np.nan}
 
 
@@ -119,11 +125,12 @@ def main():
             prepared = prepare(frame, errors.index)
             natural.append(watch(errors, prepared, year).assign(year=year))
             jobs = [("no change" if not size else "weekday effect changed", size, 1000 * year + i, errors, prepared) for size in (0, *SIZES) for i in range(RUNS)]
+            jobs += [("no change, blocks kept", 0, 5000 * year + i, errors, prepared) for i in range(RUNS)]
             simulated += [{"year": year, **r} for r in pool.map(job, jobs, chunksize=10)]
     natural, simulated = pd.concat(natural), pd.DataFrame(simulated)
     a.out.mkdir(parents=True, exist_ok=True)
     natural.to_csv(a.out / "relation_checks.csv", index=False, float_format="%.4f")
-    rates = simulated.groupby(["kind", "size"]).agg(runs=("weekday", "size"), **{g.replace(" ", "_"): (g, "mean") for g in GROUPS}, median_days=("days_to_alarm", "median")).reset_index()
+    rates = simulated.groupby(["kind", "size"]).agg(runs=("weekday", "size"), **{g.replace(" ", "_"): (g, "mean") for g in (*GROUPS, "any group")}, median_days=("days_to_alarm", "median")).reset_index()
     rates.to_csv(a.out / "relation_power.csv", index=False, float_format="%.4f")
     print(rates.to_string())
     print(natural.groupby("year")[[f"alarm {g}" for g in GROUPS]].agg(["sum", "size"]).to_string())

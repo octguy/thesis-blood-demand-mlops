@@ -1,5 +1,6 @@
-kind,size,runs,weekday,recent_demand,weather,median_days
-no change,0.0000,400,0.1350,0.2150,0.1500,
-weekday effect changed,0.1000,400,0.9000,0.1875,0.1325,91.0000
-weekday effect changed,0.2000,400,1.0000,0.1975,0.1225,59.0000
-weekday effect changed,0.3000,400,1.0000,0.2025,0.1150,47.0000
+kind,size,runs,weekday,recent_demand,weather,any_group,median_days
+no change,0.0000,400,0.1350,0.2150,0.1500,0.4125,
+"no change, blocks kept",0.0000,400,0.1600,0.1950,0.1250,0.4025,
+weekday effect changed,0.1000,400,0.9000,0.1875,0.1325,0.9250,91.0000
+weekday effect changed,0.2000,400,1.0000,0.1975,0.1225,1.0000,59.0000
+weekday effect changed,0.3000,400,1.0000,0.2025,0.1150,1.0000,47.0000

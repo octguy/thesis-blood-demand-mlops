@@ -3,6 +3,7 @@
     PYTHONPATH=src:tools python tools/five_question_tables.py
 """
 
+import json
 from pathlib import Path
 
 import matplotlib as mpl
@@ -64,6 +65,8 @@ def main():
     scores = pd.read_csv(updates / "scores.csv")
     gain = pd.read_csv(updates / "refit_gain.csv").set_index(["way", "model"])
     power = pd.read_csv(updates / "relation_power.csv").sort_values("size")
+    calm = power[power["kind"] == "no change, blocks kept"].iloc[0]
+    power = power[power["kind"] != "no change, blocks kept"]
     checks = pd.read_csv(updates / "relation_checks.csv")
     funnel = pd.read_csv(updates / "funnel.csv").pivot(index="year", columns="step", values="checks")
     lstm = pd.read_csv(DATA / "lstm.csv")
@@ -238,6 +241,61 @@ def main():
         by_method = group.set_index("method")
         number(f"5/lstm/{year}/giam", by_method.pinball["full"] - by_method.pinball["continue"], 5)
         number(f"5/lstm/{year}/them", by_method.days_above["continue"] - by_method.days_above["full"])
+    number("3/0/any", power.iloc[0].any_group * 100, 0)
+    number("3/0/any-khoi", calm.any_group * 100, 0)
+    old = {}
+    for year in years:
+        for name, weeks in json.loads((DATA / f"summary-{year}.json").read_text())["metrics"]["scheduled_trial"]["changed"].items():
+            old[name] = old.get(name, 0) + weeks
+    for name in ("level_90", "dev_roll_mean_7"):
+        number(f"3/cu/{name}", old[name])
+    total = pd.read_csv(DATA / "horizons/summary.csv").set_index(["h", "mode"])
+    for h in (7, 30):
+        for mode, code in (("adaptive", "tu-chon"), ("current", "trang"), ("scheduled", "rieng")):
+            number(f"2/{h}/{code}/mae", total.loc[(h, mode), "mae"], 2)
+            number(f"2/{h}/{code}/phu", total.loc[(h, mode), "coverage"] * 100, 1)
+    short = pd.read_csv(updates / "comparisons.csv")
+    short = short[(short.option == "refit") & (short.year == "pooled")].set_index("against")
+    for days in (180, 270, 365):
+        for k in ("gain", "gain_low", "gain_high"):
+            number(f"4/ngan/{days}/{k.replace('gain_', '')}", short.loc[f"no refit, history {days}", k], 4)
+    qr = pd.read_csv(updates / "comparisons.csv")
+    qr = qr[(qr.against == "window_365") & (qr.model == "quantile_regression") & (qr.year == "pooled")].iloc[0]
+    for k in ("gain", "gain_low", "gain_high"):
+        number(f"1/365-qr/{k.replace('gain_', '')}", qr[k], 4)
+
+    changed = pd.read_csv(updates / "changed_demand.csv").set_index(["model", "way"])
+    cases = pd.read_csv(updates / "changed_demand_cases.csv")
+    ways = {"schedule, everything": ("lich-het", "Học lại, toàn bộ lịch sử"), "schedule, last 365 days": ("lich-365", "Học lại, 365 ngày gần nhất"),
+            "schedule, last 180 days": ("lich-180", "Học lại, 180 ngày gần nhất"), "alarm, everything": ("bao-het", "Học lại khi có báo động, toàn bộ"),
+            "fine-tune every 90 days": ("tinh", "Tinh chỉnh")}
+    rows = []
+    for way, (code, label) in ways.items():
+        row = [label]
+        for model, short_name in (("quantile_regression", "qr"), ("lightgbm", "lgb")):
+            if (model, way) in changed.index:
+                r, key = changed.loc[(model, way)], f"6/{short_name}/{code}"
+                n = number("6/ca", r.cases)
+                row += [f"${number(key + '/giam', r.gain, 3)}$", number(key + "/hon", r.better) + "/" + n]
+                number(key + "/lan", cases[(cases.model == model) & (cases.way == way)].refits_after_change.mean(), 2)
+            else:
+                row += ["--", "--"]
+        rows.append(row)
+    table(6, ["Cách cập nhật", "Hồi quy phân vị", "Số ca tốt hơn", "LightGBM", "Số ca tốt hơn"], rows)
+    wide = cases[cases.model == "lightgbm"].pivot(index=["year", "change_after_days"], columns="way", values="gain")
+    number("6/tinh-hon-hoc", (wide["fine-tune every 90 days"] > wide["schedule, everything"]).sum())
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharex=True, layout="constrained")
+    for ax, (model, name) in zip(axes, (("quantile_regression", "Hồi quy phân vị"), ("lightgbm", "LightGBM")), strict=True):
+        shown = [(w, label) for w, (_, label) in ways.items() if (model, w) in changed.index and w != "alarm, everything"]
+        for i, (w, _) in enumerate(shown):
+            points = cases[(cases.model == model) & (cases.way == w)].gain
+            ax.scatter(points, np.full(len(points), i), color=GREY, s=60, alpha=.55)
+            ax.scatter(points.mean(), i, color=ORANGE if w.startswith("fine") else BLUE, s=230, marker="D", edgecolor="white", zorder=3)
+        ax.axvline(0, color=GREY, lw=1.3)
+        ax.set(yticks=range(len(shown)), yticklabels=[label.replace(", ", ",\n") for _, label in shown], ylim=(len(shown) - .5, -.5), title=name)
+        ax.locator_params(axis="x", nbins=5)
+    fig.supxlabel("Mức giảm pinball so với giữ nguyên mô hình (túi). Chấm xám: từng ca. Hình thoi: trung bình", fontsize=15)
+    save(fig, 6)
     for r in pd.read_csv(updates / "timing.csv").itertuples():
         number(f"5/giay/{r.way}", r.median_seconds, 2)
         number(f"5/giay/{r.way}/nhan", r.labels)
