@@ -177,7 +177,7 @@ Trên dữ liệu gốc, tinh chỉnh LightGBM và học lại từ đầu chưa
 \renewcommand{\kq}[1]{\so{#1}}\input{generated/nam-cau-hoi-6}
 \nguon{kết quả của khóa luận, trung bình \so{nam/6/ca} trường hợp, chấm 180 ngày sau thay đổi.}\end{table}
 
-Khi bật tinh chỉnh cho LightGBM như ở bản tại máy và phát lại toàn bộ hệ thống, năm 2018 không có gì thay đổi vì LightGBM chưa từng được chọn. Trong năm 2019, hệ thống chọn LightGBM ở lần so ngày 23/08, đưa vào sử dụng từ ngày 20/09 và tinh chỉnh thêm một lần vào ngày 28/09, trước khi thay bằng Ridge vào ngày 29/11. Pinball cả năm là 4.784 so với 4.772 khi cả bảy mô hình học lại; mức giảm $-0.012$ túi có khoảng tin cậy 95\% $[-0.057;\,0.029]$. Kết quả này cho thấy hệ thống vận hành được cả hai cơ chế cập nhật, và chưa có bằng chứng rằng tinh chỉnh làm dự báo tốt hơn hay kém đi.
+Khi bật chế độ tinh chỉnh LightGBM và phát lại toàn bộ hệ thống, năm 2018 không có gì thay đổi vì LightGBM chưa từng được chọn. Trong năm 2019, hệ thống chọn LightGBM ở lần so ngày 23/08, đưa vào sử dụng từ ngày 20/09 và tinh chỉnh thêm một lần vào ngày 28/09, trước khi thay bằng Ridge vào ngày 29/11. Pinball cả năm là 4.784 so với 4.772 khi cả bảy mô hình học lại; mức giảm $-0.012$ túi có khoảng tin cậy 95\% $[-0.057;\,0.029]$. Kết quả này cho thấy hệ thống vận hành được cả hai cơ chế cập nhật, và chưa có bằng chứng rằng tinh chỉnh làm dự báo tốt hơn hay kém đi.
 
 \subsection{Nhận biết đặc trưng cần cập nhật}
 Một câu hỏi tự nhiên là hệ thống có thể tự biết khi nào cần học lại hay không. Cách phổ biến là theo dõi phân phối của từng đặc trưng. Trên tiểu cầu, cách này báo động ở mọi tuần kiểm tra trong hai năm. Khi hệ thống đã học lại theo lịch 90 ngày, tín hiệu này mở thêm sáu lượt chạy song song; chỉ một mô hình mới thắng, và trong những ngày sau đó mô hình này lại kém hơn mô hình cũ. Lý do là phân phối của mức nền luôn dịch chuyển, trong khi mô hình vẫn dự báo tốt.
@@ -254,7 +254,7 @@ Kiểm tra số liệu mỗi tối & Dự báo lệch giảm từ \so{vh2018-cho
 Hiệu chỉnh khoảng & Độ phủ năm 2019 từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%, khoảng rộng hơn & Nên thử tiếp trên dữ liệu mới\\
 Học lại theo lịch & Chưa đủ bằng chứng trên tiểu cầu; giảm rõ sai số trung bình của bảy mô hình trên hồng cầu & Tùy chuỗi dữ liệu\\
 So và thay mô hình & Chưa đủ bằng chứng trên tiểu cầu; có mặt trong quy trình C hơn rõ ba lịch thủ công, là các đối chứng yếu, trên hai chuỗi giao thông & Cân nhắc khi quy luật dễ thay đổi\\
-Tinh chỉnh LightGBM & Chưa phân biệt được với học lại & Bật ở bản tại máy để minh họa hai cơ chế, chưa có trên AWS\\
+Tinh chỉnh LightGBM & Chưa phân biệt được với học lại & Giữ làm chế độ tùy chọn để minh họa hai cơ chế\\
 Cửa sổ ngắn & Kém rõ với 90 và 180 ngày & Giữ toàn bộ lịch sử\\
 Mô hình riêng cho 30 ngày & Chưa đủ bằng chứng & Giữ cách tính đơn giản\\
 Theo dõi phân phối đặc trưng & Báo động mọi tuần & Không dùng để kích hoạt học lại\\\bottomrule

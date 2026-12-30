@@ -55,7 +55,7 @@ Thời gian chạy song song được kiểm tra bằng các bản mô hình b�
 Bản học lại theo lịch được dùng ngay nên cần một bước kiểm tra riêng. Bản mới và bản cũ cùng dự báo lại 28 ngày gần nhất; nếu hai bản lệch nhau trung bình quá \so{nc-ra-soat/II/nguong} túi thì hệ thống giữ bản cũ. Ngưỡng này là phân vị 95 của độ lệch giữa các lần học bình thường trong năm 2017. Cổng này phát hiện thay đổi bất thường nhưng không cho biết bản nào chính xác hơn.
 
 \subsection{Học lại và tinh chỉnh}\label{sec:tinhchinh}
-Trong các thực nghiệm chính, cả bảy mô hình đều học lại từ đầu. Từ ngày 30/12/2026, cấu hình mặc định của bản chạy tại máy chuyển LightGBM sang tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại tiếp tục học lại từ đầu, trong đó hồi quy phân vị được giải trực tiếp nên không có trạng thái trung gian để học tiếp. Bảng~\ref{tab:haicach} so sánh hai cách cập nhật.
+Mặc định, cả bảy mô hình đều học lại từ đầu, giống nhau ở các thực nghiệm chính, bản chạy tại máy và bản trên AWS. Hệ thống có thêm một chế độ tùy chọn, trong đó LightGBM được tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại tiếp tục học lại từ đầu, trong đó hồi quy phân vị được giải trực tiếp nên không có trạng thái trung gian để học tiếp. Bảng~\ref{tab:haicach} so sánh hai cách cập nhật ở chế độ này.
 
 \begin{table}[!htb]\caption{Hai cách cập nhật mô hình trong hệ thống}\label{tab:haicach}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3cm} Y Y@{}}\toprule
@@ -67,7 +67,7 @@ Khi sửa số của một ngày cũ & Tự học theo số mới ở lần họ
 Khi ngày mới không đủ để thêm cây & Không áp dụng & Chuyển sang học lại từ đầu\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Mục đích của lựa chọn này là cho thấy một hệ thống MLOps có thể vận hành nhiều cơ chế cập nhật, không phải vì tinh chỉnh chính xác hơn. Bản đang chạy trên AWS vẫn học lại cả bảy mô hình.
+Mục đích của chế độ này là cho thấy một hệ thống MLOps có thể vận hành nhiều cơ chế cập nhật, không phải vì tinh chỉnh chính xác hơn.
 
 \section{So sánh giữa tiểu cầu và hồng cầu}\label{sec:ppchepham}
 Để tìm hiểu vì sao lợi ích của MLOps khác nhau giữa hai chuỗi, khóa luận chạy cùng chương trình và cùng các phép so trên cả hai. Phép so chính là lợi ích của việc học lại khi có và khi không có mức nền 90 ngày. Nếu mức nền đã đảm nhận phần lớn việc thích nghi, lợi ích của học lại phải giảm khi thêm mức nền vào. Khóa luận cũng thử chỉ thay một nhóm hệ số, chẳng hạn các hệ số của thứ trong tuần, để xem phần nào của mô hình cần được cập nhật. Với hồng cầu, khóa luận chỉ nêu chiều và mức độ rõ của kết quả. Hai chuỗi đến từ hai bệnh viện khác nhau, nên khác biệt không thể được quy riêng cho loại chế phẩm.
@@ -76,7 +76,7 @@ Mục đích của lựa chọn này là cho thấy một hệ thống MLOps có
 \section{Các điểm xin ý kiến}
 \begin{enumerate}
 \item Có nên đưa các mô hình ngoài hệ thống, như LSTM và Chronos-Bolt, vào phần so sánh chính hay chỉ giữ ở mức đối chiếu?
-\item Việc đặt tinh chỉnh làm mặc định cho LightGBM nhằm minh họa hai cơ chế cập nhật có phù hợp với mục tiêu đề tài không?
+\item Việc giữ tinh chỉnh LightGBM như một chế độ tùy chọn nhằm minh họa hai cơ chế cập nhật có phù hợp với mục tiêu đề tài không?
 \item Kết luận định tính về hồng cầu có đủ để trả lời câu hỏi về khác biệt giữa hai loại chế phẩm không?
 \item Có nên giữ phép thử trên dữ liệu ngoài y tế (Mục~\ref{sec:quyluat}) để chỉ ra điều kiện mà MLOps có lợi hay không?
 \end{enumerate}

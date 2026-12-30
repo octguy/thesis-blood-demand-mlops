@@ -33,7 +33,7 @@
 2. Dự báo tuần, tháng? & Trang chạy tại máy nhóm đã có tổng 7 và 30 ngày, bản trên AWS chưa có. Giữ cách tính hiện tại, không cần thêm mô hình riêng cho kỳ 30 ngày. & Kỳ 30 ngày: trung bình cùng thứ 8 tuần tốt hơn rõ trung bình 7 ngày\\
 3. Tự nhận ra đặc trưng nào cần học lại? & Kiểm tra xem sai số còn phụ thuộc vào nhóm đặc trưng nào: thứ trong tuần, nhu cầu gần đây hay thời tiết. & Đã thử bằng mô phỏng, còn báo nhầm nhiều. Chưa đưa vào hệ thống chạy đêm\\
 4. Vì sao tiểu cầu và hồng cầu khác nhau? & Mức nền 90 ngày đã làm mỗi tối phần lớn việc mà học lại sẽ làm. Với hồng cầu, vẫn còn phần sai theo thứ trong tuần mà mức nền không sửa được. & Rõ trên tiểu cầu. Hồng cầu chỉ công bố kết luận\\
-5. Khi nào học lại, khi nào tinh chỉnh? & Hệ thống cập nhật theo lịch 90 ngày: LightGBM tinh chỉnh, sáu mô hình còn lại học lại (chưa có trên AWS). Đề xuất thêm: cập nhật sớm khi có dấu hiệu quan hệ đã đổi. & Gợi ý từ \nam{6/ca} ca giả lập, chưa kiểm định\\\bottomrule
+5. Khi nào học lại, khi nào tinh chỉnh? & Hệ thống học lại cả bảy mô hình theo lịch 90 ngày, và có chế độ tùy chọn để tinh chỉnh LightGBM. Đề xuất thêm: cập nhật sớm khi có dấu hiệu quan hệ đã đổi. & Gợi ý từ \nam{6/ca} ca giả lập, chưa kiểm định\\\bottomrule
 \end{tabularx}
 
 \section*{Cách đọc các con số}
@@ -49,7 +49,7 @@
 \clearpage
 \section*{Câu 1. Khi học, dữ liệu lấy từ đâu, khoảng nào, bao nhiêu?}
 \traloi{Dữ liệu lấy từ bộ công khai Zenodo 14651033. Mỗi lần học dùng mọi ngày có số thật trước ngày học. Bản đầu năm 2019 học \nam{1/hoc/1/n} ngày, từ \nam{1/hoc/1/dau} đến \nam{1/hoc/1/cuoi}. Nếu chỉ giữ 90 hoặc 180 ngày gần nhất, dự báo kém đi rõ.}
-\textbf{Học (train) và tinh chỉnh (fine-tune).} Học là ước lượng mọi tham số từ đầu trên cả tập dữ liệu. Tinh chỉnh là giữ mô hình đã có và chỉ cập nhật bằng ngày mới. Từ 30/12/2026, hệ thống tinh chỉnh LightGBM và học lại từ đầu sáu mô hình còn lại. Các phép thử ở câu 1 đến câu 4 và bản trên AWS học lại cả bảy. Câu 5 so hai cách.
+\textbf{Học (train) và tinh chỉnh (fine-tune).} Học là ước lượng mọi tham số từ đầu trên cả tập dữ liệu. Tinh chỉnh là giữ mô hình đã có và chỉ cập nhật bằng ngày mới. Mặc định, hệ thống học lại cả bảy mô hình; các phép thử ở câu 1 đến câu 4 cũng vậy. Câu 5 so hai cách.
 
 \textbf{Dữ liệu của từng lần học.} Tệp nguồn bắt đầu ngày 01/01/2016. 29 ngày đầu chỉ dùng để tính biến trễ và trung bình 28 ngày. Ngày 01/03/2019 không có trong nguồn nên không được dùng làm nhãn.
 \begin{table}[H]\centering\caption{Các lần học theo lịch 90 ngày trong năm 2019}\small
@@ -136,14 +136,14 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 
 \needspace{8cm}\bigskip
 \section*{Câu 5. Khi nào học lại, khi nào tinh chỉnh?}
-\traloi{Trên dữ liệu tiểu cầu gốc, chưa cách cập nhật nào tốt hơn rõ việc giữ nguyên. Khi nhóm giả lập nhịp tuần thay đổi, học lại giúp hồi quy phân vị, nhất là khi chỉ học 365 ngày gần nhất, còn LightGBM hợp với tinh chỉnh hơn. Vì vậy nhóm đề xuất: có dấu hiệu quan hệ đã đổi thì mới cập nhật, và thử cách phù hợp với từng mô hình. Để cho thấy hệ thống vận hành được cả hai cách, nhóm đã bật tinh chỉnh cho LightGBM ở bản chạy tại máy; bản trên AWS vẫn học lại cả bảy mô hình.}
+\traloi{Trên dữ liệu tiểu cầu gốc, chưa cách cập nhật nào tốt hơn rõ việc giữ nguyên. Khi nhóm giả lập nhịp tuần thay đổi, học lại giúp hồi quy phân vị, nhất là khi chỉ học 365 ngày gần nhất, còn LightGBM hợp với tinh chỉnh hơn. Vì vậy nhóm đề xuất: có dấu hiệu quan hệ đã đổi thì mới cập nhật, và thử cách phù hợp với từng mô hình. Để cho thấy hệ thống vận hành được cả hai cách, nhóm giữ tinh chỉnh LightGBM làm một chế độ tùy chọn; mặc định vẫn học lại cả bảy mô hình.}
 \begin{table}[H]\centering\caption{Ba cách cập nhật khác nhau ở đâu}\small
 \begin{tabularx}{\linewidth}{@{}p{2.3cm}YYY@{}}\toprule
  & \textbf{Chỉnh khoảng} & \textbf{Học lại} & \textbf{Tinh chỉnh}\\\midrule
 Bắt đầu từ & Mô hình đang dùng & Mô hình trống & Mô hình đang dùng\\
 Dữ liệu & 56 sai số gần nhất & Toàn bộ lịch sử hoặc một cửa sổ & Chỉ ngày mới từ lần học trước\\
 Thay đổi & Hai cận của khoảng & Mọi tham số & Cập nhật tham số cũ hoặc thêm cây mới\\
-Trong hệ thống & Tự chạy mỗi tối & Mỗi 90 ngày: sáu mô hình ở bản tại máy, cả bảy trên AWS & Mỗi 90 ngày: LightGBM ở bản tại máy, chưa có trên AWS. Chuyển sang học lại khi một ngày cũ được sửa số hoặc ngày mới không đủ để thêm cây\\
+Trong hệ thống & Tự chạy mỗi tối & Mặc định, mỗi 90 ngày, cả bảy mô hình & Tùy chọn, mỗi 90 ngày, chỉ LightGBM. Chuyển sang học lại khi một ngày cũ được sửa số hoặc ngày mới không đủ để thêm cây\\
 Đề xuất thêm & -- & Khi sai số phụ thuộc vào một đặc trưng (câu 3), chưa đưa vào hệ thống & Như học lại\\\bottomrule
 \end{tabularx}\end{table}
 \textbf{Phép thử 1: dữ liệu gốc, không cài thay đổi.} LightGBM giữ các cây cũ và học thêm \nam{5/vong} vòng từ khoảng 90 ngày mới. Số vòng được chọn trên năm \nam{5/nam-chon}, rồi chấm trên 2018 và 2019. Chưa thấy khác biệt rõ giữa ba cách. Dòng thứ ba lấy từ phép thử ở câu 4 nên không có $p$ Holm riêng.
