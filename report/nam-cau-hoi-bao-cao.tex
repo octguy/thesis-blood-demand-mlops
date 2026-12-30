@@ -49,7 +49,7 @@
 \clearpage
 \section*{Câu 1. Khi học, dữ liệu lấy từ đâu, khoảng nào, bao nhiêu?}
 \traloi{Dữ liệu lấy từ bộ công khai Zenodo 14651033. Mỗi lần học dùng mọi ngày có số thật trước ngày học. Bản đầu năm 2019 học \nam{1/hoc/1/n} ngày, từ \nam{1/hoc/1/dau} đến \nam{1/hoc/1/cuoi}. Nếu chỉ giữ 90 hoặc 180 ngày gần nhất, dự báo kém đi rõ.}
-\textbf{Học (train) và tinh chỉnh (fine-tune).} Học là ước lượng mọi tham số từ đầu trên cả tập dữ liệu. Tinh chỉnh là giữ mô hình đã có và chỉ cập nhật bằng ngày mới. Bảy mô hình của hệ thống đều học từ đầu ở mỗi lần cập nhật. Câu 5 so hai cách.
+\textbf{Học (train) và tinh chỉnh (fine-tune).} Học là ước lượng mọi tham số từ đầu trên cả tập dữ liệu. Tinh chỉnh là giữ mô hình đã có và chỉ cập nhật bằng ngày mới. Từ 30/12/2026, hệ thống tinh chỉnh LightGBM và học lại từ đầu sáu mô hình còn lại. Các phép thử ở câu 1 đến câu 4 và bản trên AWS học lại cả bảy. Câu 5 so hai cách.
 
 \textbf{Dữ liệu của từng lần học.} Tệp nguồn bắt đầu ngày 01/01/2016. 29 ngày đầu chỉ dùng để tính biến trễ và trung bình 28 ngày. Ngày 01/03/2019 không có trong nguồn nên không được dùng làm nhãn.
 \begin{table}[H]\centering\caption{Các lần học theo lịch 90 ngày trong năm 2019}\small
@@ -136,7 +136,7 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 
 \needspace{8cm}\bigskip
 \section*{Câu 5. Khi nào học lại, khi nào tinh chỉnh?}
-\traloi{Trên dữ liệu tiểu cầu gốc, chưa cách cập nhật nào tốt hơn rõ việc giữ nguyên. Khi nhóm giả lập nhịp tuần thay đổi, học lại giúp hồi quy phân vị, nhất là khi chỉ học 365 ngày gần nhất, còn LightGBM hợp với tinh chỉnh hơn. Vì vậy nhóm đề xuất: có dấu hiệu quan hệ đã đổi thì mới cập nhật, và thử cách phù hợp với từng mô hình.}
+\traloi{Trên dữ liệu tiểu cầu gốc, chưa cách cập nhật nào tốt hơn rõ việc giữ nguyên. Khi nhóm giả lập nhịp tuần thay đổi, học lại giúp hồi quy phân vị, nhất là khi chỉ học 365 ngày gần nhất, còn LightGBM hợp với tinh chỉnh hơn. Vì vậy nhóm đề xuất: có dấu hiệu quan hệ đã đổi thì mới cập nhật, và thử cách phù hợp với từng mô hình. Để cho thấy hệ thống vận hành được cả hai cách, nhóm đã đặt tinh chỉnh làm mặc định cho LightGBM.}
 \begin{table}[H]\centering\caption{Ba cách cập nhật khác nhau ở đâu}\small
 \begin{tabularx}{\linewidth}{@{}p{2.3cm}YYY@{}}\toprule
  & \textbf{Chỉnh khoảng} & \textbf{Học lại} & \textbf{Tinh chỉnh}\\\midrule
@@ -157,7 +157,9 @@ Dùng khi & Tự chạy mỗi tối & Sai số phụ thuộc vào một đặc t
 \end{itemize}
 \textbf{Mô hình nào tinh chỉnh được?} LightGBM, XGBoost và HistGBDT có thể thêm cây. Mạng LSTM có thể học tiếp từ trọng số cũ. Hồi quy phân vị trong hệ thống giải trực tiếp nên mỗi lần đều học từ đầu.
 
-\textbf{Giới hạn.} Các ca ở phép thử 2 dùng chung ngày nên không độc lập, vì vậy chỉ nêu trung bình và số ca, không có kiểm định. Nhóm mới thử một kiểu thay đổi là thứ trong tuần. Tinh chỉnh nhiều lần liên tiếp có thể làm mô hình quên nhịp cũ, nhóm chưa đo điều này. Tám ca của một kiểu thay đổi chưa đủ để nêu quy tắc chung. Đề xuất trên cần được thử thêm trước khi đưa vào hệ thống.
+%REPLAY
+
+\textbf{Giới hạn.} Các ca ở phép thử 2 dùng chung ngày nên không độc lập, vì vậy chỉ nêu trung bình và số ca, không có kiểm định. Nhóm mới thử một kiểu thay đổi là thứ trong tuần. Tinh chỉnh nhiều lần liên tiếp có thể làm mô hình quên nhịp cũ, nhóm chưa đo điều này. Tám ca của một kiểu thay đổi chưa đủ để nêu quy tắc chung. Quy tắc cập nhật khi có dấu hiệu quan hệ đã đổi cần thử thêm trước khi đưa vào hệ thống.
 \nguon{\path{updates/scores.csv}, \path{updates/comparisons.csv}, \path{updates/changed_demand.csv}, \path{updates/changed_demand_cases.csv}, \path{updates/timing.csv}, \path{updates/evidence.csv}. Chạy lại: \path{tools/run_update_study.py}, \path{tools/run_changed_demand_study.py}, \path{tools/five_question_statistics.py}.}
 
 \section*{Kiểm tra lại các con số}

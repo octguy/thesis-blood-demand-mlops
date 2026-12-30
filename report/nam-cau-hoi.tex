@@ -59,7 +59,7 @@
 2. Dự báo tuần, tháng? & Trang tại máy nhóm đã có 7 và 30 ngày. Cách tính hiện tại đủ tốt.\\
 3. Đặc trưng nào cần học lại? & Đặc trưng còn giải thích được sai số của mô hình.\\
 4. Tiểu cầu khác hồng cầu? & Mức nền 90 ngày đã giúp tiểu cầu. Hồng cầu còn sai theo thứ.\\
-5. Học lại hay tinh chỉnh? & Cập nhật khi có dấu hiệu quan hệ đã đổi. Cách làm tùy mô hình.\\}}
+5. Học lại hay tinh chỉnh? & Cập nhật khi có dấu hiệu quan hệ đã đổi. LightGBM tinh chỉnh, sáu mô hình kia học lại.\\}}
 {Tiểu cầu: Zenodo 14651033, 2016--2019. Hồng cầu: dữ liệu bệnh viện, chỉ nêu kết luận.}
 {Em xin trả lời lần lượt từng câu hỏi thầy cô đã nêu. Mỗi slide có câu trả lời trước, bằng chứng sau. Nhóm chỉ nói ``rõ'' khi khoảng tin cậy 95\% không chứa 0 và $p$ đã hiệu chỉnh nhỏ hơn 0.05. Đây là các phép thử thăm dò, vì nhóm đã xem dữ liệu các năm này trước đó.}
 
@@ -68,7 +68,7 @@
 {\hinhs{.77}{nam-cau-hoi-1}
 {\small Bản đầu năm 2019: \nam{1/hoc/1/n} ngày, \nam{1/hoc/1/dau}--\nam{1/hoc/1/cuoi}. So với 365 ngày: chưa rõ.\par}}
 {Trung bình hồi quy phân vị và LightGBM, \nam{1/full/n} ngày của 2018--2019. Pinball là điểm phạt, càng thấp càng tốt.}
-{Dữ liệu là nhu cầu tiểu cầu công khai trên Zenodo. Mỗi lần học, hệ thống dùng mọi ngày có số thật trước ngày học, và học lại từ đầu. Nhóm thử chỉ giữ 90, 180 hoặc 365 ngày gần nhất. Với 90 và 180 ngày, dự báo kém đi rõ. Với 365 ngày thì nghiêng về toàn bộ lịch sử nhưng chưa rõ, $p$ Holm là \nam{1/365/holm}. Kết quả này đúng khi quy luật nhu cầu ổn định. Nếu quy luật đổi, 365 ngày gần nhất có thể tốt hơn, em sẽ nói ở câu 5.}
+{Dữ liệu là nhu cầu tiểu cầu công khai trên Zenodo. Sáu mô hình học lại từ đầu trên mọi ngày có số thật trước ngày học. Riêng LightGBM được tinh chỉnh, chỉ học thêm từ những ngày mới, em sẽ nói ở câu 5. Nhóm thử chỉ giữ 90, 180 hoặc 365 ngày gần nhất. Với 90 và 180 ngày, dự báo kém đi rõ. Với 365 ngày thì nghiêng về toàn bộ lịch sử nhưng chưa rõ, $p$ Holm là \nam{1/365/holm}. Kết quả này đúng khi quy luật nhu cầu ổn định. Nếu quy luật đổi, 365 ngày gần nhất có thể tốt hơn.}
 
 \cau{2. Người dùng xem được tuần tới, tháng tới không?}
 {Có trên trang tại máy nhóm, chưa có trên AWS. Giữ cách tính hiện tại.}
@@ -102,11 +102,12 @@ Chưa chứng minh được nhịp tuần của hồng cầu đã đổi.
 {Mô hình dự báo phần chênh so với trung bình 90 ngày. Trung bình này đổi mỗi tối nên mô hình cũ vẫn theo kịp. Trên tiểu cầu, khi bỏ mức nền, học lại giảm \nam{4/thang/estimate} túi. Khi có mức nền, con số là $\nam{4/nen/estimate}$. Chênh lệch giữa hai cách là \nam{4/hieu/estimate} túi, $p$ Holm \nam{4/hieu/holm}. Trên hồng cầu, nhóm chạy cùng chương trình. Chỉ sửa phần thứ trong tuần đã có lợi ích rõ. Có thể nhịp tuần đã đổi, cũng có thể bản đầu học chưa tốt. Hai chuỗi ở hai bệnh viện khác nhau, nên không thể quy khác biệt cho loại chế phẩm.}
 
 \cau{5. Khi nào học lại, khi nào tinh chỉnh?}
-{Có dấu hiệu quan hệ đổi thì cập nhật, thử cách hợp với từng mô hình.}
+{Hệ thống chạy cả hai: LightGBM tinh chỉnh, sáu mô hình còn lại học lại.}
 {\hinhs{.80}{nam-cau-hoi-6}\vspace{.12cm}
 {\small{\textbf{Học lại:} làm lại từ đầu. \textbf{Tinh chỉnh:} giữ mô hình cũ, học thêm từ ngày mới.}\par}}
 {\nam{6/ca} ca giả lập nhu cầu theo thứ đổi 20\%. Các ca trùng giai đoạn nên không kiểm định.}
-{Trên dữ liệu gốc, chưa cách nào hơn rõ việc giữ nguyên mô hình. Nhóm giả lập một thay đổi của nhu cầu theo thứ rồi thử lại. Với hồi quy phân vị, học lại tốt hơn giữ nguyên ở cả \nam{6/qr/lich-het/hon} ca, và chỉ học 365 ngày gần nhất còn giảm nhiều hơn. Với LightGBM, học lại toàn bộ gần như không giúp, còn tinh chỉnh tốt hơn học lại ở \nam{6/tinh-hon-hoc} trên \nam{6/ca} ca. Hồi quy phân vị không tinh chỉnh được vì mỗi lần đều giải từ đầu. Tám ca này chưa đủ để nêu quy tắc chung, đây là hướng nên thử trước. Nếu chỉ khoảng dự báo hẹp thì hệ thống đã tự chỉnh khoảng mỗi tối.}
+{Trên dữ liệu gốc, chưa cách nào hơn rõ việc giữ nguyên mô hình. Nhóm giả lập một thay đổi của nhu cầu theo thứ rồi thử lại. Với hồi quy phân vị, học lại tốt hơn giữ nguyên ở cả \nam{6/qr/lich-het/hon} ca, và chỉ học 365 ngày gần nhất còn giảm nhiều hơn. Với LightGBM, học lại toàn bộ gần như không giúp, còn tinh chỉnh tốt hơn học lại ở \nam{6/tinh-hon-hoc} trên \nam{6/ca} ca. Hồi quy phân vị không tinh chỉnh được vì mỗi lần đều giải từ đầu. Qua quá trình thí nghiệm, nhóm em quyết định dùng tinh chỉnh cho LightGBM và giữ học lại cho sáu mô hình còn lại, để cho thấy hệ thống MLOps vận hành được nhiều cách cập nhật. Đây không phải vì tinh chỉnh chính xác hơn: tám ca chưa đủ để nêu quy tắc chung. %REPLAY
+Bản trên AWS chưa có thay đổi này. Nếu chỉ khoảng dự báo hẹp thì hệ thống đã tự chỉnh khoảng mỗi tối.}
 
 \cau{Phụ lục 1. Độ dài lịch sử và các lần học}
 {Giữ 90 và 180 ngày thì kém rõ. Với 365 ngày thì chưa rõ.}
@@ -145,7 +146,7 @@ Không đổi (báo nhầm, cả ba nhóm) & \nam{3/0/any}\% & --\\}
 {Chưa khác nhau rõ không có nghĩa là bằng nhau. Trên tiểu cầu thật, bản thân việc học lại cũng chưa đem lại lợi ích rõ, nên phép thử này chưa cho biết cách nào tốt khi cần cập nhật. Vì vậy nhóm làm thêm phép thử ở slide sau.}
 
 \cau{Phụ lục 6. Khi giả lập nhịp tuần thay đổi}
-{Hồi quy phân vị nên học lại. LightGBM nên thử tinh chỉnh.}
+{Hồi quy phân vị nên học lại. LightGBM hợp với tinh chỉnh hơn.}
 {{\renewcommand{\small}{\footnotesize}\bangs{6}}}
 {Tệp \texttt{changed\_demand.csv}. Mức giảm pinball so với giữ nguyên (túi), \nam{6/ca} ca dùng chung ngày.}
 {Một lần học lại LightGBM mất \nam{5/giay/retrain} giây, tinh chỉnh mất \nam{5/giay/finetune} giây. Thời gian không phải lý do để chọn. Tinh chỉnh nhiều lần có thể làm mô hình quên nhịp cũ, nhóm chưa đo.}

@@ -436,6 +436,8 @@ Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, hệ thống huấn luy�
 
 Trong giao thức này, \emph{huấn luyện lần đầu} ước lượng tham số trên lịch sử trước ngày bắt đầu. \emph{Huấn luyện lại} tạo một mô hình mới từ đầu trên tập huấn luyện mở rộng. \emph{Tinh chỉnh} (fine-tuning) phải bắt đầu từ trạng thái đã học và tiếp tục tối ưu bằng dữ liệu mới. Giữ nguyên siêu tham số khi học lại từ đầu không thỏa điều kiện đó. Việc cập nhật trung bình trượt và hiệu chỉnh hai cận ở Mục~\ref{sec:cqr} cũng không cập nhật trọng số.
 
+Từ 30/12/2026, cấu hình của hệ thống dùng cả hai cách. LightGBM được tinh chỉnh: giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại học lại từ đầu. Mục đích là cho thấy một hệ thống MLOps vận hành được nhiều cách cập nhật, không phải vì tinh chỉnh chính xác hơn (Mục~\ref{sec:updates}). Các kết quả khác trong khóa luận và bản trên AWS đều dùng cách học lại cho cả bảy mô hình.
+
 Cấu hình Production cho bản cũ và bản mới cùng dự báo lại 28 ngày lịch gần nhất. Hệ thống lấy trung bình độ lệch tuyệt đối giữa hai bản trên cả ba phân vị trước khi chỉnh khoảng. Nếu độ lệch vượt ngưỡng khoảng 2.596 túi thì giữ bản cũ. Nếu dự báo hợp lệ và không vượt ngưỡng thì dùng bản mới ngay, không đợi chạy song song. Phép kiểm tra này đo mức thay đổi, không so với nhu cầu thật, nên không cho biết bản nào chính xác hơn. Mục~\ref{sec:cu-moi} so độ chính xác sau đó.
 
 \subsection{Cảnh báo và so bảy mô hình (chỉ C)}
@@ -1177,7 +1179,8 @@ Mô hình riêng cho từng kỳ & \so{nam/2/7/rieng/pooled} & \so{nam/2/30/rien
 \nguon{\nolinkurl{exploratory/updates/changed_demand.csv}. Trung bình \so{nam/6/ca} ca, chấm 180 ngày lịch sau thay đổi. Các ca trùng giai đoạn, không kiểm định.}
 \end{table}
 
-Hồi quy phân vị có lợi khi học lại, nhất là trên 365 ngày gần nhất. LightGBM gần như không có lợi khi học lại toàn bộ nhưng tinh chỉnh tốt hơn ở \so{nam/6/tinh-hon-hoc}/\so{nam/6/ca} ca. Tám ca của một kiểu thay đổi chưa đủ để nêu quy tắc chung. Thử nghiệm trên LSTM ở Bảng~\ref{tab:continue}.
+Hồi quy phân vị có lợi khi học lại, nhất là trên 365 ngày gần nhất. LightGBM gần như không có lợi khi học lại toàn bộ nhưng tinh chỉnh tốt hơn ở \so{nam/6/tinh-hon-hoc}/\so{nam/6/ca} ca. Tám ca của một kiểu thay đổi chưa đủ để nêu quy tắc chung. %REPLAY
+Thử nghiệm trên LSTM ở Bảng~\ref{tab:continue}.
 
 \section{Thử nghiệm thăm dò với lượt thuê xe đạp}\label{sec:bikes}
 Nhóm dùng Gradient Boosting học từ năm 2011 và dự báo lượt thuê mỗi ngày năm 2012 \cite{bikeuci}. Khi dự báo trực tiếp, học lại mỗi 28 ngày giảm MAE từ 1\,726.44 xuống 858.19 lượt, vẫn cao hơn mức 847.85 của trung bình trượt bảy ngày. Khi dự báo phần dư so với mức này, MAE giảm từ 838.99 xuống 810.55, riêng quý I lại tăng. Nhóm thử thêm các mốc so sau khi đã thấy kết quả (Bảng~\ref{tab:bikes}).
@@ -1196,7 +1199,7 @@ Học trên cửa sổ ngắn & Kém rõ với 90 và 180 ngày, chưa rõ với
 Mô hình riêng cho 30 ngày & Chưa rõ lợi ích so với cách cùng thứ của trang & Giữ cách đơn giản\\
 Theo dõi dịch chuyển của biến & Tuần nào cũng báo, thắng 1/6 lượt thử & Không bật\\
 Kiểm tra sai số theo biến & Báo đúng \so{nam/3/10/thu}\%, báo nhầm \so{nam/3/0/any}\% số năm & Chỉ dùng để mở lượt so sánh\\
-Tinh chỉnh LightGBM & Chưa rõ trên dữ liệu gốc, hơn học lại ở \so{nam/6/tinh-hon-hoc}/\so{nam/6/ca} ca giả lập & Cần thử thêm\\\bottomrule
+Tinh chỉnh LightGBM & Chưa rõ trên dữ liệu gốc, hơn học lại ở \so{nam/6/tinh-hon-hoc}/\so{nam/6/ca} ca giả lập & Bật để trình diễn hai cách cập nhật\\\bottomrule
 \end{tabularx}
 \nguon{các mục ở Chương 5 và 6, Phụ lục~\ref{app:doben}.}
 \end{table}
@@ -1542,7 +1545,7 @@ Trong cả 49 lần đo mỗi năm đều có biến vượt ngưỡng. Nếu ch
 Nhiệt độ đổi nhiều nhưng dự báo ít nhạy. Với trung bình phần dư bảy ngày, dự báo nhạy nhưng phân phối thay đổi ít. Chỉ mức nền đủ điều kiện, pinball là 4.499 so với ngưỡng 4.351. Trong sáu lượt thử mở thêm trên lịch 90 ngày của hai năm, chỉ ứng viên này có pinball thấp hơn sau 28 ngày chạy song song (4.229 so với 4.263). Nhưng khi mô phỏng dùng ứng viên này trong 31 ngày tiếp theo, pinball gốc lại tăng 0.054 túi mỗi ngày. Mẫu chấm ở đây có 364 và 363 ngày vì mỗi năm kết thúc trước khi nhận nhãn đêm cuối. Nếu dùng ứng viên đạt yêu cầu đến kỳ học tiếp theo, pinball sau chỉnh khoảng giữ ở 3.923 năm 2018 và tăng từ 4.767 lên 4.771 năm 2019. Chế độ thử chỉ ghi đề nghị xem xét, không tự thay bản phục vụ. Cấu hình mặc định chưa bật chế độ này.
 
 \subsection{Đánh đổi giữa chi phí cập nhật và sai số của LSTM}
-Bảy mô hình vận hành học lại từ đầu. Ngoài phép thử tinh chỉnh LightGBM ở Mục~\ref{sec:updates}, nhóm thử mạng LSTM dự báo trực tiếp, lấy trung bình mười lần khởi tạo. Cứ 90 ngày, bản học lại khởi tạo mới và học 19 epoch. Bản tinh chỉnh giữ trọng số cùng thang chuẩn hóa và cập nhật 10 epoch trên 89 hoặc 90 mẫu mới có nhãn. Hai cách khác nhau cả về dữ liệu lẫn số bước học, nên phép thử so sánh hai cách vận hành trọn vẹn.
+Trong các phép thử, bảy mô hình vận hành đều học lại từ đầu. Ngoài phép thử tinh chỉnh LightGBM ở Mục~\ref{sec:updates}, nhóm thử mạng LSTM dự báo trực tiếp, lấy trung bình mười lần khởi tạo. Cứ 90 ngày, bản học lại khởi tạo mới và học 19 epoch. Bản tinh chỉnh giữ trọng số cùng thang chuẩn hóa và cập nhật 10 epoch trên 89 hoặc 90 mẫu mới có nhãn. Hai cách khác nhau cả về dữ liệu lẫn số bước học, nên phép thử so sánh hai cách vận hành trọn vẹn.
 
 \begin{table}[H]\caption{Cập nhật LSTM, pinball trước chỉnh khoảng và số ngày vượt cận trên}\label{tab:continue}\small
 \centering
