@@ -8,14 +8,14 @@ Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc
 
 | Nội dung | Mục trong khóa luận | Căn cứ |
 |---|---|---|
-| Nguồn, ngày cắt, chọn biến và thông số | 5.1–5.12 | [Căn cứ](so-can-cu.md), [bảng nghiên cứu](../reports/thesis_study/) |
-| ML và MLOps khi đầu vào đúng, sai hoặc đến muộn | 5.13–5.16, 6.1–6.6 | [Nghiên cứu một ngày](giao-thuc-2019-v2.md), [tái lập](tai-lap.md) |
-| Tổ hợp, độ nhạy, sức phát hiện, chi phí và khoảng dự báo | 6.7–6.9 | [T1–T12](ket-qua-kiem-tra-do-ben.md), [mức nền và phần lệch](khac-biet-giua-hai-chuoi.md) |
-| Khởi động vào các tháng khác nhau, mô hình thống kê, học sẵn và học từ đầu | 6.8.4 | [G5, G6](ket-qua-bo-sung-B.md), [G15](ket-qua-bo-sung-E.md) |
-| Chất lượng đầu vào, thông tin tương lai, sao lưu | 6.9.2–6.9.3 | [G8 với bộ đọc hiện hành](../reports/thesis_study/exploratory/ingestion.csv), [G9](../reports/thesis_study/gaps/C/), [G14](ket-qua-bo-sung-D.md) |
-| Triển khai, tải, khôi phục và truy vết | 4.5–4.6, 6.9, phụ lục A | [AWS](../infra/ecs/README.md), [đo tải](ha-tang-va-kha-nang-mo-rong.md), [O1–O3](ket-qua-kiem-tra-do-ben.md) |
-| Giao diện, cảnh báo và điều phối | 4.2, 6.5, 6.10 | [Nhiều kỳ](du-bao-nhieu-ky.md), [phát lại và mô phỏng](demo-su-dung-du-bao.md) |
-| Phát hiện biến thay đổi, cập nhật mô hình và ứng dụng ngoài ngành | 6.11–6.12 | [Dịch chuyển](dich-chuyen-dac-trung.md), [tinh chỉnh](hoc-lai-va-tinh-chinh.md), [thuê xe](thu-tren-chuoi-khac.md) |
+| Nguồn, ngày cắt, chọn biến và thông số | 4.1–5.3 | [Căn cứ](so-can-cu.md), [bảng nghiên cứu](../reports/thesis_study/) |
+| ML và MLOps khi đầu vào đúng, sai hoặc đến muộn | 7.3–7.4 | [Nghiên cứu một ngày](giao-thuc-2019-v2.md), [tái lập](tai-lap.md) |
+| Tổ hợp, độ nhạy, sức phát hiện, chi phí và khoảng dự báo | 7.5, phụ lục A | [T1–T12](ket-qua-kiem-tra-do-ben.md), [mức nền và phần lệch](khac-biet-giua-hai-chuoi.md) |
+| Khởi động vào các tháng khác nhau, mô hình thống kê, học sẵn và học từ đầu | 7.2 | [G5, G6](ket-qua-bo-sung-B.md), [G15](ket-qua-bo-sung-E.md) |
+| Chất lượng đầu vào, thông tin tương lai, sao lưu | 6.3, 6.8, phụ lục A | [G8 với bộ đọc hiện hành](../reports/thesis_study/exploratory/ingestion.csv), [G9](../reports/thesis_study/gaps/C/), [G14](ket-qua-bo-sung-D.md) |
+| Triển khai, tải, khôi phục và truy vết | 6.2, 6.7–6.8, phụ lục A | [AWS](../infra/ecs/README.md), [đo tải](ha-tang-va-kha-nang-mo-rong.md), [O1–O3](ket-qua-kiem-tra-do-ben.md) |
+| Giao diện, cảnh báo và điều phối | 6.4–6.6, 7.7 | [Nhiều kỳ](du-bao-nhieu-ky.md), [phát lại và mô phỏng](demo-su-dung-du-bao.md) |
+| Phát hiện biến thay đổi, cập nhật mô hình và ứng dụng ngoài ngành | 7.6, 7.8 | [Dịch chuyển](dich-chuyen-dac-trung.md), [tinh chỉnh](hoc-lai-va-tinh-chinh.md), [thuê xe](thu-tren-chuoi-khac.md) |
 
 ## Vận hành hệ thống
 

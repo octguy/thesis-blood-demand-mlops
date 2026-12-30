@@ -203,6 +203,8 @@ Kết quả theo từng năm cho thấy cần thận trọng khi chỉ dựa và
 \subsection{Thiết kế phép thử}
 Trên tiểu cầu, quy luật nhu cầu tương đối ổn định nên các bước tự động ít có cơ hội phát huy tác dụng. Để trả lời câu hỏi thứ ba, khóa luận áp dụng cùng hệ thống quy tắc cho ba chuỗi công khai ngoài lĩnh vực y tế: lượt đi xe buýt và tàu mỗi ngày ở Chicago \cite{cta}, và nhu cầu điện mỗi ngày của nước Anh \cite{neso}. Các chuỗi này được chọn vì đại dịch năm 2020 và xu hướng làm việc từ xa là những thay đổi đã biết từ bên ngoài. Do đó kết quả cho biết MLOps có lợi trong điều kiện nào, không ước lượng lợi ích trung bình cho mọi bài toán.
 
+Trước phép thử này, khóa luận đã thử với lượt thuê xe đạp năm 2012 \cite{bikeuci} nhưng lợi ích của học lại không nổi bật khi so với cách đơn giản. Học lại mỗi 28 ngày giảm MAE từ 1\,726 xuống 858 lượt khi dự báo trực tiếp, vẫn không hơn trung bình 7 ngày (848), và chỉ giảm từ 839 xuống 811 khi dự báo phần chênh lệch so với trung bình này.
+
 Bảy mô hình, đặc trưng, nhịp học lại và các ngưỡng được giữ nguyên như trên tiểu cầu, trừ thời tiết và cổng kiểm tra bản học lại do không áp dụng được. Hệ thống dự báo liên tục năm năm 2018--2022, gồm hai năm trước và ba năm sau thay đổi. Kế hoạch được khóa trước khi có bất kỳ điểm số nào và đặt ra ba quy trình thủ công làm đối chứng. Cả ba đều nhận số liệu sạch và cùng mức nền 90 ngày tự cập nhật, nhưng dùng khoảng dự báo gốc của mô hình, không hiệu chỉnh mỗi đêm:
 \begin{itemize}
 \item \emph{Mỗi năm}: đầu năm, người phụ trách chọn lại mô hình tốt nhất của năm trước và học lại.
@@ -211,7 +213,7 @@ Bảy mô hình, đặc trưng, nhịp học lại và các ngưỡng được g
 \end{itemize}
 
 \subsection{Kết quả}
-Bảng~\ref{tab:quyluat} cho thấy trên hai chuỗi giao thông, cách C có pinball thấp hơn rõ cả ba quy trình thủ công. So với quy trình thủ công tốt nhất trong ba quy trình này, mức giảm là \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% với xe buýt và \so{qd/tau/C-m-phan-ung/phan-tram}\% với tàu. Cả sáu phép so đều có $p$ Holm nhỏ hơn 0.001 với khối 28 ngày, và khoảng tin cậy vẫn không chứa 0 khi dùng khối 14 hoặc 90 ngày. Trên nhu cầu điện, C và ba quy trình thủ công chưa phân biệt được.
+Bảng~\ref{tab:quyluat} cho thấy trên hai chuỗi giao thông, cách C có pinball thấp hơn rõ cả ba quy trình thủ công. So với quy trình thủ công tốt nhất trong ba quy trình này, mức giảm là \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% với xe buýt và \so{qd/tau/C-m-phan-ung/phan-tram}\% với tàu. Cả sáu phép so đều có $p$ Holm nhỏ hơn 0.001 với khối 28 ngày, và khoảng tin cậy vẫn không chứa 0 khi dùng khối 14 hoặc 90 ngày. Tuy nhiên, ba quy trình thủ công này là những đối chứng yếu, như phần dưới của bảng và Mục~\ref{sec:gioihanquyluat} cho thấy. Trên nhu cầu điện, C và ba quy trình thủ công chưa phân biệt được.
 
 \begin{table}[!htb]\caption{Pinball của quy trình tự động và quy trình thủ công, 2018--2022 (phần trăm của mức nhu cầu 2013--2016)}\label{tab:quyluat}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}Y rrr@{}}\toprule
@@ -224,8 +226,10 @@ Học lại theo lịch (B) & \so{qd/xe-buyt/B/pinball} & \so{qd/tau/B/pinball} 
 \textbf{MLOps đầy đủ (C)} & \textbf{\so{qd/xe-buyt/C/pinball}} & \textbf{\so{qd/tau/C/pinball}} & \textbf{\so{qd/dien/C/pinball}}\\\midrule
 \multicolumn{4}{@{}l}{\emph{Đối chứng thêm sau khi đã thấy kết quả}}\\
 Cùng thứ tuần trước & \so{qd/xe-buyt/tuan-truoc/pinball} & \so{qd/tau/tuan-truoc/pinball} & \so{qd/dien/tuan-truoc/pinball}\\
+Trung bình cùng thứ của bốn tuần trước & \so{qd/xe-buyt/bon-tuan/pinball} & \so{qd/tau/bon-tuan/pinball} & \so{qd/dien/bon-tuan/pinball}\\
+Thủ công mỗi năm, tự động chỉnh khoảng mỗi đêm & \so{qd/xe-buyt/m-nam-chinh/pinball} & \so{qd/tau/m-nam-chinh/pinball} & \so{qd/dien/m-nam-chinh/pinball}\\
 Người chọn lại mô hình mỗi quý & \so{qd/xe-buyt/quy/pinball} & \so{qd/tau/quy/pinball} & \so{qd/dien/quy/pinball}\\
-Như trên, tự động chỉnh khoảng mỗi đêm & \so{qd/xe-buyt/quy-chinh/pinball} & \so{qd/tau/quy-chinh/pinball} & \so{qd/dien/quy-chinh/pinball}\\\bottomrule
+Chọn lại mỗi quý, tự động chỉnh khoảng mỗi đêm & \so{qd/xe-buyt/quy-chinh/pinball} & \so{qd/tau/quy-chinh/pinball} & \so{qd/dien/quy-chinh/pinball}\\\bottomrule
 \end{tabularx}\nguon{kết quả của khóa luận từ dữ liệu \cite{cta,neso}. Càng thấp càng tốt.}\end{table}
 
 \begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{generated/qd-nam}
@@ -233,8 +237,10 @@ Như trên, tự động chỉnh khoảng mỗi đêm & \so{qd/xe-buyt/quy-chinh
 
 Hình~\ref{fig:qd-nam} cho thấy lợi ích gần như chỉ xuất hiện từ năm 2020. Trong hai năm 2018--2019, khi quy luật còn ổn định, các quy trình cho kết quả tương tự nhau, giống như trên tiểu cầu. Nếu xét lần lượt từng bước, mức giảm quan sát được lớn nhất nằm ở bước thay mô hình: so với B, cách C giảm thêm \so{qd/xe-buyt/C-B/giam} điểm phần trăm với xe buýt và \so{qd/tau/C-B/giam} điểm với tàu, sau \so{qd/xe-buyt/doi} và \so{qd/tau/doi} lần thay mô hình. Đây cũng là bước chưa cho thấy lợi ích trên tiểu cầu. Phép so giữa C và B chỉ mang tính mô tả vì kế hoạch không đặt nó làm phép so chính.
 
-\subsection{Giới hạn của kết quả}
-Hai đối chứng được bổ sung sau cho thấy phạm vi của kết luận. Trên chuỗi tàu, phương pháp đơn giản lấy giá trị cùng thứ tuần trước có pinball gần với C và khoảng tin cậy của chênh lệch chứa 0. Quan trọng hơn, nếu người phụ trách chọn lại mô hình đều đặn mỗi quý và khoảng dự báo vẫn được tự động hiệu chỉnh mỗi đêm, kết quả ngang với C trên chuỗi xe buýt và nhỉnh hơn C một chút trên chuỗi tàu. Vì vậy phép thử này không chứng minh rằng máy ra quyết định tốt hơn một người bảo trì rất kỷ luật. Kết quả phù hợp với cách hiểu rằng khi quy luật thay đổi, điều quan trọng là mô hình được xem xét lại thường xuyên; quy trình tự động bảo đảm việc đó diễn ra mà không cần người nhớ thực hiện.
+\subsection{Giới hạn của kết quả}\label{sec:gioihanquyluat}
+Các đối chứng được bổ sung sau cho thấy mức giảm \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% và \so{qd/tau/C-m-phan-ung/phan-tram}\% ở trên phụ thuộc nhiều vào việc chọn đối chứng. Trên cả hai chuỗi giao thông, một phép tính đơn giản lấy trung bình cùng thứ của bốn tuần trước đã có pinball thấp hơn cả ba quy trình thủ công. So với phép tính này, C thấp hơn \so{qd/xe-buyt/C-bon-tuan/phan-tram}\% trên xe buýt và \so{qd/tau/C-bon-tuan/phan-tram}\% trên tàu, nhưng khoảng tin cậy với khối 90 ngày chứa 0 ở cả hai chuỗi. Một phần lợi thế của C cũng đến từ bước hiệu chỉnh khoảng: khi quy trình mỗi năm được hiệu chỉnh mỗi đêm như C, mức chênh còn \so{qd/xe-buyt/C-m-nam-chinh/phan-tram}\% và \so{qd/tau/C-m-nam-chinh/phan-tram}\%, với khoảng tin cậy riêng không chứa 0.
+
+Quan trọng hơn, nếu người phụ trách chọn lại mô hình đều đặn mỗi quý và khoảng dự báo vẫn được tự động hiệu chỉnh mỗi đêm, kết quả ngang với C trên chuỗi xe buýt và nhỉnh hơn C một chút trên chuỗi tàu. Vì vậy phép thử này không chứng minh rằng máy ra quyết định tốt hơn một người bảo trì rất kỷ luật. Kết quả phù hợp với cách hiểu rằng khi quy luật thay đổi, điều quan trọng là mô hình được xem xét lại thường xuyên; quy trình tự động bảo đảm việc đó diễn ra mà không cần người nhớ thực hiện.
 
 Ngoài ra, hai chuỗi giao thông cùng chịu một biến cố trong cùng thành phố nên không phải hai bằng chứng độc lập. Phép thử dùng quy tắc của hệ thống trên dữ liệu quá khứ, không phải vận hành thực tế. Khi LightGBM được tinh chỉnh thay cho học lại, pinball của C tăng thêm 0.02 điểm phần trăm với xe buýt và 0.07 điểm với tàu. Với xe buýt, khoảng tin cậy 95\% của mức tăng là $[0.004;\,0.047]$ khi dùng khối 28 ngày nhưng chứa 0 khi dùng khối 90 ngày; với tàu, cả hai khoảng đều chứa 0.
 
@@ -244,14 +250,16 @@ Bảng~\ref{tab:dathu} tổng hợp các thành phần đã thử và quyết đ
 \begin{table}[!htb]\caption{Tổng hợp các thành phần đã thử và quyết định}\label{tab:dathu}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.7cm} Y P{4.2cm}@{}}\toprule
 Thành phần & Kết quả & Quyết định\\\midrule
-Kiểm tra số liệu mỗi tối & Dự báo lệch năm 2019 giảm từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} khi sửa ngay & Khuyến nghị sử dụng\\
+Kiểm tra số liệu mỗi tối & Dự báo lệch giảm từ \so{vh2018-chot-loi/A/weekly/sai} xuống \so{vh2018-chot-loi/S1/sai} (2018) và từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} (2019) khi sửa ngay; bỏ sót 13/48 lỗi ở một phép thử khác & Khuyến nghị sử dụng, kèm rà soát hằng tuần\\
 Hiệu chỉnh khoảng & Độ phủ năm 2019 từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%, khoảng rộng hơn & Nên thử tiếp trên dữ liệu mới\\
 Học lại theo lịch & Chưa đủ bằng chứng trên tiểu cầu; giảm rõ sai số trung bình của bảy mô hình trên hồng cầu & Tùy chuỗi dữ liệu\\
-So và thay mô hình & Chưa đủ bằng chứng trên tiểu cầu; có mặt trong quy trình C hơn rõ ba lịch thủ công trên hai chuỗi giao thông & Dùng khi quy luật dễ thay đổi\\
+So và thay mô hình & Chưa đủ bằng chứng trên tiểu cầu; có mặt trong quy trình C hơn rõ ba lịch thủ công, là các đối chứng yếu, trên hai chuỗi giao thông & Cân nhắc khi quy luật dễ thay đổi\\
 Tinh chỉnh LightGBM & Chưa phân biệt được với học lại & Bật ở bản tại máy để minh họa hai cơ chế, chưa có trên AWS\\
 Cửa sổ ngắn & Kém rõ với 90 và 180 ngày & Giữ toàn bộ lịch sử\\
 Mô hình riêng cho 30 ngày & Chưa đủ bằng chứng & Giữ cách tính đơn giản\\
 Theo dõi phân phối đặc trưng & Báo động mọi tuần & Không dùng để kích hoạt học lại\\\bottomrule
 \end{tabularx}\nguon{tổng hợp từ các mục của chương này.}\end{table}
 
-Nhìn chung, giá trị của MLOps phụ thuộc vào loại rủi ro mà hệ thống phải đối mặt. Khi rủi ro chính là số liệu nhập sai, bước kiểm tra trước khi phát hành là phần có tác dụng trực tiếp nhất. Khi mức nhu cầu thay đổi chậm, một mức nền cập nhật mỗi đêm có thể thay cho việc học lại. Trong các chuỗi đã thử, quy trình đầy đủ chỉ hơn rõ các lịch thủ công ở hai chuỗi chịu thay đổi mạnh từ năm 2020. Người triển khai nên bắt đầu từ những bước đơn giản và chỉ thêm các bước phức tạp khi có dấu hiệu quy luật đang thay đổi.
+\textbf{Vì sao khuyến nghị S1 mà không phải S2.} Trong năm 2019, khoảng 80\% của S1 chỉ phủ \so{vh2019/S1/phu}\% số ngày, còn S2 đạt \so{vh2019/S2/phu}\%. Dù vậy, khuyến nghị được chốt trước khi chạy năm 2019, theo quy tắc chỉ thêm một bước khi chính bước đó đạt điều kiện trên hai năm 2017 và 2018. Với hiệu chỉnh khoảng, độ phủ phải gần 80\% hơn một cách chắc chắn và cùng hướng ở cả hai năm, còn pinball không được kém đi. Bước này không đạt: gộp hai năm, độ phủ không gần mục tiêu hơn (thay đổi $-0.1$ điểm phần trăm, khoảng tin cậy $[-5.3;\,5.3]$) và pinball tăng 0.019 túi ($[0.003;\,0.035]$). Khóa luận không đổi khuyến nghị sau khi thấy kết quả năm 2019, vì chọn lại trên chính năm dùng để đánh giá sẽ làm kết quả lạc quan hơn thực tế. Năm 2019 là lý do để thử S2 trên dữ liệu mới. Nếu người dùng dựa vào cận trên để chuẩn bị dự phòng thì độ phủ quan trọng hơn, và S2 là lựa chọn hợp lý, đổi lại khoảng dự báo rộng thêm khoảng 8.8 túi. Khi dùng S1, người dùng cần biết rằng khoảng dự báo có thể phủ thấp hơn mức 80\% danh nghĩa.
+
+Nhìn chung, giá trị của MLOps phụ thuộc vào loại rủi ro mà hệ thống phải đối mặt. Khi rủi ro chính là số liệu nhập sai, bước kiểm tra trước khi phát hành là phần có tác dụng trực tiếp nhất. Khi mức nhu cầu thay đổi chậm, một mức nền cập nhật mỗi đêm có thể thay cho việc học lại. Trong các chuỗi đã thử, quy trình đầy đủ chỉ hơn rõ ba lịch thủ công đặt trước ở hai chuỗi chịu thay đổi mạnh từ năm 2020. Người triển khai nên bắt đầu từ những bước đơn giản và chỉ thêm các bước phức tạp khi có dấu hiệu quy luật đang thay đổi.

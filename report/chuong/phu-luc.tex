@@ -32,7 +32,7 @@ Năm cách vận hành, đưa lỗi vào & \nolinkurl{report/generated/vh2018-*}
 Độ bền, sáu phép so chính, Holm & Thư mục \nolinkurl{robustness} & \nolinkurl{run_robustness_study.py}\\
 Mô hình ngoài hệ thống & Thư mục \nolinkurl{gaps/B} và \nolinkurl{gaps/E} & \nolinkurl{run_gaps_b.py}, \nolinkurl{gaps_b_bolt.py}, \nolinkurl{run_gaps_e.py}\\
 Cửa sổ, cập nhật, tuần và tháng & Thư mục \nolinkurl{exploratory/updates} & \nolinkurl{run_update_study.py}, \nolinkurl{run_changed_demand_study.py}, \nolinkurl{run_horizon_replication.py}\\
-Quy luật thay đổi & Thư mục \nolinkurl{exploratory/changed_pattern} & \nolinkurl{run_changed_pattern_study.py}\\\bottomrule
+Quy luật thay đổi, thuê xe đạp & Thư mục \nolinkurl{exploratory/changed_pattern}, tệp \nolinkurl{exploratory/bike_mae.csv} & \nolinkurl{run_changed_pattern_study.py}, \nolinkurl{run_bike_trial.py}\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
 Giao thức năm 2019 được ghi ở \nolinkurl{docs/giao-thuc-2019-v2.md}, giao thức kiểm tra độ bền ở \nolinkurl{docs/giao-thuc-kiem-tra-do-ben.md} và kế hoạch của phép thử về quy luật thay đổi ở \nolinkurl{docs/giao-thuc-quy-luat-thay-doi.md}. Căn cứ của từng con số trong bảy tệp cấu hình chính, gồm cấu hình trên AWS, nằm trong \nolinkurl{configs/public/decisions.yaml}; số cây tinh chỉnh của bản chạy tại máy được \nolinkurl{tests/test_finetune.py} đối chiếu với kết quả năm 2017.

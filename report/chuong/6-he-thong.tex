@@ -111,7 +111,7 @@ Hình~\ref{fig:aws} trình bày hạ tầng trên AWS. Các dịch vụ luôn b�
 
 \begin{landscape}
 \begin{figure}[p]\centering\includegraphics[width=.98\linewidth]{aws}
-\caption{Hạ tầng triển khai trên AWS}\label{fig:aws}\nguon{\tutao{} Lượt gọi dự phòng 20:30 được thêm sau khi vẽ hình.}\end{figure}
+\caption{Hạ tầng triển khai trên AWS}\label{fig:aws}\nguon{\tutao{}}\end{figure}
 \end{landscape}
 
 Các số trong hình chỉ thứ tự luồng xử lý. Người xem đăng nhập tại Cloudflare bằng mã gửi qua email (1), rồi yêu cầu đi qua một đường nối riêng vào máy chủ (2), do đó máy chủ không cần mở cổng ra internet. Mỗi tối, bộ lập lịch gọi tác vụ dự báo (3). Tác vụ này lấy và lưu mô hình trên MLflow (4), ghi kết quả vào cơ sở dữ liệu (5) và trao đổi tệp với S3 (6). Nhật ký và số đo được gửi về CloudWatch để cảnh báo qua email (7). Khi có phiên bản mới, GitHub Actions đưa ảnh container lên ECR và cập nhật ECS (8). Email cảnh báo được gửi khi tác vụ đêm lỗi hoặc khi hơn 26 giờ không có đêm nào hoàn thành. Toàn bộ hạ tầng được mô tả bằng mã qua công cụ Terraform. Bảng~\ref{tab:aws} so sánh bản này với bản chạy tại máy.
