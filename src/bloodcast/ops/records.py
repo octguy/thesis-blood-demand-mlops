@@ -403,6 +403,8 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     if trained.get("update") == "fine-tuned":
         text += (f" Tinh chỉnh từ bản {trained['continues']}: giữ các cây cũ, thêm {trained['trees_added']} cây cho mỗi mức, chỉ học từ {trained['new_days']} ngày mới."
                  if trained.get("continues") else f" Đã được tinh chỉnh: mỗi lần giữ các cây cũ và thêm {trained['trees_added']} cây cho mỗi mức, học từ những ngày mới.")
+    if trained.get("because"):
+        text += " Học lại từ đầu thay vì tinh chỉnh, vì " + ("một ngày đã học được sửa số." if "corrected" in trained["because"] else "những ngày mới không đủ để thêm hết các cây.")
     if params.get("evaluation"):
         text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
                  "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")

@@ -11,8 +11,10 @@ With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the
 `window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
 With `finetune` (optional; {model: trees}) an update of that model does not fit it again from nothing: it keeps the trees it has and
-adds this many, learned from the days since the fit before. A held-back update is not built on. The first fit of the warm-up and
-the first one of operation learn from the whole history, like those of every model. Only LightGBM can do this.
+adds this many, learned from the days since the fit before. A held-back update is not built on. It is fitted again from nothing, like
+every other model, at the first fit of the warm-up and of operation, when the new days do not give all the trees
+(models.finetuned), and when a day that the version in use learned from was corrected since: old trees never forget a wrong number.
+A comparison makes the copies of every model from the numbers as they are known that night.
 The alerts that only tell people (INFORMATION: error, coverage, low demand, shift of demand) may stand beside it. They never
 start, block or change a comparison, a refit, a trial or a switch.
 `run_day` still scores, raises alerts, adjusts the interval, forecasts and writes. The numbers come from the
@@ -52,6 +54,7 @@ from ..tracking import FINISHED
 from ..validate import DataValidationError
 from . import baseline, evidence, received, records
 from .monitor import PSI
+from .registry import days_learned
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
@@ -307,8 +310,14 @@ def trees(ops: dict, name: str) -> int | None:
     return (ops["policy"].get("finetune") or {}).get(name)
 
 
+def made_trees(spec: dict) -> int:
+    """The trees of a LightGBM that was fitted from nothing."""
+    return int((spec.get("params") or {}).get("n_estimators", 100))
+
+
 def _continued(ctx, spec: dict, before: tuple, as_of):
-    """`before`: a fitted model and its day. The same model after an update that learns only the days since then."""
+    """`before`: a fitted model and its day. The same model after an update that learns only the days since then, or None if those
+    are too few for it."""
     train = _train(ctx, as_of)
     return finetuned(before[0], train[train.index >= before[1]], trees(ctx.ops, spec["name"]))
 
@@ -319,7 +328,8 @@ def _fit(ctx, spec: dict, as_of, cost: dict, extra: str = "", before: tuple | No
     `before`: the copy in use and its day, which a model that is fine-tuned goes on from."""
     train = _train(ctx, as_of)
     began = time.perf_counter()
-    model = _continued(ctx, spec, before, as_of) if before and trees(ctx.ops, spec["name"]) else make_model(model_spec(ctx, spec)).fit(train)
+    tuned = _continued(ctx, spec, before, as_of) if before and trees(ctx.ops, spec["name"]) else None
+    model = tuned or make_model(model_spec(ctx, spec)).fit(train)
     cost[f"{extra}fits"] = cost.get(f"{extra}fits", 0) + 1
     cost[f"{extra}fit_seconds"] = cost.get(f"{extra}fit_seconds", 0.0) + time.perf_counter() - began
     cost.setdefault(f"{extra}learned", []).append([spec["name"], str(as_of.date()), str(train.index.max().date())])
@@ -402,18 +412,25 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
     A refit of such a model goes on from the version it replaces."""
     train, n = _train(ctx, as_of), trees(ctx.ops, spec["name"])
     # Both ways of updating carry their name, so that the records of a model show which one it had.
-    update, tuned = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
+    fitted, how = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
     if n and made is not None:
-        update = lambda: made  # noqa: E731
-        if as_of > pd.Timestamp(ctx.ops["simulation"]["start"]):
-            tuned = {"update": "fine-tuned", "trees_added": n}
+        fitted = made, 0.0  # its time is in the comparison
+        if getattr(made, "inner", made).members[0].model.booster_.num_trees() > made_trees(spec):
+            how = {"update": "fine-tuned", "trees_added": n}
+        elif as_of > pd.Timestamp(ctx.ops["simulation"]["start"]):
+            how["because"] = "the new days gave too few trees"
     elif n and replaces:
-        since = _as_of(ctx, replaces)
-        update = lambda: _continued(ctx, spec, (ctx.registry.model(replaces), since), as_of)  # noqa: E731
-        tuned = {"update": "fine-tuned", "continues": replaces, "trees_added": n, "new_days": int((train.index >= since).sum())}
+        since, began = _as_of(ctx, replaces), time.perf_counter()
+        if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(train[train.index < since]):
+            how["because"] = "a day it had learned was corrected"
+        elif (model := _continued(ctx, spec, (ctx.registry.model(replaces), since), as_of)) is None:
+            how["because"] = "the new days gave too few trees"
+        else:
+            new, fitted = train.index[train.index >= since], (model, time.perf_counter() - began)
+            how = {"update": "fine-tuned", "continues": replaces, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
     version = ctx.registry.train_and_register(
-        train, model_spec(ctx, spec), as_of.date(), {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **tuned},
-        update=update,
+        train, model_spec(ctx, spec), as_of.date(), {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **how},
+        fitted=fitted,
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
         labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered")
@@ -426,7 +443,7 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
         apart = _distance(ctx, T, *(lambda days, v=v: ctx.registry.predict(v, days) for v in (version, replaces)))
         blocked = _blocked(ctx, apart)
     details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
-               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **tuned, **_data_tag(ctx)}
+               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **how, **_data_tag(ctx)}
     ctx.store.event(T.date(), "train", version, reason=reason, fits=1, fit_seconds=ctx.registry.fit_seconds[version], **details,
                     **({} if apart is None else {"distance": apart}))
     if not good:

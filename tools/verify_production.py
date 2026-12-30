@@ -1089,15 +1089,20 @@ def anchored(spec, X, y, base, quantiles):
 
 def more_trees(spec, model, rows: pd.DataFrame, trees: int, quantiles):
     """A fine-tuned LightGBM, written without its own way of going on from a model: the trees so far are a fixed starting score, and
-    the new ones learn from `rows` what is left. `model`: (columns with the usual level last, function to raw quantiles)."""
+    the new ones learn from `rows` what is left. `model`: (columns with the usual level last, function to raw quantiles). None if
+    the rows are too few to give every quantile all its trees: the model is then fitted again."""
     from lightgbm import LGBMRegressor
 
     if spec["kind"] != "lightgbm":
         raise ValueError(f"{spec['kind']} cannot be fine-tuned")
+    if len(rows) < 2 * (spec.get("params") or {}).get("min_child_samples", 20):
+        return None
     (cols, _), old = model, model[1].raw
     X, off = rows[cols[:-1]].to_numpy(float), rows["y"].to_numpy(float) - rows[cols[-1]].to_numpy(float)
     settings, start = {"n_jobs": 1, "verbosity": -1, **(spec.get("params") or {}), "n_estimators": trees}, old(X)
     new = [LGBMRegressor(**settings, objective="quantile", alpha=q).fit(X, off, init_score=start[:, i]) for i, q in enumerate(quantiles)]
+    if any(m.booster_.num_trees() != trees for m in new):
+        return None
     return cols, with_level(lambda x: old(x) + np.column_stack([m.predict(x) for m in new]))
 
 
@@ -1187,7 +1192,7 @@ class Refit:
             if block.empty:
                 continue
             known = frame[(frame.index < origin) & observed]
-            model = more_trees(spec, before[0], known[known.index >= before[1]], trees, self.q) if trees and before else self.fit(spec, known)
+            model = (more_trees(spec, before[0], known[known.index >= before[1]], trees, self.q) if trees and before else None) or self.fit(spec, known)
             before = model, origin
             parts.append(pd.DataFrame(self.predict(model, frame.loc[block]), index=block, columns=self.q))
         out = pd.concat(parts)
@@ -1623,6 +1628,10 @@ class Replay:
                 seen.add(e["rowid"])
         return champion, challenger, trained_until, shadow_start, pairs
 
+    def calendar_day(self, day):
+        first = self.start if day >= self.start else pd.Timestamp(self.ops["initial_validation"]["start"])
+        return day - pd.Timedelta(days=(day - first).days % self.policy["cadence_days"])
+
     def trees(self, model):
         return ((self.policy or {}).get("finetune") or {}).get(model)
 
@@ -1635,8 +1644,24 @@ class Replay:
         elif int(v) != last + 1 and (why := self.unexplained_gap(last + 1, int(v))):
             self.R.fail(CHECKS[12], f"{e['date']}: version {v} follows v{last}; {why}")
         self.versions[v] = dict(spec=self.policy["models"].get(model), cutoff=cutoff, model=model, after=after)
-        if (n := self.trees(model)) and after and (e["det"].get("continues"), e["det"].get("trees_added")) != (after, n):
-            self.R.fail(CHECKS[9], f"{e['date']}: v{v} says it added {e['det'].get('trees_added')} trees to v{e['det'].get('continues')}, expected {n} to v{after}")
+        if (self.policy or {}).get("finetune"):
+            self.check_update(e, v, model, cutoff, after)
+
+    def check_update(self, e, v, model, cutoff, after):
+        """What a version says about the way it was made, against what the policy asks for."""
+        d, n, want = e["det"], self.trees(model), {"update": "fitted again"}
+        real = lambda first: [x for x in pd.date_range(first, cutoff - pd.Timedelta(days=1)) if x not in self.imputed]  # noqa: E731
+        few = d.get("because") == "the new days gave too few trees"  # `model` finds out whether they are
+        if n and after:
+            new = real(self.versions[after]["cutoff"])
+            if not few:
+                want = {"update": "fine-tuned", "continues": after, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
+        elif n and cutoff > self.start and not few:
+            want = {"update": "fine-tuned", "trees_added": n}
+        told = {k: d.get(k) for k in ("update", "continues", "trees_added", "new_days", "new_from", "new_until") if d.get(k) is not None}
+        if told != want:
+            self.R.fail(CHECKS[9], f"{e['date']}: v{v} says it was made as {told}, expected {want}")
+        self.versions[v]["again"] = want["update"] == "fitted again"
 
     def check_comparison(self, e, T, evs, days, champion, alert, seen):
         """The verdict follows from the scores, and the scores (with --refit) from models trained here. Returns the version that goes on trial."""
@@ -1675,7 +1700,13 @@ class Replay:
             return None
         if new["det"].get("model") != best:
             R.fail(CHECKS[9], f"{ts}: v{new['model_version']} is {new['det'].get('model')}, but {best} was proposed")
-        self.new_version(new, best, pd.Timestamp(new["det"]["as_of"]))
+        as_of, asked = pd.Timestamp(new["det"]["as_of"]), self.calendar_day(T)
+        if self.rf is not None and self.rf.supported(p["models"][best]):  # the copy of that day can be an older one, see the gate
+            self.calendar_copy(best, asked)
+            asked = self.made_on[best, asked]
+        if as_of != asked if self.rf is not None or not p.get("refit_gate") else as_of > asked or as_of != self.calendar_day(as_of):
+            R.fail(CHECKS[9], f"{ts}: v{new['model_version']} was made as of {as_of.date()}, the calendar has the copy of {asked.date()}")
+        self.new_version(new, best, as_of)
         started = next((x for x in evs if x["event"] == "proposal" and x["model_version"] == new["model_version"]), None)
         refused = next((x for x in evs if x["event"] == "refit_invalid" and x["model_version"] == new["model_version"]), None)
         for x in filter(None, (started, refused)):
@@ -1694,6 +1725,8 @@ class Replay:
         if held:
             seen.add(held["rowid"])
         if held and held["event"] == "refit_invalid":
+            if self.model(v) is not None and np.isfinite(self.rf.predict(self.model(v), self.rf.frame(T - pd.Timedelta(days=1)).loc[[T]])).all():
+                R.fail(CHECKS[15], f"{ts}: v{v} was refused for an invalid forecast, the retrained model gives a valid one")
             return False
         if gate:
             apart = d.get("distance")
@@ -1899,7 +1932,10 @@ class RefitReplay(Replay):
             if version not in self.rf.models and (n := self.trees(v.get("model"))) and v["cutoff"] > self.start:
                 if after := v.get("after"):
                     old, rows = self.model(after), self.rf.train_rows(v["cutoff"])
-                    self.rf.models[version] = more_trees(spec, old, rows[rows.index >= self.versions[after]["cutoff"]], n, self.q)
+                    tuned = more_trees(spec, old, rows[rows.index >= self.versions[after]["cutoff"]], n, self.q)
+                    if (tuned is None) != bool(v.get("again")):
+                        self.R.fail(CHECKS[15], f"v{version}: stored as {'fitted again' if v.get('again') else 'fine-tuned'}, the new days {'do not ' if tuned is None else ''}give {n} trees")
+                    self.rf.models[version] = tuned or self.rf.fit(spec, rows)
                 else:  # chosen in a comparison, which had made this copy
                     self.rf.models[version] = self.calendar_copy(v["model"], v["cutoff"])[0]
             return self.rf.model_for(version, spec, v["cutoff"])
@@ -1944,15 +1980,11 @@ class RefitReplay(Replay):
             return self.copies[m, day]
         before = day - pd.Timedelta(days=self.policy["cadence_days"])
         old, held = self.calendar_copy(m, before)
-        new = more_trees(spec, old, rows[rows.index >= self.made_on[m, before]], n, self.q) if n else self.rf.fit(spec, rows)
+        new = (more_trees(spec, old, rows[rows.index >= self.made_on[m, before]], n, self.q) if n else None) or self.rf.fit(spec, rows)
         self.copies[m, day], self.made_on[m, day] = (new, held), day
         if gate and self.too_far(apart := self.distance(day, new, old)):
             self.copies[m, day], self.made_on[m, day] = (old, {**held, f"{m} {day.date()}": apart}), self.made_on[m, before]
         return self.copies[m, day]
-
-    def calendar_day(self, day):
-        first = self.start if day >= self.start else pd.Timestamp(self.ops["initial_validation"]["start"])
-        return day - pd.Timedelta(days=(day - first).days % self.policy["cadence_days"])
 
     def calendar_forecasts(self, m, days):
         """(forecasts of past days, each by the copy of its day; the refits held back up to the last of them)"""
@@ -2196,6 +2228,8 @@ def main():
                       ("psi_warning", mc["rules"].get("psi_warning")), ("psi_critical", mc["rules"].get("psi_critical"))):
         if key in shown and shown[key] != want:
             R.fail(CHECKS[13], f"state.policy.{key}: stored {shown[key]!r}, configuration says {want!r}")
+    if ops.get("policy") and (shown.get("finetune") or {}) != (ops["policy"].get("finetune") or {}):
+        R.fail(CHECKS[13], f"state.policy.finetune: stored {shown.get('finetune')!r}, configuration says {ops['policy'].get('finetune')!r}")
     nr = data.get("night_runs")
     if nr is None:
         R.skip(CHECKS[17], "the export has no night_runs table")
@@ -2290,9 +2324,12 @@ def refit_forecasts(R, rep, refit, fc, state):
         if rows.empty:
             continue
         try:
-            refit.model_for(version, spec, info["cutoff"])
+            made = rep.model(version)  # also the way a fine-tuned one came about
         except (KeyError, TypeError, ValueError) as exc:
             R.fail(CHECKS[14], f"{rows.iloc[0].target_date}: v{version} cannot be retrained ({type(exc).__name__}: {exc})")
+            continue
+        if made is None:
+            R.fail(CHECKS[14], f"{rows.iloc[0].target_date}: v{version} cannot be retrained")
             continue
         for r in rows.itertuples(index=False):
             mine = refit.predict_day(version, r.target_date)
@@ -2319,7 +2356,7 @@ def refit_reference(R, rep, refit, state):
         iv = rep.ops["initial_validation"]
         frame = refit.frame(rep.start - pd.Timedelta(days=1))
         hist = frame[frame.index < rep.start]
-        val = refit.backtest(rep.ops["model"], hist, iv["start"], iv.get("refit_every_days", 30), iv["end"])
+        val = refit.backtest(rep.ops["model"], hist, iv["start"], iv.get("refit_every_days", 30), iv["end"], rep.trees(rep.ops["model"].get("name")))
     q = rep.q
     day = pd.Series([pinball_day(y, *row, q) for y, row in zip(val["y"], val[q].to_numpy())], index=val.index)
     cov = pd.Series(((val[q[0]] <= val["y"]) & (val["y"] <= val[q[-1]])).astype(float).to_numpy(), index=val.index)

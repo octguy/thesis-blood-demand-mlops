@@ -31,7 +31,7 @@ def _rolling_predictions(
     finetune=None,
 ):
     """Fit on the expanding history, keeping the evaluation calendar separate from training. `finetune`: after the first fit,
-    LightGBM keeps its trees and adds this many, learned from the days since the fit before (ops/policies.py)."""
+    LightGBM keeps its trees and adds this many, learned from the days since the fit before (`finetuned`; ops/policies.py)."""
     if not frame.index.is_unique or not frame.index.is_monotonic_increasing:
         raise ValueError("Backtest dates must be unique and chronological")
     if refit_every_days <= 0:
@@ -70,10 +70,8 @@ def _rolling_predictions(
             keep &= observed
         if not keep.any():
             raise ValueError(f"No training observations before {origin.date()}")
-        if finetune and before:
-            model = finetuned(before[0], frame[keep & (frame.index >= before[1])], finetune)
-        else:
-            model.fit(frame[keep])
+        tuned = finetuned(before[0], frame[keep & (frame.index >= before[1])], finetune) if finetune and before else None
+        model = tuned or model.fit(frame[keep])
         before = model, origin
         test = frame.loc[block]
         preds = model.predict(test)

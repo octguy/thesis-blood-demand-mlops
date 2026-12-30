@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 import yaml
 from test_policies import START, day, empty_mlflow, happened, make, nights, served  # noqa: F401  (fixtures)
-from test_verify_pool import MODELS, ROOT, check, history, verify  # noqa: F401  (fixtures)
+from test_verify_pool import MODELS, ROOT, changed, check, history, verify  # noqa: F401  (fixtures)
 
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.models import finetuned, make_model, quantile_model_spec
@@ -42,6 +42,7 @@ def test_the_old_trees_stay_and_only_the_new_days_are_learned(table):
     np.testing.assert_array_equal(finetuned(old, wrong[120:], TREES).predict(table), tuned.predict(table))
     loss = lambda m: np.abs(m.predict(new)[:, 1] - new["y"]).mean()  # noqa: E731
     assert loss(tuned) < loss(old)
+    assert finetuned(old, new[:39], TREES) is None and finetuned(old, new[:0], TREES) is None  # 20 days in each leaf: nothing to split
     with pytest.raises(ValueError, match="Only LightGBM"):
         finetuned(make_model(quantile_model_spec({**SPEC, "kind": "quantile_regression", "params": {"alpha": 0.1}}, Q)).fit(table), new, TREES)
 
@@ -73,11 +74,11 @@ def test_a_history_goes_on_only_with_the_way_of_updating_it_has(make):  # noqa: 
 @pytest.fixture
 def lightgbm_in_use(make):  # noqa: F811
     """The nights of a system that starts with LightGBM and updates it by the calendar."""
-    def run(name, gate=None):
-        path = make.config("scheduled", 30, name=name, cadence_days=9)
+    def run(name, gate=None, until=46, leaf=2):
+        path = make.config("scheduled", 46, name=name, cadence_days=15)
         ops = yaml.safe_load(open(path))
         ops["model"] = copy.deepcopy(MODELS["lightgbm"])
-        ops["model"]["params"]["min_child_samples"] = 2  # an update brings only nine days
+        ops["model"]["params"]["min_child_samples"] = leaf  # an update brings only fifteen days
         ops["policy"] |= {"finetune": {"lightgbm": TREES}} | ({"refit_gate": gate} if gate else {})
         open(path, "w").write(yaml.safe_dump(ops, sort_keys=False))
         pipe = yaml.safe_load(open(ops["pipeline_config"]))
@@ -86,7 +87,7 @@ def lightgbm_in_use(make):  # noqa: F811
         ctx = load_context(path)
         ctx.defer_outcomes, ctx.data_version = True, {"dvc_md5": "d" * 32, "size": 1, "sha256": "s", "file": "f"}
         bootstrap(ctx, START)
-        nights(ctx, 30)
+        nights(ctx, until)
         return ctx
     return run
 
@@ -94,25 +95,25 @@ def lightgbm_in_use(make):  # noqa: F811
 def test_the_nights_give_the_forecasts_of_the_backtest_and_each_version_names_the_one_before(lightgbm_in_use):
     ctx = lightgbm_in_use("tuned")
     trained = happened(ctx, "train")
-    assert [n for _, n, _ in trained] == [0, 9, 18, 27]
+    assert [n for _, n, _ in trained] == [0, 15, 30, 45]
     for (_, _, old), (_, _, new) in zip(trained, trained[1:]):
-        assert (new["update"], new["continues"], new["trees_added"], new["new_days"]) == ("fine-tuned", old["version"], TREES, 9)
+        assert (new["update"], new["continues"], new["trees_added"], new["new_days"]) == ("fine-tuned", old["version"], TREES, 15)
         params = ctx.registry.client.get_run(ctx.registry.run_metadata[new["version"]]["run_id"]).data.params
         assert (params["update"], params["continues"], params["trees_added"]) == ("fine-tuned", old["version"], str(TREES))
     sizes = [ctx.registry.model(d["version"]).inner.members[0].model.booster_.num_trees() for _, _, d in trained]
     assert sizes == [10 + TREES * i for i in range(4)]
-    args = (ctx.frame, model_spec(ctx), str(START.date()), 9, str(day(29).date()))
+    args = (ctx.frame, model_spec(ctx), str(START.date()), 15, str(day(45).date()))
     tuned, fitted = (rolling_origin_quantiles(*args, finetune=n)[Q].to_numpy() for n in (TREES, None))
     mine = served(ctx)[["raw_lower", "raw_median", "raw_upper"]].to_numpy(float)
     np.testing.assert_allclose(mine, tuned, rtol=0, atol=1e-9)
-    assert np.abs(tuned[9:] - fitted[9:]).max() > 0.1  # it is another way of updating, not the same one under a new name
+    assert np.abs(tuned[15:] - fitted[15:]).max() > 0.1  # it is another way of updating, not the same one under a new name
 
 
 def test_an_update_that_is_held_back_is_not_built_on(lightgbm_in_use):
     ctx = lightgbm_in_use("held", gate={"tolerance": 0.0, "window_days": 5})
     trained = [d for _, _, d in happened(ctx, "train")]
     assert len(happened(ctx, "refit_blocked")) == 3
-    assert [d["continues"] for d in trained[1:]] == [trained[0]["version"]] * 3 and [d["new_days"] for d in trained[1:]] == [9, 18, 27]
+    assert [d["continues"] for d in trained[1:]] == [trained[0]["version"]] * 3 and [d["new_days"] for d in trained[1:]] == [15, 30, 45]
 
 
 @pytest.mark.parametrize("history", ["fine-tuned"], indirect=True)
@@ -132,6 +133,45 @@ def test_the_checker_makes_the_same_trees_by_itself(history, monkeypatch, capsys
     other.write_text(yaml.safe_dump(ops, sort_keys=False))
     status, told = check((history[0], other, history[2]), monkeypatch, capsys, "--refit")
     assert status == 1 and told[verify.CHECKS[15]][0] == "FAIL"
+
+
+@pytest.mark.parametrize("history", ["fine-tuned"], indirect=True)
+def test_a_version_is_made_through_the_ones_before_it_also_when_no_other_check_made_them(history, monkeypatch, capsys):  # noqa: F811
+    forecasts = verify.refit_forecasts
+
+    def with_nothing_made(R, rep, refit, *rest):
+        refit.models.clear()
+        return forecasts(R, rep, refit, *rest)
+    monkeypatch.setattr(verify, "refit_forecasts", with_nothing_made)
+    status, told = check(history, monkeypatch, capsys, "--refit")
+    assert {k: v for k, v in told.items() if v[0] == "FAIL"} == {} and status == 3
+
+
+@pytest.mark.parametrize("history", ["fine-tuned"], indirect=True)
+def test_the_checker_refuses_a_false_word_about_an_update(history, monkeypatch, capsys, tmp_path):  # noqa: F811
+    def edit(where, **new):
+        def change(frame):
+            frame = frame.copy()
+            row = frame.index[(frame["event"] == "train") & frame["details"].str.contains("fine-tuned") & frame["details"].str.contains(where)][0]
+            frame.loc[row, "details"] = json.dumps({**json.loads(frame.loc[row, "details"]), **new})
+            return frame
+        return change
+    for where, new in (("calendar", {"update": "fitted again"}), ("calendar", {"new_days": 9999}), ("calendar", {"continues": "1"}), ("alert", {"trees_added": 9999}), ("alert", {"as_of": str(day(3).date())})):
+        status, told = check(changed(history, tmp_path, "model_events", edit(where, **new)), monkeypatch, capsys)
+        assert status == 1 and told[verify.CHECKS[9]][0] == "FAIL", new
+
+
+def test_a_corrected_day_or_too_few_days_lead_to_a_fit_from_nothing(lightgbm_in_use):
+    ctx = lightgbm_in_use("again", until=40)
+    row = ctx.frame.index.get_loc(day(3))
+    ctx.frame.iloc[row, ctx.frame.columns.get_loc("y")] += 20
+    ctx.total.loc[day(3)] += 20
+    nights(ctx, 46, since=40)
+    last = happened(ctx, "train")[-1][2]
+    assert (last["update"], last["because"]) == ("fitted again", "a day it had learned was corrected") and "continues" not in last
+    assert ctx.registry.model(last["version"]).inner.members[0].model.booster_.num_trees() == 10
+    few = lightgbm_in_use("few", until=31, leaf=20)
+    assert {d["because"] for _, _, d in happened(few, "train")[1:]} == {"the new days gave too few trees"}
 
 
 def test_the_trees_come_from_the_table_of_2017():
