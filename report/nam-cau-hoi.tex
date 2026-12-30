@@ -59,7 +59,7 @@
 2. Dự báo tuần, tháng? & Trang tại máy nhóm đã có 7 và 30 ngày. Cách tính hiện tại đủ tốt.\\
 3. Đặc trưng nào cần học lại? & Đặc trưng còn giải thích được sai số của mô hình.\\
 4. Tiểu cầu khác hồng cầu? & Mức nền 90 ngày đã giúp tiểu cầu. Hồng cầu còn sai theo thứ.\\
-5. Học lại hay tinh chỉnh? & Cập nhật khi có dấu hiệu quan hệ đã đổi. LightGBM tinh chỉnh, sáu mô hình kia học lại.\\}}
+5. Học lại hay tinh chỉnh? & Cập nhật khi có dấu hiệu quan hệ đã đổi. LightGBM tinh chỉnh ở bản tại máy, chưa có trên AWS.\\}}
 {Tiểu cầu: Zenodo 14651033, 2016--2019. Hồng cầu: dữ liệu bệnh viện, chỉ nêu kết luận.}
 {Em xin trả lời lần lượt từng câu hỏi thầy cô đã nêu. Mỗi slide có câu trả lời trước, bằng chứng sau. Nhóm chỉ nói ``rõ'' khi khoảng tin cậy 95\% không chứa 0 và $p$ đã hiệu chỉnh nhỏ hơn 0.05. Đây là các phép thử thăm dò, vì nhóm đã xem dữ liệu các năm này trước đó.}
 
@@ -102,7 +102,7 @@ Chưa chứng minh được nhịp tuần của hồng cầu đã đổi.
 {Mô hình dự báo phần chênh so với trung bình 90 ngày. Trung bình này đổi mỗi tối nên mô hình cũ vẫn theo kịp. Trên tiểu cầu, khi bỏ mức nền, học lại giảm \nam{4/thang/estimate} túi. Khi có mức nền, con số là $\nam{4/nen/estimate}$. Chênh lệch giữa hai cách là \nam{4/hieu/estimate} túi, $p$ Holm \nam{4/hieu/holm}. Trên hồng cầu, nhóm chạy cùng chương trình. Chỉ sửa phần thứ trong tuần đã có lợi ích rõ. Có thể nhịp tuần đã đổi, cũng có thể bản đầu học chưa tốt. Hai chuỗi ở hai bệnh viện khác nhau, nên không thể quy khác biệt cho loại chế phẩm.}
 
 \cau{5. Khi nào học lại, khi nào tinh chỉnh?}
-{Hệ thống chạy cả hai: LightGBM tinh chỉnh, sáu mô hình còn lại học lại.}
+{Bản tại máy chạy cả hai cách, bản trên AWS chỉ học lại.}
 {\hinhs{.80}{nam-cau-hoi-6}\vspace{.12cm}
 {\small{\textbf{Học lại:} làm lại từ đầu. \textbf{Tinh chỉnh:} giữ mô hình cũ, học thêm từ ngày mới.}\par}}
 {\nam{6/ca} ca giả lập nhu cầu theo thứ đổi 20\%. Các ca trùng giai đoạn nên không kiểm định.}
@@ -116,7 +116,7 @@ Bản trên AWS chưa có thay đổi này. Nếu chỉ khoảng dự báo hẹp
 {Khoảng 95\% lấy mẫu lại theo khối 14 ngày liền nhau. Riêng hồi quy phân vị với 365 ngày, khoảng này chứa 0.}
 
 \cau{Phụ lục 2. Tổng 7 và 30 ngày, so từng cặp}
-{Ở kỳ 30 ngày, trang và mô hình riêng gần như ngang nhau.}
+{Ở kỳ 30 ngày, chưa phân biệt được trang và mô hình riêng.}
 {{\renewcommand{\small}{\footnotesize}\renewcommand{\arraystretch}{1.08}\setlength\tabcolsep{4.5pt}\bangs{2}}}
 {Tệp \texttt{horizon\_tests.csv}. Khoảng 95\% lấy mẫu theo khối 28 và 60 ngày. Đơn vị: túi mỗi kỳ.}
 {Mỗi năm chỉ có khoảng 12 kỳ 30 ngày không trùng nhau. Vì vậy nhóm phải chấm ba năm.}

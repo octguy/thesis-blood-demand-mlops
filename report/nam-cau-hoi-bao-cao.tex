@@ -82,7 +82,7 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 \hinh[.55]{nam-cau-hoi-2}{Sai số trung bình của tổng nhu cầu, gộp 2017--2019. Thấp hơn là tốt hơn}
 \bang{2}{So sánh từng cặp, tính bằng túi mỗi kỳ}
 \begin{itemize}
-\item \textbf{Kỳ 30 ngày:} mô hình riêng, cách của trang và trung bình 90 ngày cho sai số gần như nhau (\nam{2/30/rieng/pooled}, \nam{2/30/thu/pooled} và \nam{2/30/tb90/pooled} túi).
+\item \textbf{Kỳ 30 ngày:} mô hình riêng chưa phân biệt được với cách của trang và trung bình 90 ngày (lần lượt \nam{2/30/rieng/pooled}, \nam{2/30/thu/pooled} và \nam{2/30/tb90/pooled} túi).
 \item \textbf{Kỳ 7 ngày:} mô hình riêng tốt hơn rõ so với trung bình 7 ngày. So với cách của trang thì nghiêng về mô hình riêng nhưng chưa rõ ($p$ Holm \nam{2/7/rieng-thu/holm}).
 \end{itemize}
 \textbf{Vì sao phải chấm ba năm?} Riêng năm 2019, mô hình riêng trông tốt hơn cách của trang nhiều ở kỳ 30 ngày (\nam{2/30/rieng/2019} so với \nam{2/30/thu/2019} túi). Năm 2017 và 2018 thì ngược lại. Mỗi năm chỉ có khoảng 12 kỳ 30 ngày không trùng nhau nên một năm là quá ít để kết luận.
@@ -136,14 +136,14 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 
 \needspace{8cm}\bigskip
 \section*{Câu 5. Khi nào học lại, khi nào tinh chỉnh?}
-\traloi{Trên dữ liệu tiểu cầu gốc, chưa cách cập nhật nào tốt hơn rõ việc giữ nguyên. Khi nhóm giả lập nhịp tuần thay đổi, học lại giúp hồi quy phân vị, nhất là khi chỉ học 365 ngày gần nhất, còn LightGBM hợp với tinh chỉnh hơn. Vì vậy nhóm đề xuất: có dấu hiệu quan hệ đã đổi thì mới cập nhật, và thử cách phù hợp với từng mô hình. Để cho thấy hệ thống vận hành được cả hai cách, nhóm đã đặt tinh chỉnh làm mặc định cho LightGBM.}
+\traloi{Trên dữ liệu tiểu cầu gốc, chưa cách cập nhật nào tốt hơn rõ việc giữ nguyên. Khi nhóm giả lập nhịp tuần thay đổi, học lại giúp hồi quy phân vị, nhất là khi chỉ học 365 ngày gần nhất, còn LightGBM hợp với tinh chỉnh hơn. Vì vậy nhóm đề xuất: có dấu hiệu quan hệ đã đổi thì mới cập nhật, và thử cách phù hợp với từng mô hình. Để cho thấy hệ thống vận hành được cả hai cách, nhóm đã bật tinh chỉnh cho LightGBM ở bản chạy tại máy; bản trên AWS vẫn học lại cả bảy mô hình.}
 \begin{table}[H]\centering\caption{Ba cách cập nhật khác nhau ở đâu}\small
 \begin{tabularx}{\linewidth}{@{}p{2.3cm}YYY@{}}\toprule
  & \textbf{Chỉnh khoảng} & \textbf{Học lại} & \textbf{Tinh chỉnh}\\\midrule
 Bắt đầu từ & Mô hình đang dùng & Mô hình trống & Mô hình đang dùng\\
 Dữ liệu & 56 sai số gần nhất & Toàn bộ lịch sử hoặc một cửa sổ & Chỉ ngày mới từ lần học trước\\
 Thay đổi & Hai cận của khoảng & Mọi tham số & Cập nhật tham số cũ hoặc thêm cây mới\\
-Trong hệ thống & Tự chạy mỗi tối & Mỗi 90 ngày, sáu mô hình & Mỗi 90 ngày, LightGBM. Chuyển sang học lại khi một ngày cũ được sửa số hoặc ngày mới không đủ để thêm cây\\
+Trong hệ thống & Tự chạy mỗi tối & Mỗi 90 ngày: sáu mô hình ở bản tại máy, cả bảy trên AWS & Mỗi 90 ngày: LightGBM ở bản tại máy, chưa có trên AWS. Chuyển sang học lại khi một ngày cũ được sửa số hoặc ngày mới không đủ để thêm cây\\
 Đề xuất thêm & -- & Khi sai số phụ thuộc vào một đặc trưng (câu 3), chưa đưa vào hệ thống & Như học lại\\\bottomrule
 \end{tabularx}\end{table}
 \textbf{Phép thử 1: dữ liệu gốc, không cài thay đổi.} LightGBM giữ các cây cũ và học thêm \nam{5/vong} vòng từ khoảng 90 ngày mới. Số vòng được chọn trên năm \nam{5/nam-chon}, rồi chấm trên 2018 và 2019. Chưa thấy khác biệt rõ giữa ba cách. Dòng thứ ba lấy từ phép thử ở câu 4 nên không có $p$ Holm riêng.

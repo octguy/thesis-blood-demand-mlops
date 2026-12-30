@@ -5,7 +5,7 @@
 Tệp \nolinkurl{All16-19_feature+demand.csv} nằm trong gói \nolinkurl{data+code.zip} của bộ Zenodo 14651033, có mã SHA-256 bắt đầu bằng \code{\so{dl/sha}}. Kho mã nguồn đặt tại \url{https://github.com/octguy/thesis-blood-demand-mlops}. Hướng dẫn \nolinkurl{docs/tai-lap.md} ghi lệnh cài đặt, tải dữ liệu, dựng lại lịch sử và kết quả cần thấy ở từng bước. Các thực nghiệm chính dùng cấu hình học lại cho cả bảy mô hình. Hai cấu hình này là \nolinkurl{configs/public/ops_zenodo_rehearsal2018.yaml} và \nolinkurl{ops_zenodo_prod2019.yaml}. Bản chạy tại máy mặc định dùng \nolinkurl{ops_zenodo_finetune2019.yaml}, chỉ khác ở việc tinh chỉnh LightGBM.
 
 \section{Kiểm chứng độc lập}\label{sec:kiemtradoclap}
-Chương trình \nolinkurl{tools/verify_production.py} dựng lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Với lượt phát lại đủ năm 2019, chương trình học lại mọi mô hình và đạt 19/19 phép kiểm tra. Ngoài ra, hai tác nhân AI được giao tái lập kết quả của hai năm từ kho công khai. Ba trong bốn lượt cho đúng pinball, MAE và độ phủ của năm cách vận hành, sau khi tác nhân phải đọc thêm mã nguồn; lượt còn lại dừng vì thiếu nhãn phiên bản. Hướng dẫn đã được bổ sung sau đó nhưng chưa có lượt tái lập mới.
+Chương trình \nolinkurl{tools/verify_production.py} dựng lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Với lượt phát lại đủ năm 2019, chương trình học lại mọi mô hình và đạt 19/19 phép kiểm tra. Ngoài ra, hai tác nhân AI được giao tái lập kết quả của hai năm từ kho công khai. Ba trong bốn lượt cho đúng pinball, MAE và độ phủ của năm cách vận hành, sau khi tác nhân phải đọc thêm mã nguồn; lượt còn lại dừng vì thiếu nhãn phiên bản, còn một lượt đạt phải tự tạo nhãn này trên một commit khác. Hướng dẫn đã được bổ sung sau đó nhưng chưa có lượt tái lập mới.
 
 Trong phép thử 24 lỗi phần mềm, kiểm thử hành vi phát hiện 19 lỗi và đối chiếu cấu hình phát hiện thêm bốn lỗi. Khi khôi phục từ bản sao lưu, kho SQLite khớp 43\,947 dòng và kho PostgreSQL khớp 40\,858 dòng so với bản gốc. Trong ba lần ngắt tiến trình, dự báo được khôi phục sau khoảng 15 phút, chủ yếu là thời gian chờ khóa hết hạn.
 
@@ -21,7 +21,7 @@ Kiểm tra tự động, sửa ngay, và vẫn rà soát thứ Hai & 47 & 0\\\bo
 \end{tabularx}\nguon{\nolinkurl{reports/thesis_study/exploratory/ops_value/fault_totals.csv}. Dùng mô hình và bộ lỗi khác với Mục~\ref{sec:dualoi}.}\end{table}
 
 \section{Nguồn của các kết quả}\label{sec:tep}
-Bảng~\ref{tab:nguon} chỉ ra tệp kết quả và chương trình tương ứng. Các đường dẫn tính từ thư mục gốc của kho mã nguồn.
+Bảng~\ref{tab:nguon} chỉ ra tệp kết quả và chương trình tương ứng. Các đường dẫn tính từ thư mục gốc của kho mã nguồn; tên thư mục viết ngắn nằm trong \nolinkurl{reports/thesis_study}.
 
 \begin{table}[!htb]\caption{Tệp kết quả và chương trình theo từng phần}\label{tab:nguon}\footnotesize\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.3cm} Y P{4.4cm}@{}}\toprule
@@ -35,7 +35,7 @@ Cửa sổ, cập nhật, tuần và tháng & Thư mục \nolinkurl{exploratory/
 Quy luật thay đổi & Thư mục \nolinkurl{exploratory/changed_pattern} & \nolinkurl{run_changed_pattern_study.py}\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Giao thức năm 2019 được ghi ở \nolinkurl{docs/giao-thuc-2019-v2.md}, giao thức kiểm tra độ bền ở \nolinkurl{docs/giao-thuc-kiem-tra-do-ben.md} và kế hoạch của phép thử về quy luật thay đổi ở \nolinkurl{docs/giao-thuc-quy-luat-thay-doi.md}. Căn cứ của từng giá trị cấu hình nằm trong \nolinkurl{configs/public/decisions.yaml}.
+Giao thức năm 2019 được ghi ở \nolinkurl{docs/giao-thuc-2019-v2.md}, giao thức kiểm tra độ bền ở \nolinkurl{docs/giao-thuc-kiem-tra-do-ben.md} và kế hoạch của phép thử về quy luật thay đổi ở \nolinkurl{docs/giao-thuc-quy-luat-thay-doi.md}. Căn cứ của từng giá trị trong các cấu hình nghiên cứu và cấu hình AWS nằm trong \nolinkurl{configs/public/decisions.yaml}; số cây tinh chỉnh của bản chạy tại máy được \nolinkurl{tests/test_finetune.py} đối chiếu với kết quả năm 2017.
 
 \section{Sáu phép so chính về độ bền}
 Sáu phép so ở Bảng~\ref{tab:sauphep} được lên kế hoạch sau khi đã biết kết quả chính của hai năm, nhằm kiểm tra xem kết luận có phụ thuộc vào thiết lập ban đầu hay không. Mỗi phép dùng 50\,000 lần lấy mẫu với khối 14 ngày. Chỉ ảnh hưởng của mức nền lên lợi ích của học lại còn rõ sau hiệu chỉnh Holm.

@@ -142,17 +142,17 @@ Hiệu của hai lợi ích & \so{nam/4/hieu/estimate} & $[\so{nam/4/hieu/low};\
 \end{tabular}\nguon{kết quả của khóa luận, \so{nam/4/hieu/n} ngày của 2018--2019, hiệu chỉnh cùng \so{nam/phep-thu} phép so bổ sung.}\end{table}
 
 \subsection{Đối chiếu với hồng cầu}
-Trên chuỗi hồng cầu của bệnh viện, mức nền cũng làm giảm rõ lợi ích của học lại, nhưng phần lợi ích còn lại vẫn rõ. Khi chỉ cập nhật các hệ số của thứ trong tuần, sai số đã giảm rõ, điều không xảy ra trên tiểu cầu. Bảng~\ref{tab:haichuoi} tóm tắt khác biệt bằng lời vì số liệu của bệnh viện chưa được phép công bố. Với hồng cầu, từ ``rõ'' ở hai dòng về mức nền và hệ số thứ trong tuần tuân theo cùng quy ước, với hiệu chỉnh Holm tính riêng cho sáu phép so trên chuỗi này; các dòng còn lại dựa trên khoảng tin cậy của từng phép so.
+Trên chuỗi hồng cầu của bệnh viện, mức nền cũng làm giảm rõ lợi ích của học lại, nhưng phần lợi ích còn lại vẫn rõ. Khi chỉ cập nhật các hệ số của thứ trong tuần, sai số đã giảm rõ, điều không xảy ra trên tiểu cầu. Bảng~\ref{tab:haichuoi} tóm tắt khác biệt bằng lời vì số liệu của bệnh viện chưa được phép công bố. Với hồng cầu, từ ``rõ'' tuân theo cùng quy ước, với hiệu chỉnh Holm tính riêng cho sáu phép so trên chuỗi này. Trong đó, lợi ích của học lại khi đã có mức nền được tính trung bình trên bảy mô hình. Riêng dòng hiệu chỉnh khoảng chỉ được xét bằng khoảng tin cậy riêng, chưa hiệu chỉnh Holm, nên không dùng từ ``rõ''.
 
 \begin{table}[!htb]\caption{Kết luận trên hai chuỗi chế phẩm}\label{tab:haichuoi}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}Y P{4.3cm} P{4.3cm}@{}}\toprule
 Bước vận hành & Tiểu cầu (công khai) & Hồng cầu (nội bộ)\\\midrule
-Hiệu chỉnh khoảng & Độ phủ gần mục tiêu hơn; pinball chưa đủ bằng chứng & Giảm rõ pinball, độ phủ gần mục tiêu hơn rõ\\
-Học lại theo lịch & Chưa đủ bằng chứng & Giảm rõ pinball\\
+Hiệu chỉnh khoảng & Độ phủ gần mục tiêu hơn; pinball chưa đủ bằng chứng & Độ phủ gần mục tiêu hơn; pinball giảm với khối 14 ngày, chưa đủ bằng chứng với khối ngắn hơn\\
+Học lại theo lịch & Chưa đủ bằng chứng & Giảm rõ pinball trung bình của bảy mô hình\\
 Thay mô hình & Hai lần, chưa đủ bằng chứng & Không có lần nào\\
 Mức nền làm giảm lợi ích học lại & Rõ & Rõ\\
 Chỉ cập nhật hệ số thứ trong tuần & Chưa đủ bằng chứng & Giảm rõ pinball\\\bottomrule
-\end{tabularx}\nguon{kết quả của khóa luận. Với hồng cầu, phép thử về mức nền được thực hiện sau khi đã biết kết quả chính, và kết luận về pinball của bước hiệu chỉnh yếu đi khi dùng khối ngắn hơn.}\end{table}
+\end{tabularx}\nguon{kết quả của khóa luận. Với hồng cầu, phép thử về mức nền được thực hiện sau khi đã biết kết quả chính.}\end{table}
 
 Từ kết quả này, có thể hiểu rằng mức nền xử lý tốt thay đổi về mức chung nhưng không sửa được sai lệch theo thứ trong tuần. Dù vậy, chưa thể khẳng định nhịp tuần của hồng cầu đã thay đổi, vì mô hình ban đầu cũng có thể chưa học tốt phần này. Hai chuỗi đến từ hai bệnh viện khác nhau, do đó khác biệt không thể được quy cho riêng loại chế phẩm.
 
@@ -177,7 +177,7 @@ Trên dữ liệu gốc, tinh chỉnh LightGBM và học lại từ đầu chưa
 \renewcommand{\kq}[1]{\so{#1}}\input{generated/nam-cau-hoi-6}
 \nguon{kết quả của khóa luận, trung bình \so{nam/6/ca} trường hợp, chấm 180 ngày sau thay đổi.}\end{table}
 
-Khi đặt tinh chỉnh làm mặc định cho LightGBM và phát lại toàn bộ hệ thống, năm 2018 không có gì thay đổi vì LightGBM chưa từng được chọn. Trong năm 2019, hệ thống chọn LightGBM ở lần so ngày 23/08, đưa vào sử dụng từ ngày 20/09 và tinh chỉnh thêm một lần vào ngày 28/09, trước khi thay bằng Ridge vào ngày 29/11. Pinball cả năm là 4.784 so với 4.772 khi cả bảy mô hình học lại; mức giảm $-0.012$ túi có khoảng tin cậy 95\% $[-0.057;\,0.029]$. Kết quả này cho thấy hệ thống vận hành được cả hai cơ chế cập nhật, và chưa có bằng chứng rằng tinh chỉnh làm dự báo tốt hơn hay kém đi.
+Khi bật tinh chỉnh cho LightGBM như ở bản tại máy và phát lại toàn bộ hệ thống, năm 2018 không có gì thay đổi vì LightGBM chưa từng được chọn. Trong năm 2019, hệ thống chọn LightGBM ở lần so ngày 23/08, đưa vào sử dụng từ ngày 20/09 và tinh chỉnh thêm một lần vào ngày 28/09, trước khi thay bằng Ridge vào ngày 29/11. Pinball cả năm là 4.784 so với 4.772 khi cả bảy mô hình học lại; mức giảm $-0.012$ túi có khoảng tin cậy 95\% $[-0.057;\,0.029]$. Kết quả này cho thấy hệ thống vận hành được cả hai cơ chế cập nhật, và chưa có bằng chứng rằng tinh chỉnh làm dự báo tốt hơn hay kém đi.
 
 \subsection{Nhận biết đặc trưng cần cập nhật}
 Một câu hỏi tự nhiên là hệ thống có thể tự biết khi nào cần học lại hay không. Cách phổ biến là theo dõi phân phối của từng đặc trưng. Trên tiểu cầu, cách này báo động ở mọi tuần kiểm tra trong hai năm. Khi hệ thống đã học lại theo lịch 90 ngày, tín hiệu này mở thêm sáu lượt chạy song song; chỉ một mô hình mới thắng, và trong những ngày sau đó mô hình này lại kém hơn mô hình cũ. Lý do là phân phối của mức nền luôn dịch chuyển, trong khi mô hình vẫn dự báo tốt.
@@ -207,7 +207,7 @@ Bảy mô hình, đặc trưng, nhịp học lại và các ngưỡng được g
 \begin{itemize}
 \item \emph{Mỗi năm}: đầu năm, người phụ trách chọn lại mô hình tốt nhất của năm trước và học lại.
 \item \emph{Mỗi nửa năm}: học lại cùng một mô hình sau mỗi 182 ngày.
-\item \emph{Có phản ứng}: như quy trình mỗi năm, thêm việc xem sai số vào cuối tháng; nếu sai số trung bình của 28 ngày vượt 1.5 lần năm trước thì học lại sau hai tuần, và hai lần học lại như vậy cách nhau hơn 90 ngày.
+\item \emph{Có phản ứng}: như quy trình mỗi năm, thêm việc xem sai số vào cuối tháng; nếu sai số tuyệt đối trung bình của 28 ngày vượt 1.5 lần năm trước thì học lại sau hai tuần, và hai lần học lại như vậy cách nhau hơn 90 ngày.
 \end{itemize}
 
 \subsection{Kết quả}
@@ -246,9 +246,9 @@ Bảng~\ref{tab:dathu} tổng hợp các thành phần đã thử và quyết đ
 Thành phần & Kết quả & Quyết định\\\midrule
 Kiểm tra số liệu mỗi tối & Dự báo lệch năm 2019 giảm từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} khi sửa ngay & Khuyến nghị sử dụng\\
 Hiệu chỉnh khoảng & Độ phủ năm 2019 từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%, khoảng rộng hơn & Nên thử tiếp trên dữ liệu mới\\
-Học lại theo lịch & Chưa đủ bằng chứng trên tiểu cầu, rõ trên hồng cầu & Tùy chuỗi dữ liệu\\
+Học lại theo lịch & Chưa đủ bằng chứng trên tiểu cầu; giảm rõ sai số trung bình của bảy mô hình trên hồng cầu & Tùy chuỗi dữ liệu\\
 So và thay mô hình & Chưa đủ bằng chứng trên tiểu cầu; có mặt trong quy trình C hơn rõ ba lịch thủ công trên hai chuỗi giao thông & Dùng khi quy luật dễ thay đổi\\
-Tinh chỉnh LightGBM & Chưa phân biệt được với học lại & Mặc định, để minh họa hai cơ chế\\
+Tinh chỉnh LightGBM & Chưa phân biệt được với học lại & Bật ở bản tại máy để minh họa hai cơ chế, chưa có trên AWS\\
 Cửa sổ ngắn & Kém rõ với 90 và 180 ngày & Giữ toàn bộ lịch sử\\
 Mô hình riêng cho 30 ngày & Chưa đủ bằng chứng & Giữ cách tính đơn giản\\
 Theo dõi phân phối đặc trưng & Báo động mọi tuần & Không dùng để kích hoạt học lại\\\bottomrule
