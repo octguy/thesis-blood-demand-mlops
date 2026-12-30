@@ -10,6 +10,11 @@ The `policy` block of the operations configuration switches this on, and replace
 With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the copy before it only if both forecast the
 `window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
+With `finetune` (optional; {model: trees}) an update of that model does not fit it again from nothing: it keeps the trees it has and
+adds this many, learned from the days since the fit before. A held-back update is not built on. It is fitted again from nothing, like
+every other model, at the first fit of the warm-up and of operation, when the new days do not give all the trees
+(models.finetuned), and when a day that the version in use learned from was corrected since: old trees never forget a wrong number.
+A comparison makes the copies of every model from the numbers as they are known that night.
 The alerts that only tell people (INFORMATION: error, coverage, low demand, shift of demand) may stand beside it. They never
 start, block or change a comparison, a refit, a trial or a switch.
 `run_day` still scores, raises alerts, adjusts the interval, forecasts and writes. The numbers come from the
@@ -42,13 +47,14 @@ import pandas as pd
 from mlflow.entities import Metric, Param
 
 from .. import development
-from ..models import make_model
+from ..models import finetuned, make_model
 from ..policy import ROUNDING, beyond_rounding, lowest
 from ..run_tags import HIDDEN
 from ..tracking import FINISHED
 from ..validate import DataValidationError
 from . import baseline, evidence, received, records
 from .monitor import PSI
+from .registry import days_learned
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
@@ -79,6 +85,11 @@ def check(ops: dict, start=None) -> None:
         given.remove("refit_gate")
         if set(gate) != {"tolerance", "window_days"} or not (gate["tolerance"] >= 0 and math.isfinite(gate["tolerance"])) or not (isinstance(gate["window_days"], int) and gate["window_days"] > 0):
             raise ValueError("policy.refit_gate needs a tolerance of at least 0 and a whole number of window_days, and nothing else")
+    if policy["kind"] not in FIXED and (trees := policy.get("finetune")) is not None:  # optional
+        given.remove("finetune")
+        models = policy.get("models") or {ops["model"].get("name"): ops["model"]}
+        if not trees or any((models.get(name) or {}).get("kind") != "lightgbm" or type(n) is not int or n <= 0 for name, n in trees.items()):
+            raise ValueError("policy.finetune names LightGBM models of this policy, each with a whole number of trees above 0")
     if wanted != given:
         raise ValueError(f"policy: missing {sorted(wanted - given)}, unknown {sorted(given - wanted)}")
     if not 0 < policy.get("extreme_value_ratio", 1) < math.inf:
@@ -294,12 +305,31 @@ def _as_of(ctx, version: str) -> pd.Timestamp:
     return pd.Timestamp(ctx.store.get_state()["runs"][version]["as_of"])
 
 
-def _fit(ctx, spec: dict, as_of, cost: dict, extra: str = ""):
+def trees(ops: dict, name: str) -> int | None:
+    """How many trees an update adds to this model. None: an update fits it again from nothing."""
+    return (ops["policy"].get("finetune") or {}).get(name)
+
+
+def made_trees(spec: dict) -> int:
+    """The trees of a LightGBM that was fitted from nothing."""
+    return int((spec.get("params") or {}).get("n_estimators", 100))
+
+
+def _continued(ctx, spec: dict, before: tuple, as_of):
+    """`before`: a fitted model and its day. The same model after an update that learns only the days since then, or None if those
+    are too few for it."""
+    train = _train(ctx, as_of)
+    return finetuned(before[0], train[train.index >= before[1]], trees(ctx.ops, spec["name"]))
+
+
+def _fit(ctx, spec: dict, as_of, cost: dict, extra: str = "", before: tuple | None = None):
     """The model fitted on the days before `as_of`, or None if it gives no valid forecast. `cost` also keeps what each fit
-    learned from: the model, the first day it may forecast and the last day it was trained on. `extra`: another name there."""
-    model, train = make_model(model_spec(ctx, spec)), _train(ctx, as_of)
+    learned from: the model, the first day it may forecast and the last day it was trained on. `extra`: another name there.
+    `before`: the copy in use and its day, which a model that is fine-tuned goes on from."""
+    train = _train(ctx, as_of)
     began = time.perf_counter()
-    model.fit(train)
+    tuned = _continued(ctx, spec, before, as_of) if before and trees(ctx.ops, spec["name"]) else None
+    model = tuned or make_model(model_spec(ctx, spec)).fit(train)
     cost[f"{extra}fits"] = cost.get(f"{extra}fits", 0) + 1
     cost[f"{extra}fit_seconds"] = cost.get(f"{extra}fit_seconds", 0.0) + time.perf_counter() - began
     cost.setdefault(f"{extra}learned", []).append([spec["name"], str(as_of.date()), str(train.index.max().date())])
@@ -333,23 +363,30 @@ def _blocked(ctx, apart: float) -> bool:
 
 def _copies(ctx, spec: dict, wanted: list, cost: dict, counted: bool = True) -> dict:
     """Refit day -> the copy that serves from it on, and the day that copy was fitted. With a gate, that needs every refit
-    since operation began. The fits that nothing but the gate asks for are kept apart in `cost`, as is each blocked refit."""
+    since operation began, and for a model that is fine-tuned every update since its first fit. The fits that only this asks for
+    are kept apart in `cost`, as is each blocked refit."""
     begins, ops, found = pd.Timestamp(ctx.ops["simulation"]["start"]), ctx.ops, {}
     kind = lambda day: "" if counted and day in wanted else "gate_"  # noqa: E731
-    if ops["policy"].get("refit_gate") is None:
-        return {day: _fitted(ctx, spec, day, cost) for day in wanted}
-    found |= {day: _fitted(ctx, spec, day, cost) for day in wanted if day < begins}  # the warm-up has no gate
-    if max(wanted) < begins:
-        return found
-    active = _fitted(ctx, spec, begins, cost, kind(begins))
-    for day in pd.date_range(begins, max(wanted), freq=pd.Timedelta(days=ops["policy"]["cadence_days"])):
-        if day > begins and (new := _fit(ctx, spec, day, cost, kind(day))) is not None:
-            if _blocked(ctx, apart := _distance(ctx, day, new.predict, active[0].predict)):
-                cost.setdefault("blocked", {})[f"{spec['name']} {day.date()}"] = apart
-            else:
-                active = new, day
-        if day in wanted:
-            found[day] = active
+    gate, tuned = ops["policy"].get("refit_gate") is not None, trees(ops, spec["name"]) is not None
+
+    def along(first, days):
+        """Every update from `first` on, each held against the copy before it if there is a gate and operation has begun."""
+        active = _fitted(ctx, spec, first, cost, kind(first))
+        for day in pd.date_range(first, max(days), freq=pd.Timedelta(days=ops["policy"]["cadence_days"])):
+            if day > first and (new := _fit(ctx, spec, day, cost, kind(day), active)) is not None:
+                if gate and first == begins and _blocked(ctx, apart := _distance(ctx, day, new.predict, active[0].predict)):
+                    cost.setdefault("blocked", {})[f"{spec['name']} {day.date()}"] = apart
+                else:
+                    active = new, day
+            if day in days:
+                found[day] = active
+
+    for first, days, whole in ((pd.Timestamp(ops["initial_validation"]["start"]), [d for d in wanted if d < begins], tuned),  # the warm-up has no gate
+                               (begins, [d for d in wanted if d >= begins], tuned or gate)):
+        if days and whole:
+            along(first, days)
+        else:
+            found |= {day: _fitted(ctx, spec, day, cost) for day in days}
     return found
 
 
@@ -368,14 +405,33 @@ def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict, cop
     return out
 
 
-def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None) -> str | None:
+def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None, made=None) -> str | None:
     """Fit and register one version, then check its forecast for T, and hold it against the version it `replaces` if there
     is a gate. None if it is not to be used. The version keeps the files that the first one has, except those of the
-    evaluation that came before that one (protocol, change 47)."""
-    train = _train(ctx, as_of)
+    evaluation that came before that one (protocol, change 47). `made`: the copy of a fine-tuned model that the comparison made.
+    A refit of such a model goes on from the version it replaces."""
+    train, n = _train(ctx, as_of), trees(ctx.ops, spec["name"])
+    # Both ways of updating carry their name, so that the records of a model show which one it had.
+    fitted, how = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
+    if n and made is not None:
+        fitted = made, 0.0  # its time is in the comparison
+        if getattr(made, "inner", made).members[0].model.booster_.num_trees() > made_trees(spec):
+            how = {"update": "fine-tuned", "trees_added": n}
+        elif as_of > pd.Timestamp(ctx.ops["simulation"]["start"]):
+            how["because"] = "the new days gave too few trees"
+    elif n and replaces:
+        since, began = _as_of(ctx, replaces), time.perf_counter()
+        if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(train[train.index < since]):
+            how["because"] = "a day it had learned was corrected"
+        elif (model := _continued(ctx, spec, (ctx.registry.model(replaces), since), as_of)) is None:
+            how["because"] = "the new days gave too few trees"
+        else:
+            new, fitted = train.index[train.index >= since], (model, time.perf_counter() - began)
+            how = {"update": "fine-tuned", "continues": replaces, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
     version = ctx.registry.train_and_register(
         train, model_spec(ctx, spec), as_of.date(),
-        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train)},
+        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train), **how},
+        fitted=fitted,
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
         labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered")
@@ -388,7 +444,7 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
         apart = _distance(ctx, T, *(lambda days, v=v: ctx.registry.predict(v, days) for v in (version, replaces)))
         blocked = _blocked(ctx, apart)
     details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
-               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **_data_tag(ctx)}
+               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **how, **_data_tag(ctx)}
     ctx.store.event(T.date(), "train", version, reason=reason, fits=1, fit_seconds=ctx.registry.fit_seconds[version], **details,
                     **({} if apart is None else {"distance": apart}))
     if not good:
@@ -448,10 +504,10 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     if not better:
         return
     spec, cost, cal = p["models"][best], {"fits": 0, "fit_seconds": 0.0}, ctx.ops["calibration"]
-    now = refit_day(ctx.ops, T)
-    if p.get("refit_gate"):  # the copy that serves now can be an older one
-        _, now = copies[best].get(now) or _copies(ctx, spec, [now], cost, counted=False)[now]
-    version = _register(ctx, T, spec, now, "alert:" + ALERT, "challenger (shadow)")
+    now, made = refit_day(ctx.ops, T), None
+    if p.get("refit_gate") or trees(ctx.ops, best):  # the copy that serves now can be an older one
+        made, now = copies[best].get(now) or _copies(ctx, spec, [now], cost, counted=False)[now]
+    version = _register(ctx, T, spec, now, "alert:" + ALERT, "challenger (shadow)", made=made)
     if version is None:
         return
     seed = forecasts[best]  # its own errors move its interval, so they may have to reach further back than the comparison

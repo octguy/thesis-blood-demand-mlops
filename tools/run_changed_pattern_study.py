@@ -79,10 +79,10 @@ def specs() -> dict:
 
 def refitted(args):
     """Forecasts of one model that is fitted again every `step` days, each period with its own calendar."""
-    key, frame, spec, periods, step = args
+    key, frame, spec, periods, step = args[:5]
     if step == "year":
         periods, step = [(f"{y}-01-01", f"{y}-12-31") for y in range(2017, 2023)], 10_000
-    return key, pd.concat([rolling_origin_quantiles(frame, spec, str(a), step, str(b))[Q] for a, b in periods])
+    return key, pd.concat([rolling_origin_quantiles(frame, spec, str(a), step, str(b), finetune=args[5] if len(args) > 5 else None)[Q] for a, b in periods])
 
 
 def loss(y, f):
@@ -97,6 +97,15 @@ def simple(y, days):
         table = pd.DataFrame({0.1: f + errors.quantile(0.1), 0.5: f, 0.9: f + errors.quantile(0.9)}).loc[days]
         out[name] = pd.DataFrame(np.sort(table.to_numpy(), axis=1), days, Q)
     return out
+
+
+def quarterly(y, forecasts, shown, days):
+    """Added after a reviewer asked for it: a person who picks, every quarter, the model with the lowest loss of the 90 days before."""
+    out = []
+    for first in pd.date_range(START, END, freq="QS"):
+        best = min(forecasts, key=lambda m: loss(y, forecasts[m].loc[first - 90 * DAY:first - DAY]).mean())
+        out.append(shown[best].loc[first:first + pd.offsets.QuarterEnd(0)])
+    return pd.concat(out).loc[days]
 
 
 def react(frame, y, spec_of, yearly, picks):
@@ -144,7 +153,7 @@ def main():
     for k, frame in frames.items():
         for m, spec in pool.items():
             jobs += [((k, m, "90"), frame, spec, main_periods, CADENCE), ((k, m, "2017"), frame, spec, [("2017-01-01", "2017-12-31")], CADENCE), ((k, m, "year"), frame, spec, None, "year"),
-                     ((k, m, "182"), frame, spec, [main_periods[1]], 182), ((k, m, "fixed"), frame, spec, main_periods, 10_000)]
+                     *([((k, m, "tuned"), frame, spec, main_periods, CADENCE, 10)] if m == "lightgbm" else []), ((k, m, "182"), frame, spec, [main_periods[1]], 182), ((k, m, "fixed"), frame, spec, main_periods, 10_000)]
     with ProcessPoolExecutor(a.workers) as ex:
         got = dict(ex.map(refitted, jobs))
     daily, events, notes = [], [], []
@@ -159,6 +168,13 @@ def main():
                  "S2": policy.served_quantiles(got[k, start, "fixed"], warm, 56).loc[days], "B": policy.served_quantiles(got[k, start, "90"], warm, 56).loc[days]}
         replayed, happened = policy.replay({m: got[k, m, "90"] for m in pool}, warm, start, policy.Settings(alert_level=7, **SETTINGS), START)
         shown["C"] = replayed[policy.SERVED].set_axis(Q, axis=1).loc[days]
+        tuned = {m: got[k, m, "tuned" if m == "lightgbm" else "90"] for m in pool}
+        shown["C, LightGBM fine-tuned"] = policy.replay(tuned, warm, start, policy.Settings(alert_level=7, **SETTINGS), START)[0][policy.SERVED].set_axis(Q, axis=1).loc[days]
+        nineties = {m: got[k, m, "90"] for m in pool}
+        shown["quarterly choice"] = quarterly(y, nineties, nineties, days)
+        adjusted = {m: policy.served_quantiles(f, warm, 56) for m, f in nineties.items()}
+        shown["quarterly choice, adjusted"] = quarterly(y, nineties, adjusted, days)
+        shown["M-year, adjusted"] = policy.served_quantiles(pd.concat([got[k, picks[2018], "90"].loc[:START - DAY], yearly]), warm, 56).loc[days]
         for way, f in {**shown, **simple(y, days)}.items():
             f = f.loc[days].astype(float)
             daily.append(pd.DataFrame({"series": k, "way": way, "pinball": loss(y, f), "abs_error": (f[0.5] - y.loc[days]).abs(), "inside": ((f[0.1] <= y.loc[days]) & (y.loc[days] <= f[0.9])).astype(float),
@@ -172,7 +188,8 @@ def main():
     scores[["pinball", "abs_error", "width"]] *= 100 / SCALE
     wide = d.set_index(["series", "way"], append=True)["pinball"].unstack("way") * 100 / SCALE
     rows = [{"series": k, "option": o, "against": r, "main": o == "C" and r in MANUAL, **compare((g[r] - g[o]).droplevel("series"))}
-            for k, g in wide.groupby(level="series") for o, r in [("C", m) for m in MANUAL] + [("S2", "M-year"), ("B", "S2"), ("C", "B"), ("C", "S2"), ("C", "last week"), ("C", "4 same weekdays")]]
+            for k, g in wide.groupby(level="series") for o, r in [("C", m) for m in MANUAL] + [("S2", "M-year"), ("B", "S2"), ("C", "B"), ("C", "S2"), ("C", "last week"), ("C", "4 same weekdays"), ("C", "M-year, adjusted"), ("C", "quarterly choice"), ("C", "quarterly choice, adjusted"),
+                                                                                           ("C, LightGBM fine-tuned", "C")]]
     tests = pd.DataFrame(rows)
     order = tests[tests["main"]].sort_values("p")
     tests["p_holm"] = (order["p"] * np.arange(len(order), 0, -1)).clip(upper=1).cummax()

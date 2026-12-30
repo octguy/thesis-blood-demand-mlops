@@ -6,7 +6,7 @@
 \usepackage{fontspec,pdflscape}
 \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
 \usepackage{amsmath,graphicx,booktabs,tabularx,longtable,array,xcolor,enumitem,setspace,titlesec,caption,float,tikz,xurl}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart}
 \usepackage[hidelinks,unicode]{hyperref}
 \graphicspath{{figures/}}
 \setstretch{1.43}
@@ -22,7 +22,7 @@
 \renewcommand{\listtablename}{Danh mục bảng}
 \renewcommand{\figurename}{Hình}\renewcommand{\tablename}{Bảng}
 \renewcommand{\bibname}{Tài liệu tham khảo}
-\captionsetup{font=small,labelfont=bf,labelsep=colon}
+\captionsetup{font=small,labelfont=bf,labelsep=colon}\captionsetup[table]{skip=5pt}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcolumntype{R}{>{\raggedleft\arraybackslash}r}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
@@ -30,7 +30,11 @@
 % Các trường hành chính chưa có nguồn xác nhận.
 \newcommand{\todo}[1]{\textit{[#1]}}
 
-\setcounter{tocdepth}{1}
+\setcounter{tocdepth}{2}
+% Bảng và hình được trôi trong mục để tránh khoảng trắng
+\usepackage[section]{placeins}
+\renewcommand{\topfraction}{.9}\renewcommand{\bottomfraction}{.8}\renewcommand{\textfraction}{.07}\renewcommand{\floatpagefraction}{.75}
+\setcounter{topnumber}{3}\setcounter{totalnumber}{5}
 
 % Mỗi khóa số liệu phải có trong các tệp tự sinh.
 \newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
@@ -55,7 +59,7 @@
 \input{generated/dl-so-lieu}
 \input{generated/qd-so-lieu}
 
-\newcommand{\hinh}[4][0.95]{\begin{figure}[H]\centering
+\newcommand{\hinh}[4][0.95]{\begin{figure}[!htb]\centering
   \fcolorbox{black!20}{white}{\includegraphics[width=#1\linewidth]{#2}}
   \caption{#3}\label{fig:#2}\par{\footnotesize\itshape Nguồn: #4}\end{figure}}
 \newcommand{\nguon}[1]{\par\vspace{2pt}{\footnotesize\itshape Nguồn: #1}}
@@ -65,6 +69,7 @@
 \let\nguongoc\nguon
 \def\ghichubang#1, mã băm #2 #3\hetnguon{\nguongoc{Phụ lục~\ref{sec:tep}. #3}}
 \newcommand{\bangkhoa}[1]{\begingroup
+  \let\bangcu\table\renewcommand{\table}[1][]{\bangcu[!htb]}
   \renewcommand{\nguon}[1]{\ghichubang##1 \hetnguon}
   \input{generated/#1}\endgroup}
 \newcommand{\code}[1]{{\small\ttfamily #1}}
@@ -93,50 +98,36 @@ KHOA \todo{tên khoa}\par}
 \chapter*{Lời cảm ơn}
 \todo{nội dung do sinh viên tự viết.}
 
-{\singlespacing\setlength{\parskip}{1pt}\tableofcontents\listoffigures\setlength{\parskip}{0pt}\footnotesize\listoftables}
+{\singlespacing\setlength{\parskip}{1pt}\tableofcontents\listoffigures\listoftables}
 
-\chapter*{Danh mục từ viết tắt và thuật ngữ}
-{\small\begin{tabularx}{\linewidth}{@{}l Y@{}}\toprule
-Thuật ngữ & Nghĩa dùng trong báo cáo\\\midrule
-A, S1, S2, B, C & Năm cách vận hành, mỗi cách thêm một phần (Bảng~\ref{tab:namcach})\\
-
-\quad A & Một mô hình huấn luyện một lần, người kiểm tra số liệu hằng tuần\\
-\quad S1 & Kiểm tra tự động mỗi tối. Nhóm khuyến nghị giữ cả lịch rà soát hằng tuần\\
-\quad S2 & S1, thêm chỉnh khoảng dự báo mỗi đêm\\
-\quad B & S2, thêm huấn luyện lại theo lịch\\
-\quad C & B, thêm cảnh báo, so bảy mô hình và đổi mô hình. Production chạy cách này\\
-
-API & Giao diện lập trình ứng dụng\\
-ARIMA & Mô hình chuỗi thời gian. Mốc gốc chỉ dùng nhu cầu quá khứ, còn ARIMAX dùng thêm biến ngoài\\
-Bootstrap & Phép lấy mẫu lại có hoàn lại, dùng để tính khoảng tin cậy\\
-Champion & Phiên bản mô hình đang phục vụ dự báo\\
-Challenger & Phiên bản mô hình đang chạy song song để so với champion\\
-Chưa phân biệt được & Khoảng tin cậy của chênh lệch chứa 0. Không có nghĩa là hai cách ngang nhau\\
-CI & Tích hợp liên tục: tự kiểm tra mã nguồn sau mỗi thay đổi\\
-Cổng huấn luyện lại & Phép kiểm tra giữ bản cũ khi dự báo của bản vừa huấn luyện lại lệch quá ngưỡng (Mục~\ref{sec:cong})\\
-CQR & Hồi quy phân vị có hiệu chỉnh conformal (conformalized quantile regression)\\
-Dev, Production & Môi trường phát triển và môi trường vận hành\\
-Độ phủ & Tỷ lệ ngày có giá trị thực nằm trong khoảng dự báo\\
-Đưa lỗi vào & Cố ý làm hỏng một bản sao của số liệu để xem hệ thống phản ứng ra sao (fault injection)\\
-DVC & Công cụ lưu phiên bản của tệp dữ liệu\\
-GBDT & Cây quyết định tăng cường gradient\\
-Khoảng tin cậy & Khoảng cho biết một chênh lệch đo được có thể dao động đến đâu do ngẫu nhiên\\
+\chapter*{Danh mục từ viết tắt}
+{\small\singlespacing\begin{tabularx}{\linewidth}{@{}P{3.6cm} Y@{}}\toprule
+Từ viết tắt & Ý nghĩa\\\midrule
+ADF & Kiểm định Dickey--Fuller mở rộng (Augmented Dickey--Fuller)\\
+API & Giao diện lập trình ứng dụng (Application Programming Interface)\\
+ARIMA & Mô hình tự hồi quy tích hợp trung bình trượt\\
+AWS & Dịch vụ điện toán đám mây Amazon Web Services\\
+CI/CD & Tích hợp liên tục và triển khai liên tục\\
+CQR & Hồi quy phân vị có hiệu chỉnh conformal (Conformalized Quantile Regression)\\
+DVC & Công cụ quản lý phiên bản dữ liệu (Data Version Control)\\
+GBDT & Cây quyết định tăng cường gradient (Gradient Boosted Decision Trees)\\
+LSTM & Mạng bộ nhớ dài--ngắn hạn (Long Short-Term Memory)\\
 MA7 & Trung bình trượt bảy ngày\\
-MA7 + ResQ & Mốc trung bình 7 ngày cộng sai số quá khứ\\
-Mã băm & Chuỗi ký tự tính từ nội dung một tệp; nội dung đổi thì mã đổi\\
-MAE, RMSE & Sai số tuyệt đối trung bình, căn của sai số bình phương trung bình\\
-MLOps & Vận hành hệ thống học máy (machine learning operations)\\
+MAE & Sai số tuyệt đối trung bình (Mean Absolute Error)\\
+MLOps & Vận hành hệ thống học máy (Machine Learning Operations)\\
+PSI & Chỉ số ổn định phân phối (Population Stability Index)\\
+RDS & Dịch vụ cơ sở dữ liệu quan hệ của AWS (Relational Database Service)\\
+ResQ & Phân vị của sai số trong quá khứ (Residual Quantiles)\\\midrule
+\multicolumn{2}{@{}l}{\emph{Thuật ngữ dùng riêng trong khóa luận}}\\
+A, S1, S2, B, C & Năm cách vận hành, mỗi cách thêm một thành phần (Bảng~\ref{tab:namcach})\\
+Champion, Challenger & Mô hình đang phục vụ, và mô hình chạy song song để so sánh với nó\\
+Độ phủ & Tỷ lệ ngày có nhu cầu thực nằm trong khoảng dự báo\\
 Mức nền & Trung bình nhu cầu của tối đa 90 ngày trước ngày dự báo\\
-Ngày vượt & Ngày có giá trị thực cao hơn cận trên của khoảng dự báo\\
-Phát lại & Chạy vòng lặp hằng đêm qua một giai đoạn đã qua; mỗi đêm chỉ dùng số liệu có trước đó\\
-Phân vị gốc, phân vị phục vụ & Phân vị do mô hình tính ra, và phân vị được hiển thị cho người dùng (sau khi chỉnh, nếu cách vận hành có bước chỉnh)\\
-Phân vị phần dư (ResQ) & Cách tạo khoảng dự báo từ sai số trong quá khứ (residual quantiles)\\
-Pinball & Hàm mất mát phân vị, càng thấp càng tốt\\
-PSI & Chỉ số ổn định phân phối (population stability index), dùng để báo cho người giám sát\\
-Shadow & Chạy song song: mô hình mới dự báo cùng ngày với mô hình đang dùng nhưng người dùng không thấy\\
-Tổng độ lệch & Tổng phần chênh của số dự kiến so với lần chạy không lỗi, tính bằng túi (Mục~\ref{sec:dualoi})\\\bottomrule
+Phát lại & Chạy vòng lặp hằng đêm qua một giai đoạn đã qua, mỗi đêm chỉ dùng số liệu có trước đó\\
+Pinball & Hàm mất mát của dự báo phân vị, càng thấp càng tốt\\\bottomrule
 \end{tabularx}}
-\noindent\small Báo cáo dùng dấu chấm thập phân. Ảnh giao diện giữ định dạng của ứng dụng.\normalsize
+
+\noindent{\small Khóa luận dùng dấu chấm để ngăn cách phần thập phân.}
 \input{chuong/tom-tat}
 \input{chuong/1-mo-dau}
 \input{chuong/2-tong-quan}

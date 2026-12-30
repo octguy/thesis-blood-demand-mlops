@@ -1,0 +1,23 @@
+% ---------- Tóm tắt ----------
+\clearpage\pagenumbering{arabic}
+\chapter*{Tóm tắt khóa luận}\addcontentsline{toc}{chapter}{Tóm tắt khóa luận}
+Tiểu cầu có hạn dùng ngắn và nhu cầu thay đổi theo từng ngày, vì vậy dự báo nhu cầu là thông tin hữu ích cho công tác chuẩn bị chế phẩm máu tại bệnh viện. Để dự báo được sử dụng lâu dài, mô hình học máy cần đi kèm một quy trình vận hành có kiểm tra số liệu, giám sát và cập nhật mô hình, gọi chung là MLOps. Tuy nhiên, lợi ích riêng của từng thành phần trong quy trình này hiếm khi được đo lường.
+
+Khóa luận xây dựng Bloodcast, một hệ thống MLOps dự báo nhu cầu tiểu cầu hằng đêm trên bộ dữ liệu công khai Zenodo 14651033, và triển khai hệ thống trên AWS. Để đo đóng góp của từng thành phần, khóa luận bắt đầu từ một mô hình huấn luyện một lần (cách A), sau đó lần lượt thêm kiểm tra số liệu mỗi tối (S1), hiệu chỉnh khoảng dự báo (S2), học lại theo lịch (B) và tự động thay mô hình (C). Năm cách này được phát lại qua từng đêm của năm 2018 và năm 2019.
+
+Kết quả cho thấy kiểm tra số liệu là bước đem lại lợi ích rõ nhất: trong 60 lần thử lỗi nhập liệu năm 2019, số dự báo bị lệch giảm từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} khi người phụ trách sửa ngay trong tối. Hiệu chỉnh đưa độ phủ của khoảng dự báo 80\% từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%, nhưng khoảng dự báo rộng hơn. Học lại và thay mô hình chưa đủ bằng chứng về lợi ích trên tiểu cầu, một phần vì mức nền 90 ngày đã tự thích nghi mỗi đêm. Khóa luận cũng thử cùng quy trình trên các chuỗi có quy luật thay đổi mạnh. Với lượt đi xe buýt và tàu ở Chicago giai đoạn 2018--2022, quy trình đầy đủ giảm sai số lần lượt \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% và \so{qd/tau/C-m-phan-ung/phan-tram}\% so với quy trình thủ công tốt nhất trong ba quy trình đặt trước.
+
+Từ đó, khóa luận khuyến nghị cách S1 kết hợp rà soát hằng tuần cho chuỗi tiểu cầu đã xét, và quy trình đầy đủ cho những chuỗi mà quy luật dễ thay đổi. Kết quả trên chuỗi hồng cầu của bệnh viện chỉ được nêu định tính do chưa được phép công bố số liệu.
+
+\noindent\textbf{Từ khóa:} MLOps, dự báo nhu cầu tiểu cầu, dự báo phân vị, kiểm tra số liệu, giám sát mô hình, khả năng tái lập.
+
+\chapter*{Abstract}\addcontentsline{toc}{chapter}{Abstract}
+Platelets have a short shelf life and their daily demand varies widely, so demand forecasts can support hospitals in preparing blood products. For a forecast to remain usable over time, a machine learning model needs an operating process that checks data, monitors quality and updates the model, collectively known as MLOps. The separate benefit of each part of this process, however, is rarely measured.
+
+This thesis presents Bloodcast, an MLOps system that forecasts platelet demand every night on the public dataset Zenodo 14651033 and is deployed on AWS. To measure what each part contributes, we start from a model that is trained once (A) and add nightly data checks (S1), interval calibration (S2), scheduled retraining (B) and automatic model replacement (C) one after another. All five setups are replayed night by night over 2018 and 2019.
+
+Data checks bring the clearest benefit: in 60 trials with data entry errors in 2019, the number of altered forecasts falls from \so{vh2019-loi/A/weekly/sai} to \so{vh2019-loi/S1/sai} when errors are corrected the same evening. Calibration raises the coverage of the 80\% interval from \so{vh2019/S1/phu}\% to \so{vh2019/S2/phu}\% at the cost of wider intervals. For platelets there is not enough evidence that retraining or model replacement helps, partly because the 90-day level already adapts every night. We also test the process on series whose patterns changed strongly. On Chicago bus and rail ridership in 2018--2022, the full process reduces the forecast loss by \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% and \so{qd/tau/C-m-phan-ung/phan-tram}\% against the best of three manual schedules set in advance.
+
+We therefore recommend S1 with a weekly review for the platelet series studied, and the full process for series whose patterns are likely to change. Results on a hospital red cell series are reported only qualitatively, because the hospital has not yet confirmed that the figures may be published.
+
+\noindent\textbf{Keywords:} MLOps, platelet demand forecasting, quantile forecasting, data validation, model monitoring, reproducibility.

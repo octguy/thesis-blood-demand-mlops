@@ -40,6 +40,10 @@ policy:
   margin_percent: 0   # 4_selected_thresholds.yaml: minimum_margin_percent; phải thấp hơn hẳn, hòa thì giữ mô hình cũ
   # Bản huấn luyện lại chỉ được dùng nếu dự báo của nó cho 28 ngày gần nhất không lệch bản trước quá mức này (túi).
   refit_gate: {tolerance: 2.595800950768448, window_days: 28}   # method_review/II/result.yaml: gate.tolerance.G2; method_review.yaml: part_II.window_days
+  # Cách cập nhật của từng mô hình. Mô hình có tên ở đây được tinh chỉnh: giữ các cây cũ, thêm chừng này cây học từ những ngày mới.
+  # Mô hình không có tên thì học lại từ đầu. Quyết định của người làm khóa luận (30/12/2026), để cho thấy hệ thống chạy được cả hai cách;
+  # trên dữ liệu này, tinh chỉnh chưa chính xác hơn học lại (reports/thesis_study/exploratory/updates/). Số cây: thấp nhất trên năm 2017.
+  finetune: {lightgbm: 10}
   # 2_selected_models.yaml: pool (biến và thông số của từng mô hình). Thứ tự được giữ: hai mô hình bằng điểm thì lấy mô hình đứng trước.
   models:
     ridge:

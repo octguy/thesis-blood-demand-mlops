@@ -157,7 +157,8 @@ Dùng khi & Tự chạy mỗi tối & Sai số phụ thuộc vào một đặc t
 \end{itemize}
 \textbf{Mô hình nào tinh chỉnh được?} LightGBM, XGBoost và HistGBDT có thể thêm cây. Mạng LSTM có thể học tiếp từ trọng số cũ. Hồi quy phân vị trong hệ thống giải trực tiếp nên mỗi lần đều học từ đầu.
 
-%REPLAY
+Khi bật tinh chỉnh LightGBM và phát lại cả hệ thống, năm 2018 không đổi vì LightGBM chưa từng được chọn. Năm 2019, hệ thống chọn và dùng LightGBM trong 70 đêm; pinball là 4.784 so với 4.772 khi học lại cả bảy, khoảng 95\% của mức giảm là $[-0.057;\,0.029]$, chưa rõ.
+
 
 \textbf{Giới hạn.} Các ca ở phép thử 2 dùng chung ngày nên không độc lập, vì vậy chỉ nêu trung bình và số ca, không có kiểm định. Nhóm mới thử một kiểu thay đổi là thứ trong tuần. Tinh chỉnh nhiều lần liên tiếp có thể làm mô hình quên nhịp cũ, nhóm chưa đo điều này. Tám ca của một kiểu thay đổi chưa đủ để nêu quy tắc chung. Quy tắc cập nhật khi có dấu hiệu quan hệ đã đổi cần thử thêm trước khi đưa vào hệ thống.
 \nguon{\path{updates/scores.csv}, \path{updates/comparisons.csv}, \path{updates/changed_demand.csv}, \path{updates/changed_demand_cases.csv}, \path{updates/timing.csv}, \path{updates/evidence.csv}. Chạy lại: \path{tools/run_update_study.py}, \path{tools/run_changed_demand_study.py}, \path{tools/five_question_statistics.py}.}

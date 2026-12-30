@@ -6,6 +6,20 @@ Chương này trình bày cách lựa chọn mô hình, cửa sổ huấn luyệ
 \section{Lựa chọn và so sánh mô hình}\label{sec:chonmohinh}
 Hệ thống duy trì bảy mô hình đã giới thiệu ở Mục~\ref{sec:mohinh}. Mỗi mô hình được thử \so{nc/mo-hinh/cau-hinh} bộ siêu tham số trên năm 2017 với bộ đặc trưng đã chọn, và bộ có pinball thấp nhất được giữ lại. Số lượt thử bằng nhau giúp tránh thiên vị một mô hình, tuy không bảo đảm mức bao phủ như nhau trên các không gian siêu tham số khác nhau. Sau đó bảy mô hình được chấm trên năm 2018, và mô hình có pinball thấp nhất trở thành mô hình khởi đầu.
 
+Bảng~\ref{tab:sieuthamso} ghi bộ siêu tham số được chọn. Điểm chung của các bộ này là mức điều chuẩn cao: cây nông, tốc độ học nhỏ và mức phạt lớn, phù hợp với lượng dữ liệu hạn chế.
+
+\begin{table}[!htb]\caption{Siêu tham số được chọn trên năm 2017}\label{tab:sieuthamso}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{4.2cm} Y r@{}}\toprule
+Mô hình & Siêu tham số chính & Số đặc trưng\\\midrule
+Hồi quy phân vị tuyến tính & Mức phạt $\alpha=0.015$ & \so{nc/bien/quantile_regression/cot}\\
+Ridge & $\alpha=300$ & \so{nc/bien/ridge/cot}\\
+Lasso & $\alpha=0.5$ & \so{nc/bien/lasso/cot}\\
+ElasticNet & $\alpha=1$, tỷ lệ L1 bằng 0.2 & \so{nc/bien/elasticnet/cot}\\
+HistGBDT & 300 vòng, tốc độ học 0.02, 3 lá mỗi cây & \so{nc/bien/hist_gbdt/cot}\\
+LightGBM & 150 cây, tốc độ học 0.02, 7 lá mỗi cây & \so{nc/bien/lightgbm/cot}\\
+XGBoost & 300 cây, tốc độ học 0.02, 7 lá mỗi cây & \so{nc/bien/xgboost/cot}\\\bottomrule
+\end{tabularx}\nguon{kết quả dò siêu tham số của khóa luận.}\end{table}
+
 Khóa luận sử dụng hai mốc so sánh. Mốc thứ nhất là trung bình bảy ngày gần nhất cộng với phân vị của sai số trong quá khứ (MA7 + ResQ), đại diện cho cách làm đơn giản không cần học máy. Mốc thứ hai là ARIMA có mùa vụ theo tuần, đại diện cho phương pháp thống kê cổ điển. Ngoài ra, một số mô hình bên ngoài hệ thống gồm ETS, Prophet, Random Forest, LSTM và mô hình học sẵn Chronos-Bolt \cite{chronosbolt} được dùng để kiểm tra xem kết luận có phụ thuộc vào bảy mô hình ban đầu hay không.
 
 Khi chọn mô hình, pinball được tính trên ba phân vị trước khi hiệu chỉnh khoảng, để phản ánh chất lượng của chính mô hình. Khi so các cách vận hành, pinball được tính trên khoảng mà người dùng nhìn thấy. Hai loại điểm này không so trực tiếp với nhau.
@@ -13,7 +27,7 @@ Khi chọn mô hình, pinball được tính trên ba phân vị trước khi hi
 \section{Cửa sổ huấn luyện và tầm dự báo}\label{sec:cuaso}
 Hệ thống sử dụng ba cửa sổ với mục đích khác nhau, được tổng hợp trong Bảng~\ref{tab:cuaso}. Trọng số của mô hình được học trên cửa sổ mở rộng, trong khi mức nền và khoảng dự báo dùng cửa sổ trượt để bám theo thay đổi gần đây.
 
-\begin{table}[H]\caption{Các cửa sổ dữ liệu trong hệ thống}\label{tab:cuaso}\small\singlespacing
+\begin{table}[!htb]\caption{Các cửa sổ dữ liệu trong hệ thống}\label{tab:cuaso}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.4cm} P{3.2cm} P{2.7cm} Y@{}}\toprule
 Thành phần & Cửa sổ & Cập nhật & Lý do\\\midrule
 Trọng số mô hình & Mở rộng, từ 30/01/2016 & Mỗi \so{nc/nhip} ngày & Giữ các dịp hiếm như Tết\\
@@ -41,7 +55,7 @@ Bản học lại theo lịch được dùng ngay nên cần một bước kiể
 \subsection{Học lại và tinh chỉnh}\label{sec:tinhchinh}
 Trong các thực nghiệm chính, cả bảy mô hình đều học lại từ đầu. Từ ngày 30/12/2026, cấu hình mặc định của hệ thống chuyển LightGBM sang tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại tiếp tục học lại từ đầu, trong đó hồi quy phân vị được giải trực tiếp nên không có trạng thái trung gian để học tiếp. Bảng~\ref{tab:haicach} so sánh hai cách cập nhật.
 
-\begin{table}[H]\caption{Hai cách cập nhật mô hình trong hệ thống}\label{tab:haicach}\small\singlespacing
+\begin{table}[!htb]\caption{Hai cách cập nhật mô hình trong hệ thống}\label{tab:haicach}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3cm} Y Y@{}}\toprule
  & Học lại & Tinh chỉnh\\\midrule
 Mô hình áp dụng & Sáu mô hình & LightGBM\\

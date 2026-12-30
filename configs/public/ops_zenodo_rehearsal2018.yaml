@@ -24,6 +24,8 @@ policy:
   margin_percent: 0
   # method_review/II/result.yaml
   refit_gate: {tolerance: 2.595800950768448, window_days: 28}
+  # exploratory/updates/scores.csv, năm 2017
+  finetune: {lightgbm: 10}
   models:
     ridge:
       name: ridge

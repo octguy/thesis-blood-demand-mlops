@@ -45,3 +45,5 @@ Cả ba cách thủ công dùng cùng dữ liệu sạch, cùng biến và mức
 
 - Lượt chạy đầu cho kết quả ở `reports/thesis_study/exploratory/changed_pattern/`. Không số nào của chín phép chính thay đổi sau đó.
 - Thêm ba mốc không dùng mô hình (cùng thứ tuần trước, trung bình bốn tuần cùng thứ, trung bình 7 ngày), khoảng lấy từ 56 sai số gần nhất. Lý do: hội đồng có thể hỏi cách đơn giản có đủ không. Các phép so này chỉ mô tả.
+- Theo yêu cầu của lượt kiểm tra độc lập, thêm ba đối chứng thủ công mạnh hơn: chọn lại mô hình mỗi quý theo 90 ngày trước, có và không có chỉnh khoảng mỗi đêm; và M-năm có chỉnh khoảng. Cũng thêm cách C với LightGBM được tinh chỉnh, đã nêu trong kế hoạch nhưng thiếu ở lượt đầu.
+- Về thời điểm khóa: hai commit của kế hoạch có trước điểm số sớm nhất còn lưu. Tệp `cta.csv` có thời điểm tạo sớm hơn commit đầu 40 giây vì lượt tải đầu chỉ nhận được một thông báo lỗi 9 dòng; tệp số liệu thật được tải sau commit.

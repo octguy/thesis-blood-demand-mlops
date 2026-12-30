@@ -19,6 +19,8 @@ Model được chọn trong cấu hình bằng `kind` (mặc định = `name`):
 
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
@@ -574,6 +576,27 @@ def make_model(spec: dict):
             clip_zero=clip_zero,
         )
     raise ValueError(f"Model không hỗ trợ: {kind}")
+
+
+def finetuned(model, new: pd.DataFrame, trees: int):
+    """A copy of a fitted LightGBM quantile model with `trees` more trees for each quantile, learned from the days `new` alone.
+    The trees it has stay as they are, and the given model is not changed. None if the days do not give
+    all the trees, because they are too few or none of them lies outside a quantile: then the update is no real one."""
+    from lightgbm import LGBMRegressor
+
+    model = copy.deepcopy(model)
+    members, anchor = getattr(model, "inner", model).members, getattr(model, "anchor", None)
+    if not all(isinstance(getattr(m, "model", None), LGBMRegressor) for m in members):
+        raise ValueError("Only LightGBM can go on from the model it has")
+    if len(new) < 2 * max(m.model.get_params()["min_child_samples"] for m in members):  # no tree can split so few days
+        return None
+    y = new["y"] - new[anchor] if anchor else new["y"]
+    for m in members:
+        had = m.model.booster_.num_trees()
+        m.model = LGBMRegressor(**{**m.model.get_params(), "n_estimators": trees}).fit(new[m.columns], y, init_model=m.model)
+        if m.model.booster_.num_trees() != had + trees:
+            return None
+    return model
 
 
 def model_quantile(spec: dict) -> float | None:

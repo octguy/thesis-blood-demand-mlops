@@ -1,0 +1,5 @@
+year,way,days,pinball,abs_error,inside,nights_with_lightgbm,versions_fine_tuned,switches
+2018,fine-tuned,365,3.918292,12.150393,0.802740,0,0,0
+2018,fitted again,365,3.918292,12.150393,0.802740,0,0,0
+2019,fine-tuned,364,4.784003,14.446924,0.793956,70,2,2
+2019,fitted again,364,4.771801,14.368950,0.796703,0,0,2

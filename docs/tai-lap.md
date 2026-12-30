@@ -85,7 +85,7 @@ PYTHON
 
 `BLOODCAST_SOURCE_REVISION` ghi commit vào hồ sơ phát hành. Nếu bỏ biến này, chương trình coi nguồn là không xác định và từ chối chạy. `export.zip` chứa các bảng, trạng thái và danh mục kiểm tra của kho vừa dựng. Giữ cả cơ sở dữ liệu và tệp của MLflow để kiểm chứng.
 
-Khi đủ năm, tìm `COMPLETE` với 19/19 phép kiểm tra đạt trên 365 đêm, rồi `THE SAME AS THE STUDY` khi so với cách C. Nếu chỉ thử đến `2019-01-03`, chương trình kiểm chứng báo `INCOMPLETE` (mã 3) vì mới có ba đêm. Chỉ so với nghiên cứu khi đã chạy hết năm. Kết quả này kiểm tra lịch sử vừa tạo, không xác nhận lịch sử gốc của nhóm.
+Khi đủ năm, tìm `COMPLETE` với 19/19 phép kiểm tra đạt trên 365 đêm. Nghiên cứu đã khóa học lại từ đầu cả bảy mô hình, còn Production từ 30/12/2026 tinh chỉnh LightGBM. Vì vậy, muốn thấy `THE SAME AS THE STUDY` khi so với cách C thì bỏ dòng `finetune` trong cấu hình trước khi dựng. Giữ dòng đó thì hai bên khác nhau từ lần so mô hình đêm 23/08/2019. Nếu chỉ thử đến `2019-01-03`, chương trình kiểm chứng báo `INCOMPLETE` (mã 3) vì mới có ba đêm. Chỉ so với nghiên cứu khi đã chạy hết năm. Kết quả này kiểm tra lịch sử vừa tạo, không xác nhận lịch sử gốc của nhóm.
 
 ## Kiểm tra tệp với bộ đọc đang vận hành
 

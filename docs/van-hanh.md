@@ -35,7 +35,7 @@ Production prod_zenodo_2019.db · chế độ replay
 | Khi nào | Hệ thống làm gì |
 |---|---|
 | Ngày thiếu số, tổng bằng 0, dưới 1/5 hoặc trên 5 lần mức thường ngày | **Dừng và hỏi người**, chưa đưa ra dự báo. Người trả lời ở [trang nhập số liệu](#nhập-số-liệu-bằng-tay), rồi đêm chạy lại |
-| Mỗi 90 ngày, tính từ 01/01 | Huấn luyện lại mô hình đang dùng (và mô hình đang chạy thử, nếu có). Bản mới được dùng ngay, trừ khi dự báo của nó cho 28 ngày gần nhất lệch bản trước trung bình quá 2,6 túi: khi đó giữ bản trước |
+| Mỗi 90 ngày, tính từ 01/01 | Cập nhật mô hình đang dùng (và mô hình đang chạy thử, nếu có). LightGBM được **tinh chỉnh**: giữ các cây cũ, thêm 10 cây cho mỗi mức, học từ những ngày sau lần cập nhật trước. Sáu loại còn lại **học lại từ đầu** trên toàn bộ lịch sử. Cách của từng mô hình nằm ở `policy.finetune`. LightGBM cũng học lại từ đầu khi một ngày đã học được sửa số, vì cây cũ không tự quên số sai, hoặc khi những ngày mới không đủ để thêm hết các cây. Bản mới được dùng ngay, trừ khi dự báo của nó cho 28 ngày gần nhất lệch bản trước trung bình quá 2,6 túi: khi đó giữ bản trước |
 | 7 trong 28 đêm gần nhất vượt mức cao đã báo (`upper_misses`) | So cả bảy loại mô hình trên 28 ngày gần nhất. Mô hình tốt nhất, nếu tốt hơn bản đang dùng, bắt đầu chạy thử song song. Lần so sau cách ít nhất 28 ngày |
 | Chạy thử đủ 28 đêm | Thay nếu mô hình mới vẫn tốt hơn hẳn; bằng nhau hoặc kém thì giữ bản đang dùng |
 | Sai số cao, độ phủ thấp, nhu cầu dưới mức thấp 6 trong 28 đêm, nhu cầu lệch (PSI) | **Chỉ báo người.** Các cảnh báo này tả những tuần vừa qua. Trong nghiên cứu, những ngày sau khi chúng mở không được dự báo tệ hơn rõ ràng, nên chúng không báo trước điều gì và không làm hệ thống đổi gì |

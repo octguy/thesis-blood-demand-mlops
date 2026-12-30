@@ -1,0 +1,31 @@
+\chapter{Kết luận và hướng phát triển}\label{ch:ketluan}
+\section{Kết quả đạt được}\label{sec:traloi}
+Khóa luận đã xây dựng Bloodcast, một hệ thống MLOps dự báo nhu cầu tiểu cầu hằng đêm. Hệ thống nhận và kiểm tra số liệu, dự báo trung vị cùng khoảng 80\% cho ngày mai, giám sát chất lượng, cập nhật và thay mô hình theo quy tắc. Toàn bộ dữ liệu, mã nguồn, cấu hình và mô hình được quản lý phiên bản để có thể làm lại từng dự báo đã phát hành. Hệ thống đã được đóng gói, kiểm thử tự động và triển khai trên AWS.
+
+Về mặt thực nghiệm, khóa luận trả lời ba câu hỏi nghiên cứu như sau.
+\begin{enumerate}
+\item Trên chuỗi tiểu cầu, bước đem lại lợi ích rõ nhất là kiểm tra số liệu trước khi phát hành. Hiệu chỉnh đưa độ phủ gần mục tiêu hơn nhưng làm khoảng rộng hơn. Học lại và thay mô hình chưa đủ bằng chứng về lợi ích, một phần vì mức nền 90 ngày đã tự thích nghi mỗi đêm.
+\item Khi người phụ trách sửa số ngay trong tối, hệ thống ngăn được toàn bộ dự báo bị lệch do năm loại lỗi thử trong năm 2019. Các đêm bị ngắt trong diễn tập đều khôi phục được và cho lại đúng dự báo.
+\item Khi quy luật nhu cầu thay đổi mạnh, quy trình MLOps đầy đủ tốt hơn rõ ba quy trình thủ công đã đặt trước trên hai chuỗi giao thông, và phần lớn lợi ích đến từ việc thay mô hình. Trên chuỗi điện có quy luật ổn định, lợi ích này không xuất hiện.
+\end{enumerate}
+
+Từ các kết quả trên, khóa luận khuyến nghị cách vận hành S1, kết hợp với rà soát hằng tuần, cho chuỗi tiểu cầu đã xét. Quy trình đầy đủ C phù hợp hơn với những chuỗi mà quy luật dễ thay đổi, và được dùng trong bản triển khai để thể hiện trọn vẹn một hệ thống MLOps.
+
+\section{Hạn chế}\label{sec:hanche}
+\begin{itemize}
+\item Dữ liệu chính chỉ gồm một chuỗi tiểu cầu của một bệnh viện, không có biến lâm sàng. Năm 2019 đã được xem trước khi khóa giao thức nên không phải là tập kiểm tra hoàn toàn mới.
+\item Số liệu hồng cầu chưa được phép công bố, do đó người đọc không thể kiểm tra độc lập các kết luận về chuỗi này.
+\item Các lỗi số liệu do khóa luận tạo ra và lịch kiểm tra hằng tuần là giả định. Kết quả không cho biết lỗi xảy ra thường xuyên đến đâu trong thực tế.
+\item Kiểm tra tự động không phát hiện được mọi lỗi, nhất là khi số sai vẫn nằm trong khoảng bình thường.
+\item Khóa luận chưa đo tác động lên tồn kho, tình trạng thiếu hoặc hủy máu, cũng như công việc của nhân viên. Giao diện chưa được đánh giá với người dùng thật.
+\item Dự báo tuần, tháng và tinh chỉnh LightGBM mới có ở bản tại máy. Bản AWS chạy trong một vùng sẵn sàng và chưa được kiểm thử tải.
+\end{itemize}
+
+\section{Hướng phát triển}\label{sec:huongphattrien}
+\begin{itemize}
+\item Chạy thử S1 và S2 song song với quy trình hiện tại của bệnh viện trong một giai đoạn mới, đồng thời đo thời gian phản hồi và cách nhân viên sử dụng khoảng dự báo.
+\item Bổ sung các biến lâm sàng như lịch mổ và số ca nhập viện, sau khi có sự cho phép và quy trình ẩn danh phù hợp.
+\item Đưa dự báo 7 và 30 ngày cùng cơ chế tinh chỉnh lên AWS, kèm kiểm thử tải và diễn tập khôi phục trên môi trường thật.
+\item Kết nối dự báo với dữ liệu tồn kho và hạn dùng để hỗ trợ quyết định đặt hàng, thay vì chỉ cung cấp con số nhu cầu.
+\item Nghiên cứu cách nhận biết sớm thay đổi quy luật với tỷ lệ báo nhầm thấp hơn, và so sánh với một người bảo trì chọn lại mô hình định kỳ.
+\end{itemize}

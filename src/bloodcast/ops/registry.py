@@ -13,6 +13,7 @@ chuỗi y từ lúc train tới ngày dự báo, không chỉ một dòng featur
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -95,6 +96,11 @@ def learned(model) -> dict | None:
     if anchor:
         out["anchor"] = str(anchor)
     return out
+
+
+def days_learned(train: pd.DataFrame) -> str:
+    """A fingerprint of the days a model learned from and their numbers: it changes when one of them is corrected later."""
+    return hashlib.sha256("".join(f"{day:%Y%m%d}={float(y)!r};" for day, y in train["y"].items()).encode()).hexdigest()
 
 
 def flat(known: dict) -> dict[str, float]:
@@ -209,9 +215,11 @@ class Registry:
         evidence=None,
         datasets=(),
         labels: dict | None = None,
+        fitted: tuple | None = None,
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới.
-        `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký."""
+        `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký.
+        `fitted`: (model đã tinh chỉnh từ bản trước, số giây đã mất), xem ops/policies.py; không có thì học lại từ đầu trên `train`."""
         if not FeatureModel.__module__.startswith("bloodcast."):
             # The model is pickled under this name; outside this process nobody could load it.
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
@@ -252,8 +260,11 @@ class Registry:
                     f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
                 )
             began = time.perf_counter()
-            model.fit(train)
-            seconds = time.perf_counter() - began
+            if fitted:
+                model, seconds = fitted
+            else:
+                model.fit(train)
+                seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
             sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
@@ -306,7 +317,7 @@ class Registry:
             "run_id": run.info.run_id,
             "n_features": len(used_cols),
             "n_split_features": usage.get("n_split_features"),
-            "as_of": str(as_of),
+            "as_of": str(as_of), "learned_days": days_learned(train),
             # What the comparison of two versions shows beside each other (ops/shadow.py).
             "model_kind": model_kind, "columns": ", ".join(used_cols) if len(used_cols) <= 12 else f"{len(used_cols)} columns",
             "settings": ", ".join(f"{k}={v}" for k, v in {**(inner.get("params") or {}), **({"quantile_window_days": spec["lookback_days"]} if "lookback_days" in spec else {})}.items()) or "none",
@@ -338,9 +349,16 @@ class Registry:
         except Exception:
             return None
 
-    def predict(self, version: str, frame: pd.DataFrame):
-        """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache), kiểm tra hợp đồng cột."""
+    def _loaded(self, version: str) -> FeatureModel:
         if version not in self._cache:
             loaded = mlflow.pyfunc.load_model(f"models:/{self.name}/{version}")
             self._cache[version] = loaded.unwrap_python_model()
-        return self._cache[version].predict(None, frame)
+        return self._cache[version]
+
+    def model(self, version: str):
+        """The fitted model of a version, to go on learning from. The version itself never changes."""
+        return self._loaded(version).model
+
+    def predict(self, version: str, frame: pd.DataFrame):
+        """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache), kiểm tra hợp đồng cột."""
+        return self._loaded(version).predict(None, frame)

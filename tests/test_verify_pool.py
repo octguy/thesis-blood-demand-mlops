@@ -51,16 +51,21 @@ PEOPLE = {"lower_misses": 2, "score_ratio_critical": "validation_max", "coverage
 @pytest.fixture
 def history(make, monkeypatch, tmp_path, request):  # noqa: F811
     """(export, configuration, data file) of nights with comparisons, a trial, a switch, and accepted and blocked refits.
-    With the parameter "no limits" the configuration has no alert that only tells people, and no numbers for the shift of demand."""
-    bare = getattr(request, "param", None) == "no limits"
+    With the parameter "no limits" the configuration has no alert that only tells people, and no numbers for the shift of demand.
+    With "fine-tuned" the pool is the weak first model and LightGBM, which adds four trees at each update."""
+    param = getattr(request, "param", None)
+    bare, models = param == "no limits", {k: MODELS[k] for k in (("quantile_regression", "lightgbm") if param == "fine-tuned" else MODELS)}
     monkeypatch.setattr(flows, "get_run_logger", lambda: logging.getLogger("test"))
     monkeypatch.setattr(flows, "create_markdown_artifact", lambda **_: None)
     monkeypatch.setattr(received, "add_version", lambda home, path, sha, cache=None: {"dvc_md5": sha[:32], "size": 1, "sha256": sha, "file": "f"})
     monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", _git_head() or "a" * 40)  # the release and the nights name the same commit
-    config = Path(make.config("pool", NIGHTS, people={} if bare else PEOPLE, models=MODELS, cadence_days=5, comparison_days=7, recheck_days=7, shadow_days=5, margin_percent=0, extreme_value_ratio=50))
+    config = Path(make.config("pool", NIGHTS, people={} if bare else PEOPLE, models=models, cadence_days=14 if param == "fine-tuned" else 5, comparison_days=7, recheck_days=7, shadow_days=5, margin_percent=0, extreme_value_ratio=50))
     ops = yaml.safe_load(config.read_text())
     ops |= {"model": MODELS["quantile_regression"], "daily_feed": True}
     ops["policy"]["refit_gate"] = {"tolerance": 0.35, "window_days": 6}
+    if param == "fine-tuned":
+        ops["policy"] |= {"finetune": {"lightgbm": 4}, "refit_gate": {"tolerance": 1.4, "window_days": 6}}
+        ops["policy"]["models"]["lightgbm"]["params"]["min_child_samples"] = 2  # an update brings only fourteen days
     ops["monitoring"] |= {} if bare else {"psi_window_days": 14, "psi_bins": 5, "psi_reference_days": 60, "psi_every_days": 7}
     config.write_text(yaml.safe_dump(ops, sort_keys=False))
     pipe = yaml.safe_load(Path(ops["pipeline_config"]).read_text())

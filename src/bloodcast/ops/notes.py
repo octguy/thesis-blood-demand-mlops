@@ -16,6 +16,8 @@ def _check(policy: dict, unit: str) -> str:
         return "This setup keeps its first model."
     refit = "A refit by the calendar has no trial. It is used the same night" + (
         f", unless its forecasts of the {gate['window_days']} days before it differ from those of the version before by more than {gate['tolerance']:.2f} {unit} on average." if gate else ".")
+    if tuned := policy.get("finetune"):
+        refit += f" {', '.join(tuned)} is fine-tuned: it keeps its trees and learns more of them from the new days. Every other model is fitted again from nothing."
     if kind == "pool" and not all(policy.get(k) is not None for k in ("models", "comparison_days", "shadow_days")):
         return "The check compares the models in the pool. " + refit
     return refit if kind == "scheduled" else (
