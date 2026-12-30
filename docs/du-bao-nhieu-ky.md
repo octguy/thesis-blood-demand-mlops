@@ -47,7 +47,7 @@ BLOODCAST_API_URL=http://127.0.0.1:8000 python -m streamlit run src/bloodcast/da
 
 ## Thử nghiệm ba mô hình riêng trong lượt chạy đêm
 
-Mục 6.13 của [khóa luận](../report/bao-cao.pdf) so sánh sáu cách lập kế hoạch trên cùng các kỳ đủ dữ liệu. Trên giao diện, chọn **Mô hình riêng cho 1, 7 và 30 ngày** để xem tổng trực tiếp, khoảng dự báo và Champion của từng tầm. Mở **Xem quyết định và dự báo từng ngày** để xem dữ liệu huấn luyện, từng Challenger đang chạy, dự báo riêng, hạng trên tập kiểm tra và kết quả mỗi lần xét. Danh sách ba cấu hình có MAE thấp nhất chỉ để tham khảo, có thể khác danh sách chạy thử. Thẻ ngày mai và mô phỏng vận động hiến vẫn dùng dự báo hiện hành. Chế độ này chỉ áp dụng cho tổng tiểu cầu Zenodo, tắt mặc định và không chạy trong giao thức nghiên cứu đã khóa.
+Mục 7.7 của [khóa luận](../report/bao-cao.pdf) so sánh các cách tính tổng nhu cầu của 7 và 30 ngày trên cùng các kỳ đủ dữ liệu. Trên giao diện, chọn **Mô hình riêng cho 1, 7 và 30 ngày** để xem tổng trực tiếp, mức thấp – cao và Champion của từng tầm. Mở **Xem quyết định và dự báo từng ngày** để xem dữ liệu huấn luyện, từng Challenger đang chạy, dự báo riêng, hạng trên tập kiểm tra và kết quả mỗi lần xét. Danh sách ba cấu hình có MAE thấp nhất chỉ để tham khảo, có thể khác danh sách chạy thử. Thẻ ngày mai và mô phỏng vận động hiến vẫn dùng dự báo hiện hành. Chế độ này chỉ áp dụng cho tổng tiểu cầu Zenodo, tắt mặc định và không chạy trong giao thức nghiên cứu đã khóa.
 
 ### Chạy lại và mở demo
 

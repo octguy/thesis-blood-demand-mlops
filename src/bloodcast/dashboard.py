@@ -327,7 +327,7 @@ def _adaptive_outlook(plan: dict, first: pd.Timestamp) -> None:
             "Tầm dự báo": f"{h} ngày",
             "Đến hết": (first + (int(h) - 1) * rel.DAY).strftime("%d/%m/%Y"),
             "Tổng": _bags(row["total"]),
-            "Khoảng dự báo 80%": bounds,
+            "Mức thấp – cao (80%)": bounds,
             "Champion": names[model["kind"]] if model else "Dự phòng",
             "Bộ đặc trưng": features[model["features"]] if model else "—",
         })
