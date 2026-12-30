@@ -122,7 +122,7 @@ CHAMPION = f"""
 SELECT 'v' || f.model_version || ' since ' || COALESCE(
   (SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}),
   (SELECT MIN(target_date) FROM forecasts WHERE role = 'champion' AND model_version = f.model_version))
-  || COALESCE((SELECT CASE WHEN details::jsonb ->> 'reason' = 'calendar' THEN ' · scheduled refit, needs no trial' ELSE '' END
+  || COALESCE((SELECT CASE WHEN details::jsonb ->> 'reason' = 'calendar' THEN ' · on schedule, needs no trial' ELSE '' END
     FROM model_events WHERE event = 'train' AND model_version = f.model_version ORDER BY rowid DESC LIMIT 1), '')
   AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
   || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link

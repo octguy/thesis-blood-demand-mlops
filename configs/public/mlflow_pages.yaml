@@ -65,7 +65,7 @@ pages:
       |---|---|---|---|
       | Biến đầu vào | {start_groups} | {production_columns} | Chọn trên một năm của một bệnh viện |
       | Mô hình khởi đầu | {start_model_name} | {production_model} | Sai số thấp nhất năm 2018, nhưng {tied_count} mô hình khác chưa phân biệt được với nó |
-      | Huấn luyện lại | {cadence} ngày một lần | {production_cadence} | Chưa phân biệt được với không huấn luyện lại |
+      | Cập nhật theo lịch | Học lại {cadence} ngày một lần | {production_cadence} | Chưa phân biệt được với không huấn luyện lại |
       | Cảnh báo | {alert} trong {monitor} ngày vượt cận trên | {production_alert} | Chưa phải mức tối ưu; mô hình khởi đầu không được lợi gì trong năm 2018 |
       | Chạy song song trước khi thay (shadow) | {shadow} ngày | {production_shadow} | Rõ ràng hơn không chạy; độ dài chính xác thì chưa chắc |
       | Điều kiện để thay | phải tốt hơn (mức tối thiểu {margin}%) | {production_margin} | Không mức cao hơn nào tốt hơn rõ ràng |
