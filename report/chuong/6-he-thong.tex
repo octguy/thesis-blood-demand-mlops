@@ -1,0 +1,189 @@
+\chapter{Thiết kế và hiện thực hệ thống}\label{ch:hethong}
+Chương này trình bày yêu cầu, kiến trúc và cách hoạt động của Bloodcast, từ vòng lặp dự báo hằng đêm đến giám sát, quản lý phiên bản, kiểm thử và triển khai trên AWS.
+
+\section{Phân tích yêu cầu}
+\subsection{Người dùng và chức năng}\label{sec:vaitro}
+Hệ thống phục vụ năm vai trò, mỗi vai trò có một màn hình riêng như ở Bảng~\ref{tab:vaitro}. Cách tách này giúp nhân viên bệnh viện không phải đọc chi tiết kỹ thuật và hạn chế việc sửa nhầm số liệu khi chỉ cần tra cứu. Đây là sự phân chia công việc, chưa phải cơ chế phân quyền theo tài khoản.
+
+\begin{table}[H]\caption{Vai trò và chức năng chính}\label{tab:vaitro}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.3cm} P{3.5cm} Y@{}}\toprule
+Vai trò & Màn hình & Chức năng\\\midrule
+Người dùng bệnh viện & Trang dự báo & Xem dự báo ngày mai, tổng 7 và 30 ngày, sai số gần đây\\
+Người nhập số liệu & Trang nhập số liệu & Nhập, sửa, xác nhận số bất thường hoặc ghi ``chưa biết''\\
+Người giám sát & Grafana & Theo dõi đêm chạy, chất lượng dự báo và cảnh báo\\
+Kỹ sư học máy & MLflow & So sánh thí nghiệm, xem phiên bản mô hình\\
+Người bảo trì & Prefect, dòng lệnh & Xem nhật ký, sao lưu, tạm dừng hoặc quay về bản trước\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Về yêu cầu phi chức năng, hệ thống phải bảo đảm bốn điều. Dự báo chỉ được dùng dữ liệu đã có tại thời điểm phát hành. Một đêm bị gián đoạn không được để lại kết quả dở dang. Mọi dự báo đã phát hành phải làm lại được. Dữ liệu nội bộ của bệnh viện không được rời khỏi máy cục bộ.
+
+\subsection{Năm mức tự động hóa}\label{sec:abc}
+Để đo riêng đóng góp của từng thành phần, hệ thống có thể chạy theo năm cách, mỗi cách thêm một phần so với cách trước (Bảng~\ref{tab:namcach}). Cả năm cách dùng cùng mô hình khởi đầu, cùng đặc trưng và cùng lịch nhận số liệu.
+
+\begin{table}[H]\caption{Năm cách vận hành và thành phần của mỗi cách}\label{tab:namcach}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}Y c c c c@{}}\toprule
+Cách vận hành & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Học lại mỗi\\\so{nc/nhip} ngày} & \shortstack{So và thay\\mô hình}\\\midrule
+A. Mô hình cố định, người kiểm tra mỗi tuần & -- & -- & -- & --\\
+S1. Tự kiểm tra số liệu mỗi tối & có & -- & -- & --\\
+S2. Thêm hiệu chỉnh khoảng & có & có & -- & --\\
+B. Thêm học lại theo lịch & có & có & có & --\\
+C. Đầy đủ & có & có & có & có\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Ở cách A, lịch kiểm tra vào thứ Hai là một giả định của thí nghiệm. Ngay cả ở A, đầu vào và mức nền vẫn được cập nhật mỗi ngày, chỉ có trọng số của mô hình là không đổi. Bản triển khai trên AWS chạy cách C vì đây là cách duy nhất thể hiện đầy đủ một quy trình MLOps.
+
+\section{Kiến trúc hệ thống}\label{sec:kientruc}
+\subsection{Kiến trúc tổng thể}
+Hình~\ref{fig:kientruc} trình bày các thành phần và luồng dữ liệu. Vòng lặp hằng đêm là trung tâm của hệ thống: nó nhận số liệu, kiểm tra, chấm dự báo cũ, cập nhật mô hình nếu cần và phát hành dự báo mới. Kết quả được ghi vào kho vận hành, còn tham số và tệp mô hình được lưu trên MLflow. Trang dự báo xây dựng bằng Streamlit \cite{streamlit} đọc dữ liệu qua API viết bằng FastAPI \cite{fastapi}, còn Grafana đọc trực tiếp kho vận hành. Không màn hình nào có quyền sửa lịch sử dự báo.
+
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{../docs/figures/2026-12-28-fig-mlops-architecture.pdf}
+\caption{Kiến trúc tổng thể của Bloodcast, bản tại máy và bản trên AWS}\label{fig:kientruc}\nguon{\tutao}\end{figure}
+
+Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Mọi thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi giá trị trong cấu hình có một mục ghi căn cứ, và công cụ kiểm tra báo lỗi khi giá trị bị đổi mà căn cứ chưa được cập nhật.
+
+\begin{table}[H]\caption{Tổ chức kho mã nguồn}\label{tab:kho}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{4.3cm} Y@{}}\toprule
+Thư mục & Nội dung\\\midrule
+\code{src/bloodcast} & Đọc dữ liệu, tạo đặc trưng, mô hình, đánh giá, API và giao diện\\
+\code{src/bloodcast/ops} & Vòng lặp hằng đêm, cảnh báo, cập nhật mô hình, kho vận hành\\
+\code{configs/public} & Cấu hình nghiên cứu, Production và căn cứ của từng giá trị\\
+\code{tools}, \code{tests} & Chương trình thực nghiệm, kiểm chứng độc lập và kiểm thử\\
+\code{docker}, \code{infra/ecs} & Ảnh container, bảng Grafana, hạ tầng AWS bằng Terraform\\
+\code{.github/workflows} & Quy trình kiểm tra, đóng gói và triển khai\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+\subsection{Lưu trữ dữ liệu}\label{sec:luutru}
+Kho vận hành dùng SQLite khi chạy tại máy và PostgreSQL khi chạy trên AWS, với cùng một lược đồ. Bảng~\ref{tab:csdl} mô tả các bảng chính. Toàn bộ kết quả của một đêm được ghi trong một giao dịch, nhờ đó khi tiến trình bị ngắt giữa chừng, kho không chứa một nửa kết quả \cite{sqlite}.
+
+\begin{table}[H]\caption{Các bảng chính trong kho vận hành}\label{tab:csdl}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.5cm} P{4.3cm} Y@{}}\toprule
+Bảng & Khóa & Nội dung\\\midrule
+\code{forecasts} & Ngày, chuỗi, vai trò & Ba phân vị gốc và hai cận đã hiệu chỉnh, phiên bản mô hình\\
+\code{actuals} & Ngày, chuỗi & Nhu cầu thực và thời điểm ghi\\
+\code{monitoring} & Ngày & Sai số, độ phủ và giá trị trung bình trượt\\
+\code{alerts}, \code{incident\_history} & Ngày dự báo & Cảnh báo mở, mức và ngưỡng\\
+\code{model\_events} & Theo thứ tự ghi & Học, so sánh, đề xuất, thay và từ chối mô hình\\
+\code{night\_details} & Ngày dự báo & Đầu vào, đặc trưng và thời gian từng bước\\
+\code{data\_versions} & Ngày dự báo & Phiên bản DVC và mã băm của tệp đã đọc\\
+\code{night\_runs} & Mã lượt chạy & Trạng thái và lỗi của mỗi lần chạy\\\bottomrule
+\end{tabularx}\nguon{khóa luận tổng hợp từ lược đồ trong mã nguồn.}\end{table}
+
+Các loại dữ liệu khác nhau được lưu ở những nơi khác nhau. Git chỉ chứa mã nguồn, cấu hình và tệp con trỏ của DVC. Tệp mô hình và hồ sơ huấn luyện nằm trong MLflow. Bản sao lưu mỗi đêm được đưa lên Amazon S3. Khi có sự khác nhau giữa kho vận hành và MLflow, kho vận hành được xem là lịch sử chính thức và bí danh trên MLflow được đồng bộ lại ở đêm sau.
+
+\subsection{Triển khai trên AWS}\label{sec:hatang}
+Hình~\ref{fig:aws} trình bày hạ tầng trên AWS. Các dịch vụ luôn bật, gồm trang dự báo, API, Grafana, Prometheus và MLflow, chạy trên một máy EC2. Việc chạy hằng đêm được tách thành một tác vụ Fargate riêng để quá trình huấn luyện không tranh tài nguyên với trang web. EventBridge Scheduler gọi tác vụ này lúc 20:00 và gọi dự phòng lúc 20:30; nếu lượt đầu đã phát hành dự báo thì lượt sau tự bỏ qua. PostgreSQL trên RDS cho phép dịch vụ web và tác vụ đêm dùng chung một kho.
+
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{aws}
+\caption{Hạ tầng triển khai trên AWS}\label{fig:aws}\nguon{\tutao{} Lượt gọi dự phòng 20:30 được thêm sau khi vẽ hình.}\end{figure}
+
+Người xem truy cập qua Cloudflare và phải đăng nhập bằng mã gửi qua email, do đó máy chủ không cần mở cổng ra internet. Lỗi của tác vụ đêm, hoặc việc hơn 26 giờ không có đêm nào hoàn thành, được CloudWatch phát hiện và gửi email qua SNS. Toàn bộ hạ tầng được mô tả bằng Terraform. Bảng~\ref{tab:aws} so sánh bản này với bản chạy tại máy.
+
+\begin{table}[H]\caption{Khác biệt giữa bản tại máy và bản trên AWS}\label{tab:aws}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.5cm} Y Y@{}}\toprule
+Phần & Tại máy (Docker Compose) & AWS\\\midrule
+Kho vận hành & SQLite & PostgreSQL trên RDS\\
+Điều phối đêm chạy & Prefect \cite{prefectdeploy} & EventBridge Scheduler và Fargate\\
+Trang nhập số liệu & Có, mặc định tắt & Chưa triển khai, trả lời bằng dòng lệnh\\
+Tổng 7 và 30 ngày & Có & Chưa có\\
+Tinh chỉnh LightGBM & Mặc định từ 30/12/2026 & Chưa có\\
+Cảnh báo dịch vụ & Hiển thị trên màn hình & Gửi email qua CloudWatch và SNS\\
+Truy cập & Chỉ địa chỉ nội bộ & Địa chỉ công khai, phải đăng nhập\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Thiết kế này phù hợp với một cơ sở và ít người xem. Máy giao diện và cơ sở dữ liệu nằm trong một vùng sẵn sàng, vì vậy hệ thống có thể gián đoạn khi vùng đó gặp sự cố. Khóa luận chưa đo khả năng chịu tải trên AWS.
+
+\section{Vòng lặp hằng đêm}\label{sec:dem}
+\subsection{Trình tự xử lý}
+Hình~\ref{fig:dem} mô tả các bước để dự báo cho ngày $T$. Hệ thống lưu phiên bản của tệp số liệu, kiểm tra dữ liệu đến hết ngày $T-1$, sau đó mới chấm dự báo của ngày hôm trước và xét cảnh báo. Thứ tự này ngăn một số liệu đang chờ xác nhận ảnh hưởng đến quyết định về mô hình. Tiếp theo, hệ thống xử lý ứng viên đang chạy song song, học lại nếu đến lịch, tính ba phân vị và hiệu chỉnh khoảng. Nếu kết quả không hợp lệ, đêm chạy dừng lại trước khi phát hành.
+
+\begin{figure}[p]\centering\includegraphics[width=.93\linewidth]{../docs/figures/bao-cao-2026-12-28/vong-dem.pdf}
+\caption{Các bước xử lý trong một đêm của cách vận hành C trên AWS}\label{fig:dem}\nguon{\tutao}\end{figure}
+
+Hệ thống phân biệt ba loại sự cố. Khi mất kết nối, đêm chạy thử lại tối đa hai lần, cách nhau 10 giây. Khi tiến trình bị ngắt trước lúc ghi kết quả, lượt gọi sau sẽ nhận lại công việc sau khi khóa hết hạn. Khi dữ liệu có vấn đề, việc thử lại không có ích, nên hệ thống dừng và chờ người xử lý. Trong ba lần diễn tập trên bản sao, tiến trình bị ngắt đều được khôi phục và cho lại đúng dự báo ban đầu.
+
+\subsection{Kiểm tra và sửa số liệu}\label{sec:kiemtra}
+Bảng~\ref{tab:kiemtra} liệt kê các trường hợp khiến đêm chạy dừng lại. Ngưỡng 5 lần mức nền là mức nhỏ nhất trong các mức đã thử mà không báo nhầm ngày nào trong \so{nc/khac-thuong/ngay} ngày thật. Ngưỡng dưới $1/5$ được bổ sung cho bản vận hành và chấp nhận hỏi lại một số ngày lễ có nhu cầu thấp thật.
+
+\begin{table}[H]\caption{Các kiểm tra số liệu trước khi dự báo}\label{tab:kiemtra}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.2cm} Y P{4.6cm}@{}}\toprule
+Vấn đề & Cách nhận ra & Cách xử lý\\\midrule
+Thiếu ngày & Một ngày đến hết $T-1$ chưa có số & Nhập số hoặc ghi ``chưa biết''\\
+Thừa dòng & Có số của ngày chưa thể đến & Xóa dòng thừa\\
+Số âm, sai định dạng & Giá trị không hợp lệ & Sửa số\\
+Số bằng 0 & Tổng của ngày bằng 0 & Sửa hoặc xác nhận\\
+Số cao khác thường & Cao hơn \so{nc/khac-thuong} lần mức nền & Sửa hoặc xác nhận\\
+Số thấp khác thường & Thấp hơn $1/5$ mức nền & Sửa hoặc xác nhận\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Khi một ngày cũ được sửa, hệ thống không xóa số cũ mà ghi lại người sửa, thời điểm, giá trị trước, giá trị sau và lý do. Dự báo đã phát hành giữ nguyên, còn sai số được tính lại theo số mới. Mỗi lần xác nhận chỉ có hiệu lực với đúng con số đó. Các quy tắc này không phát hiện được mọi lỗi: một số bị nhập sai nhưng vẫn nằm trong khoảng bình thường sẽ đi qua, vì vậy việc rà soát định kỳ của con người vẫn cần thiết.
+
+\section{Vòng đời mô hình}\label{sec:vongdoi}
+Hình~\ref{fig:vongdoi} tóm tắt cơ chế Champion--Challenger của cách vận hành C, với các ngưỡng đã trình bày ở Mục~\ref{sec:capnhat}. Việc thay mô hình diễn ra tự động, và mọi lần so sánh, đề xuất, thay hoặc từ chối đều được ghi vào kho vận hành.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=.5cm,every node/.style={font=\small\linespread{1}\selectfont},
+ b/.style={draw,rounded corners=2pt,align=center,minimum height=1.5cm,text width=2.75cm,fill=blue!4},>={Latex}]
+\node[b](a){Cảnh báo\\\so{nc/canh-bao} ngày vượt\\trong 28 ngày};
+\node[b,right=of a](g){So bảy mô hình\\trên 28 ngày\\gần nhất};
+\node[b,right=of g](s){Chạy song song\\\so{nc/song-song} ngày có\\số thật};
+\node[b,right=of s,fill=green!8](p){Thay mô hình};
+\node[b,below=.7cm of g,fill=red!6](f){Không mô hình nào\\tốt hơn: giữ};
+\node[b,below=.7cm of s,fill=red!6](r){Không tốt hơn:\\giữ};
+\draw[->](a)--(g);\draw[->](g)--(s);\draw[->](s)--(p);\draw[->](g)--(f);\draw[->](s)--(r);
+\end{tikzpicture}
+\caption{Từ cảnh báo đến thay mô hình trong cách vận hành C}\label{fig:vongdoi}\nguon{\tutao}
+\end{figure}
+
+Người bảo trì có thể tạm dừng việc tự động cập nhật hoặc quay về phiên bản mô hình liền trước bằng một lệnh. Khi tạm dừng, hệ thống vẫn dự báo, chấm điểm và giám sát. Lý do và người thực hiện được lưu cùng quyết định.
+
+\section{Giám sát}\label{sec:giamsat}
+Hệ thống theo dõi cả chất lượng dự báo lẫn tình trạng dịch vụ (Bảng~\ref{tab:giamsat}). Chỉ cảnh báo vượt cận trên mới khởi động việc so mô hình. Các tín hiệu còn lại chỉ báo cho người giám sát, vì trong thử nghiệm trên năm 2017--2018 chưa có bằng chứng rằng chúng báo trước việc dự báo kém đi.
+
+\begin{table}[H]\caption{Các tín hiệu giám sát và hành động tương ứng}\label{tab:giamsat}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{4.2cm} Y P{3.8cm}@{}}\toprule
+Tín hiệu & Ngưỡng & Hành động\\\midrule
+Nhiều ngày vượt cận trên & Từ \so{nc/canh-bao} trong 28 ngày & So bảy mô hình\\
+Nhiều ngày dưới cận dưới & Từ 6 trong 28 ngày & Báo người giám sát\\
+Sai số cao, độ phủ thấp & Xấu hơn mọi cửa sổ 28 ngày lúc khởi động & Báo người giám sát\\
+Phân phối nhu cầu (PSI) & 0.10 và 0.25, tính mỗi 7 ngày & Báo người giám sát\\
+API, kho dữ liệu, đêm chạy & Không phản hồi hoặc thiếu đêm & Báo người bảo trì\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Hình~\ref{fig:grafana-chat-luong} là một màn hình giám sát trên Grafana \cite{grafana}. Người giám sát có thể đối chiếu độ phủ, số ngày ngoài khoảng và PSI trên cùng trục thời gian. Các số đo về dịch vụ do Prometheus thu thập \cite{prometheus}.
+
+\hinh[0.93]{grafana-chat-luong}{Theo dõi độ phủ, số ngày ngoài khoảng và PSI trên Grafana}{ảnh chụp hệ thống, phát lại từ tháng 1 đến tháng 11/2019.}
+
+\section{Giao diện người dùng}\label{sec:trangdubao}
+Trang dự báo hiển thị trung vị và khoảng dự báo của ngày mai, tổng nhu cầu của 7 và 30 ngày tới, sai số trung bình của 28 ngày gần nhất và lịch sử theo tháng (Hình~\ref{fig:web-nhieu-ky}). Trang còn có một câu nhận xét ngắn: khi cảnh báo của hệ thống đang mở, trang khuyên người dùng kiểm tra thêm trước khi sử dụng con số. Hệ thống không đề xuất số túi cần đặt, vì việc này phụ thuộc vào tồn kho và lịch tiếp nhận mà hệ thống không có.
+
+\hinh[0.93]{web-nhieu-ky}{Dự báo tổng nhu cầu 7 và 30 ngày trên trang thông tin}{ảnh chụp bản tại máy, phát lại dữ liệu công khai năm 2019.}
+
+Trang nhập số liệu được tách riêng, yêu cầu đăng nhập và mặc định tắt. Khi một con số bất thường, trang yêu cầu người nhập xác nhận trước khi lưu. Lý do sửa được chọn từ danh sách có sẵn để tránh việc ghi thông tin người bệnh vào hệ thống. Giao diện mới được thử bằng các tình huống mô phỏng, chưa được đánh giá với nhân viên bệnh viện.
+
+\section{Quản lý phiên bản và tái lập dự báo}\label{sec:mlflow}\label{sec:congthuc}
+Mỗi đêm, hệ thống lưu một hồ sơ tái lập gồm phiên bản DVC của tệp số liệu, mã commit, mã băm của cấu hình, phiên bản mô hình và lượng hiệu chỉnh khoảng. Từ hồ sơ này, công cụ khôi phục lấy lại đúng tệp số liệu, tính lại đặc trưng, tải đúng phiên bản mô hình rồi so dự báo mới với dự báo đã phát hành. Trên MLflow, mỗi phiên bản mô hình ghi rõ lý do được tạo, cách cập nhật là học lại hay tinh chỉnh, khoảng dữ liệu đã học và phiên bản mà nó thay thế.
+
+Dữ liệu của bệnh viện chịu quy định chặt hơn. Kết quả sinh ra từ dữ liệu này chỉ được ghi vào một thư mục riêng trên máy cục bộ; chương trình từ chối ghi ra nơi khác hoặc gửi đến máy chủ MLflow từ xa. Quy trình kiểm tra tự động cũng chặn các tệp dữ liệu và thông tin bí mật trước khi mã nguồn được gộp.
+
+\section{Kiểm thử và triển khai liên tục}\label{sec:cicd}
+\subsection{Quy trình CI/CD}
+Mỗi yêu cầu hợp nhất kích hoạt các kiểm tra trên GitHub Actions, gồm quét dữ liệu cấm và thông tin bí mật, kiểm tra cú pháp, năm nhóm kiểm thử chạy song song và kiểm tra cấu hình giám sát (Hình~\ref{fig:release}). Khi thay đổi được gộp vào nhánh chính, một ảnh container được đóng gói, quét lỗ hổng bằng Trivy và gắn mã định danh cố định. Cùng một ảnh này được dùng cho trang web và tác vụ đêm trên AWS. Hệ thống cập nhật dịch vụ web trước, xác nhận dịch vụ hoạt động rồi mới cập nhật tác vụ đêm. Trong lần triển khai ngày 27/12/2026, phiên bản mới lên AWS sau khoảng 20 phút kể từ khi gộp, và các trang gián đoạn khoảng hai phút.
+
+\begin{figure}[p]\centering\includegraphics[width=.95\linewidth]{../docs/figures/bao-cao-2026-12-28/ci-cd.pdf}
+\caption{Quy trình kiểm tra, phát hành và triển khai lên AWS}\label{fig:release}\nguon{\tutao}\end{figure}
+
+\subsection{Các tầng kiểm thử}\label{sec:bangchung}
+Bảng~\ref{tab:kiemthu} tổng hợp các tầng kiểm thử và kết quả. Bên cạnh kiểm thử thông thường, khóa luận xây dựng một chương trình kiểm chứng độc lập, tự dựng lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Nhờ đó một lỗi trong mã dự báo khó bị che khuất bởi chính phép kiểm tra của nó.
+
+\begin{table}[H]\caption{Các tầng kiểm thử và kết quả}\label{tab:kiemthu}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.6cm} Y P{4.7cm}@{}}\toprule
+Tầng kiểm thử & Nội dung & Kết quả\\\midrule
+Lỗi phần mềm cài thử & 24 lỗi được cố ý đưa vào mã & Kiểm thử phát hiện 19, đối chiếu cấu hình phát hiện thêm 4\\
+Rò rỉ dữ liệu & Đổi dữ liệu tương lai tại 17 mốc & Không dự báo nào thay đổi\\
+Tệp đầu vào hỏng & 18 tệp sai định dạng hoặc sai nội dung & Chặn được 17\\
+Tương đương khi phát lại & So vòng lặp đêm với bản tính lại & Khớp trong sai số $10^{-8}$\\
+Kiểm chứng độc lập & Học lại từ dữ liệu gốc, cả năm 2019 & Đạt 19/19 phép kiểm tra\\
+Khôi phục sau sự cố & Ngắt tiến trình ba lần; sao lưu và khôi phục hai loại kho & Cho lại đúng dự báo và đúng dữ liệu\\\bottomrule
+\end{tabularx}\nguon{kết quả kiểm thử của khóa luận, chi tiết ở Phụ lục~\ref{sec:kiemtradoclap}.}\end{table}
+
+Lỗi duy nhất mà cả hai lớp kiểm thử bỏ sót là việc ghi nhầm nhiệt độ cao nhất vào cột thấp nhất. Trường hợp này cho thấy kiểm thử trước khi triển khai không thay thế được việc kiểm tra số liệu trong lúc vận hành. Khóa luận chưa thực hiện kiểm thử tải trên AWS và chưa diễn tập khôi phục trực tiếp trên môi trường đang chạy.
