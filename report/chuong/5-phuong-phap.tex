@@ -1,6 +1,8 @@
 \chapter{Phương pháp học máy}\label{ch:phuongphap}
+\ifnhap
 \noindent\fbox{\parbox{.97\linewidth}{\small\textbf{Bản nháp xin ý kiến giảng viên hướng dẫn.} Chương này được chia thành bốn phần độc lập để dễ chỉnh sửa. Các điểm cần góp ý được liệt kê ở cuối chương.}}\medskip
 
+\fi
 Chương này trình bày cách lựa chọn mô hình, cửa sổ huấn luyện và tầm dự báo, quy tắc cập nhật mô hình, và cách so sánh giữa hai chuỗi chế phẩm. Kết quả tương ứng được báo cáo ở Chương~\ref{ch:ketqua}.
 
 \section{Lựa chọn và so sánh mô hình}\label{sec:chonmohinh}
@@ -20,12 +22,12 @@ LightGBM & 150 cây, tốc độ học 0.02, 7 lá mỗi cây & \so{nc/bien/ligh
 XGBoost & 300 cây, tốc độ học 0.02, 7 lá mỗi cây & \so{nc/bien/xgboost/cot}\\\bottomrule
 \end{tabularx}\nguon{kết quả dò siêu tham số của khóa luận.}\end{table}
 
-Khóa luận sử dụng hai mốc so sánh. Mốc thứ nhất là trung bình bảy ngày gần nhất cộng với phân vị của sai số trong quá khứ (MA7 + ResQ), đại diện cho cách làm đơn giản không cần học máy. Mốc thứ hai là ARIMA có mùa vụ theo tuần, đại diện cho phương pháp thống kê cổ điển. Ngoài ra, một số mô hình bên ngoài hệ thống gồm ETS, Prophet, Random Forest, LSTM và mô hình học sẵn Chronos-Bolt \cite{chronosbolt} được dùng để kiểm tra xem kết luận có phụ thuộc vào bảy mô hình ban đầu hay không.
+Khóa luận sử dụng hai mốc so sánh. Mốc thứ nhất là trung bình bảy ngày gần nhất cộng với phân vị của sai số trong quá khứ (MA7 + ResQ), đại diện cho cách làm đơn giản không cần học máy. Mốc thứ hai là ARIMA có mùa vụ theo tuần, đại diện cho phương pháp thống kê cổ điển. Ngoài ra, một số mô hình bên ngoài hệ thống gồm san bằng mũ (ETS), Prophet, Random Forest, LSTM và mô hình học sẵn Chronos-Bolt \cite{chronosbolt} được dùng để kiểm tra xem kết luận có phụ thuộc vào bảy mô hình ban đầu hay không.
 
-Khi chọn mô hình, pinball được tính trên ba phân vị trước khi hiệu chỉnh khoảng, để phản ánh chất lượng của chính mô hình. Khi so các cách vận hành, pinball được tính trên khoảng mà người dùng nhìn thấy. Hai loại điểm này không so trực tiếp với nhau.
+Khi chọn mô hình, pinball được tính trên ba phân vị trước khi hiệu chỉnh khoảng, để phản ánh chất lượng của chính mô hình. Khi so sánh các cách vận hành, pinball được tính trên khoảng dự báo mà hệ thống hiển thị cho người dùng. Hai loại điểm này không so trực tiếp với nhau.
 
 \section{Cửa sổ huấn luyện và tầm dự báo}\label{sec:cuaso}
-Hệ thống sử dụng ba cửa sổ với mục đích khác nhau, được tổng hợp trong Bảng~\ref{tab:cuaso}. Trọng số của mô hình được học trên cửa sổ mở rộng, trong khi mức nền và khoảng dự báo dùng cửa sổ trượt để bám theo thay đổi gần đây.
+Hệ thống sử dụng bốn cửa sổ dữ liệu với mục đích khác nhau, được tổng hợp trong Bảng~\ref{tab:cuaso}. Trọng số của mô hình được học trên cửa sổ mở rộng, trong khi mức nền, khoảng dự báo và cảnh báo dùng cửa sổ trượt để bám theo thay đổi gần đây.
 
 \begin{table}[!htb]\caption{Các cửa sổ dữ liệu trong hệ thống}\label{tab:cuaso}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.4cm} P{3.2cm} P{2.7cm} Y@{}}\toprule
@@ -38,7 +40,7 @@ Cảnh báo, so mô hình & Trượt, 28 ngày & Mỗi đêm & Đủ bốn tuầ
 
 Để kiểm tra lựa chọn cửa sổ mở rộng, khóa luận so với phương án chỉ giữ 90, 180 và 365 ngày gần nhất, với cùng lịch học lại và cùng mức nền (Mục~\ref{sec:updates}).
 
-Đối với tầm dự báo dài hơn, trang thông tin tại máy hiển thị tổng nhu cầu của 7 và 30 ngày tới. Ngày đầu tiên lấy từ mô hình; các ngày còn lại lấy trung bình của cùng thứ trong tám tuần gần nhất. Khoảng dự báo của tổng được tính từ sai số của các tổng trong quá khứ, không cộng các cận theo ngày. Phương án này được so với trung bình 7 ngày, trung bình 90 ngày và một mô hình riêng học trực tiếp tổng $S_{t,h}$ ở Công thức~\eqref{eq:tong}. Khi học mô hình riêng, chỉ những kỳ đã kết thúc trước ngày dự báo mới được dùng làm nhãn.
+Đối với tầm dự báo dài hơn, trang thông tin tại máy hiển thị tổng nhu cầu của 7 và 30 ngày tới. Ngày đầu tiên lấy từ mô hình; các ngày còn lại lấy trung bình của cùng thứ trong tám tuần gần nhất. Khoảng dự báo của tổng được tính từ sai số của các tổng trong quá khứ, không cộng các cận theo ngày. Phương án này được so với trung bình 7 ngày, trung bình 90 ngày và một mô hình riêng học trực tiếp tổng $S_{t,h}$ ở Công thức~\eqref{eq:tong}, sau khi chia cho số ngày và mức nền để các kỳ so được với nhau. Khi học mô hình riêng, chỉ những kỳ đã kết thúc trước ngày dự báo mới được dùng làm nhãn.
 
 \section{Quy tắc cập nhật mô hình}\label{sec:capnhat}
 \subsection{Học lại theo lịch}\label{sec:nhip}
@@ -53,7 +55,7 @@ Thời gian chạy song song được kiểm tra bằng các bản mô hình b�
 Bản học lại theo lịch được dùng ngay nên cần một bước kiểm tra riêng. Bản mới và bản cũ cùng dự báo lại 28 ngày gần nhất; nếu hai bản lệch nhau trung bình quá \so{nc-ra-soat/II/nguong} túi thì hệ thống giữ bản cũ. Ngưỡng này là phân vị 95 của độ lệch giữa các lần học bình thường trong năm 2017. Cổng này phát hiện thay đổi bất thường nhưng không cho biết bản nào chính xác hơn.
 
 \subsection{Học lại và tinh chỉnh}\label{sec:tinhchinh}
-Trong các thực nghiệm chính, cả bảy mô hình đều học lại từ đầu. Từ ngày 30/12/2026, cấu hình mặc định của hệ thống chuyển LightGBM sang tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại tiếp tục học lại từ đầu, trong đó hồi quy phân vị được giải trực tiếp nên không có trạng thái trung gian để học tiếp. Bảng~\ref{tab:haicach} so sánh hai cách cập nhật.
+Trong các thực nghiệm chính, cả bảy mô hình đều học lại từ đầu. Từ ngày 30/12/2026, cấu hình mặc định của bản chạy tại máy chuyển LightGBM sang tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại tiếp tục học lại từ đầu, trong đó hồi quy phân vị được giải trực tiếp nên không có trạng thái trung gian để học tiếp. Bảng~\ref{tab:haicach} so sánh hai cách cập nhật.
 
 \begin{table}[!htb]\caption{Hai cách cập nhật mô hình trong hệ thống}\label{tab:haicach}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3cm} Y Y@{}}\toprule
@@ -65,11 +67,12 @@ Khi sửa số của một ngày cũ & Tự học theo số mới ở lần họ
 Khi ngày mới không đủ để thêm cây & Không áp dụng & Chuyển sang học lại từ đầu\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Mục đích của lựa chọn này là cho thấy một hệ thống MLOps có thể vận hành nhiều cơ chế cập nhật, không phải vì tinh chỉnh chính xác hơn. Bản đang chạy trên AWS chưa có thay đổi này.
+Mục đích của lựa chọn này là cho thấy một hệ thống MLOps có thể vận hành nhiều cơ chế cập nhật, không phải vì tinh chỉnh chính xác hơn. Bản đang chạy trên AWS vẫn học lại cả bảy mô hình.
 
 \section{So sánh giữa tiểu cầu và hồng cầu}\label{sec:ppchepham}
 Để tìm hiểu vì sao lợi ích của MLOps khác nhau giữa hai chuỗi, khóa luận chạy cùng chương trình và cùng các phép so trên cả hai. Phép so chính là lợi ích của việc học lại khi có và khi không có mức nền 90 ngày. Nếu mức nền đã đảm nhận phần lớn việc thích nghi, lợi ích của học lại phải giảm khi thêm mức nền vào. Khóa luận cũng thử chỉ thay một nhóm hệ số, chẳng hạn các hệ số của thứ trong tuần, để xem phần nào của mô hình cần được cập nhật. Với hồng cầu, khóa luận chỉ nêu chiều và mức độ rõ của kết quả. Hai chuỗi đến từ hai bệnh viện khác nhau, nên khác biệt không thể được quy riêng cho loại chế phẩm.
 
+\ifnhap
 \section{Các điểm xin ý kiến}
 \begin{enumerate}
 \item Có nên đưa các mô hình ngoài hệ thống, như LSTM và Chronos-Bolt, vào phần so sánh chính hay chỉ giữ ở mức đối chiếu?
@@ -77,3 +80,4 @@ Mục đích của lựa chọn này là cho thấy một hệ thống MLOps có
 \item Kết luận định tính về hồng cầu có đủ để trả lời câu hỏi về khác biệt giữa hai loại chế phẩm không?
 \item Có nên giữ phép thử trên dữ liệu ngoài y tế (Mục~\ref{sec:quyluat}) để chỉ ra điều kiện mà MLOps có lợi hay không?
 \end{enumerate}
+\fi

@@ -73,27 +73,29 @@
   \renewcommand{\nguon}[1]{\ghichubang##1 \hetnguon}
   \input{generated/#1}\endgroup}
 \newcommand{\code}[1]{{\small\ttfamily #1}}
+% Bản gửi giảng viên: \nhaptrue. Bản nộp hội đồng: \nhapfalse, khi đó hộp nháp và mục xin ý kiến biến mất.
+\newif\ifnhap\nhaptrue
 \begin{document}
 \pagenumbering{gobble}
 
 % ---------- Bìa ----------
 \newcommand{\bia}[1]{\begin{titlepage}\centering
-{\fontsize{14}{18}\selectfont ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH\par}
+{\bfseries\fontsize{14}{18}\selectfont ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH\par}
 {\bfseries\fontsize{16}{20}\selectfont TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN\par
 KHOA \todo{tên khoa}\par}
 \vspace{2.6cm}{\bfseries\fontsize{14}{18}\selectfont \todo{họ tên sinh viên#1}\par}
 \vspace{2cm}{\bfseries\fontsize{16}{20}\selectfont KHÓA LUẬN TỐT NGHIỆP\par}
-\vspace{.6cm}{\bfseries\fontsize{16}{22}\selectfont \todo{tên đề tài tiếng Việt chính thức}\par}
-\vspace{.4cm}{\bfseries\fontsize{14}{20}\selectfont \todo{tên đề tài tiếng Anh chính thức}\par}
-\vspace{1cm}{\fontsize{14}{18}\selectfont \todo{Kỹ sư hay Cử nhân, tên ngành}\par}
-\ifx\relax#1\relax\else\vspace{1cm}{\bfseries GIẢNG VIÊN HƯỚNG DẪN\par}\todo{học vị, họ tên giảng viên}\par\fi
+\vspace{.6cm}{\bfseries\fontsize{20}{27}\selectfont \todo{tên đề tài tiếng Việt chính thức}\par}
+\vspace{.4cm}{\bfseries\fontsize{16}{22}\selectfont \todo{tên đề tài tiếng Anh chính thức}\par}
+\vspace{1cm}{\bfseries\fontsize{14}{18}\selectfont \todo{Kỹ sư hay Cử nhân, tên ngành}\par}
+\ifx\relax#1\relax\else\vspace{1cm}{\bfseries\fontsize{14}{20}\selectfont GIẢNG VIÊN HƯỚNG DẪN\par\todo{học vị, họ tên giảng viên}\par}\fi
 \vfill{\bfseries TP. HỒ CHÍ MINH, \todo{năm bảo vệ}\par}\end{titlepage}}
 
 \bia{}
 
 \bia{\ -- MSSV}
 
-\chapter*{Thông tin hội đồng chấm khóa luận}
+\chapter*{Thông tin hội đồng chấm khóa luận tốt nghiệp}
 \todo{số và ngày quyết định thành lập hội đồng, danh sách thành viên.}
 \chapter*{Lời cảm ơn}
 \todo{nội dung do sinh viên tự viết.}

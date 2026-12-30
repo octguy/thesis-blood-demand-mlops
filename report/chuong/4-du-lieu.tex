@@ -1,4 +1,4 @@
-\chapter{Thu thập, phân tích dữ liệu và xây dựng đặc trưng}\label{ch:dulieu}
+\chapter[Thu thập, phân tích dữ liệu và xây dựng đặc trưng]{Thu thập, phân tích dữ liệu\protect\\ và xây dựng đặc trưng}\label{ch:dulieu}
 Chương này trình bày nguồn dữ liệu và cách chuẩn hóa, các đặc điểm của chuỗi nhu cầu, sau đó là các đặc trưng được xây dựng từ những đặc điểm đó. Các nhận định dùng để giải thích lựa chọn thiết kế chỉ dựa trên giai đoạn 2016--2018. Số liệu năm 2019 được đặt bên cạnh để đối chiếu.
 
 \section{Thu thập dữ liệu}
@@ -20,7 +20,7 @@ Giới hạn & Một bệnh viện, không có biến lâm sàng & Khác cơ s�
 \end{tabularx}\nguon{\tutao}\end{table}
 
 \subsection{Lược đồ dữ liệu đầu vào}\label{sec:luocdo}
-Tệp công khai có 28 cột và \so{dl/ngay} dòng, mỗi dòng ứng với một ngày. Bảng~\ref{tab:luocdo} mô tả các nhóm cột và cách hệ thống sử dụng chúng. Ngoài tệp này, trang nhập số liệu của hệ thống nhận một tệp CSV đơn giản hơn gồm ngày, số túi cấp cứu, số túi thường quy và lý do nếu chưa có số.
+Tệp công khai có 28 cột và \so{dl/ngay} dòng, mỗi dòng ứng với một ngày. Bảng~\ref{tab:luocdo} mô tả các nhóm cột và cách hệ thống sử dụng chúng. Ngoài tệp này, trang nhập số liệu của hệ thống nhận một tệp CSV đơn giản hơn gồm ngày, số túi cấp cứu, số túi thường quy, và hai cột không bắt buộc là dấu ``chưa biết'' cùng lý do.
 
 \begin{table}[!htb]\caption{Lược đồ tệp dữ liệu công khai và cách sử dụng}\label{tab:luocdo}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.4cm} P{2.3cm} Y@{}}\toprule
@@ -50,7 +50,7 @@ Năm dự báo & Thời gian huấn luyện ban đầu & Số ngày & Vai trò\\
 2019 & 30/01/2016--31/12/2018 & 1\,067 & Phát lại theo giao thức đã khóa\\\bottomrule
 \end{tabularx}\nguon{lịch sử tiểu cầu và quy tắc tạo đặc trưng.}\end{table}
 
-Cửa sổ huấn luyện được mở rộng dần: mỗi lần học lại dùng toàn bộ lịch sử tính đến ngày trước đó. Trong năm 2019, bốn lần học lại theo lịch dùng lần lượt 1\,156, 1\,246, 1\,336 và 1\,426 ngày. Trước mỗi năm vận hành có 112 ngày khởi động, trong đó hệ thống dự báo thử để có sai số ban đầu cho việc hiệu chỉnh. Khóa luận đã xem dữ liệu năm 2019 trong các lượt chạy trước khi khóa giao thức, vì vậy năm này không phải là một tập kiểm tra hoàn toàn mới. Giao thức khóa chỉ bảo đảm rằng không có lựa chọn nào được sửa theo kết quả năm 2019.
+Cửa sổ huấn luyện được mở rộng dần: mỗi lần học lại dùng toàn bộ lịch sử tính đến ngày trước đó. Trong năm 2019, sau lần học đầu năm với 1\,067 ngày, bốn lần học lại theo lịch dùng lần lượt 1\,156, 1\,246, 1\,336 và 1\,426 ngày. Trước mỗi năm vận hành có 112 ngày khởi động, trong đó hệ thống dự báo thử để có sai số ban đầu cho việc hiệu chỉnh. Khóa luận đã xem dữ liệu năm 2019 trong các lượt chạy trước khi khóa giao thức, vì vậy năm này không phải là một tập kiểm tra hoàn toàn mới. Giao thức khóa chỉ bảo đảm rằng không có lựa chọn nào được sửa theo kết quả năm 2019.
 
 \section{Phân tích dữ liệu}\label{sec:phantich}
 \subsection{Thống kê mô tả và xu hướng}

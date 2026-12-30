@@ -4,12 +4,12 @@ Khóa luận đã xây dựng Bloodcast, một hệ thống MLOps dự báo nhu 
 
 Về mặt thực nghiệm, khóa luận trả lời ba câu hỏi nghiên cứu như sau.
 \begin{enumerate}
-\item Trên chuỗi tiểu cầu, bước đem lại lợi ích rõ nhất là kiểm tra số liệu trước khi phát hành. Hiệu chỉnh đưa độ phủ gần mục tiêu hơn nhưng làm khoảng rộng hơn. Học lại và thay mô hình chưa đủ bằng chứng về lợi ích, một phần vì mức nền 90 ngày đã tự thích nghi mỗi đêm.
+\item Trên chuỗi tiểu cầu, bước có tác dụng trực tiếp nhất là kiểm tra số liệu trước khi phát hành. Hiệu chỉnh đưa độ phủ gần mục tiêu hơn nhưng làm khoảng rộng hơn. Học lại và thay mô hình chưa đủ bằng chứng về lợi ích, một phần vì mức nền 90 ngày đã tự thích nghi mỗi đêm.
 \item Khi người phụ trách sửa số ngay trong tối, hệ thống ngăn được toàn bộ dự báo bị lệch do năm loại lỗi thử trong năm 2019. Các đêm bị ngắt trong diễn tập đều khôi phục được và cho lại đúng dự báo.
-\item Khi quy luật nhu cầu thay đổi mạnh, quy trình MLOps đầy đủ tốt hơn rõ ba quy trình thủ công đã đặt trước trên hai chuỗi giao thông, và phần lớn lợi ích đến từ việc thay mô hình. Trên chuỗi điện có quy luật ổn định, lợi ích này không xuất hiện.
+\item Trên hai chuỗi giao thông có quy luật thay đổi mạnh từ năm 2020, quy trình MLOps đầy đủ tốt hơn rõ ba quy trình thủ công đã đặt trước. Trên chuỗi điện, các quy trình chưa phân biệt được. Một người chọn lại mô hình mỗi quý, kèm hiệu chỉnh khoảng tự động, cũng đạt kết quả ngang với quy trình đầy đủ.
 \end{enumerate}
 
-Từ các kết quả trên, khóa luận khuyến nghị cách vận hành S1, kết hợp với rà soát hằng tuần, cho chuỗi tiểu cầu đã xét. Quy trình đầy đủ C phù hợp hơn với những chuỗi mà quy luật dễ thay đổi, và được dùng trong bản triển khai để thể hiện trọn vẹn một hệ thống MLOps.
+Từ các kết quả trên, khóa luận khuyến nghị cách vận hành S1, kết hợp với rà soát hằng tuần, cho chuỗi tiểu cầu đã xét. Quy trình đầy đủ C nên được cân nhắc cho những chuỗi mà quy luật dễ thay đổi, và được dùng trong bản triển khai để thể hiện trọn vẹn một hệ thống MLOps.
 
 \section{Hạn chế}\label{sec:hanche}
 \begin{itemize}
@@ -18,7 +18,7 @@ Từ các kết quả trên, khóa luận khuyến nghị cách vận hành S1, 
 \item Các lỗi số liệu do khóa luận tạo ra và lịch kiểm tra hằng tuần là giả định. Kết quả không cho biết lỗi xảy ra thường xuyên đến đâu trong thực tế.
 \item Kiểm tra tự động không phát hiện được mọi lỗi, nhất là khi số sai vẫn nằm trong khoảng bình thường.
 \item Khóa luận chưa đo tác động lên tồn kho, tình trạng thiếu hoặc hủy máu, cũng như công việc của nhân viên. Giao diện chưa được đánh giá với người dùng thật.
-\item Dự báo tuần, tháng và tinh chỉnh LightGBM mới có ở bản tại máy. Bản AWS chạy trong một vùng sẵn sàng và chưa được kiểm thử tải.
+\item Dự báo tuần, tháng và tinh chỉnh LightGBM mới có ở bản tại máy. Bản AWS chỉ có một máy giao diện, một cơ sở dữ liệu và chưa được kiểm thử tải.
 \end{itemize}
 
 \section{Hướng phát triển}\label{sec:huongphattrien}

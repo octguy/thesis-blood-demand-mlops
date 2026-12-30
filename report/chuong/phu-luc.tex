@@ -2,10 +2,10 @@
 \titleformat{\chapter}{\bfseries\fontsize{14}{18}\selectfont\centering}{Phụ lục \thechapter.}{0.4em}{\MakeUppercase}
 \chapter{Tái lập và kiểm chứng kết quả}\label{app:doben}
 \section{Dữ liệu và cách chạy lại}
-Tệp \nolinkurl{All16-19_feature+demand.csv} nằm trong gói \nolinkurl{data+code.zip} của bộ Zenodo 14651033, có mã SHA-256 bắt đầu bằng \code{\so{dl/sha}}. Kho mã nguồn đặt tại \url{https://github.com/octguy/thesis-blood-demand-mlops}. Hướng dẫn \nolinkurl{docs/tai-lap.md} ghi lệnh cài đặt, tải dữ liệu, dựng lại lịch sử và kết quả cần thấy ở từng bước. Các thực nghiệm chính dùng cấu hình học lại cho cả bảy mô hình. Để tái lập đúng các kết quả này bằng mã nguồn hiện hành, cần bỏ dòng \code{finetune} trong cấu hình Production.
+Tệp \nolinkurl{All16-19_feature+demand.csv} nằm trong gói \nolinkurl{data+code.zip} của bộ Zenodo 14651033, có mã SHA-256 bắt đầu bằng \code{\so{dl/sha}}. Kho mã nguồn đặt tại \url{https://github.com/octguy/thesis-blood-demand-mlops}. Hướng dẫn \nolinkurl{docs/tai-lap.md} ghi lệnh cài đặt, tải dữ liệu, dựng lại lịch sử và kết quả cần thấy ở từng bước. Các thực nghiệm chính dùng cấu hình học lại cho cả bảy mô hình. Hai cấu hình này là \nolinkurl{configs/public/ops_zenodo_rehearsal2018.yaml} và \nolinkurl{ops_zenodo_prod2019.yaml}. Bản chạy tại máy mặc định dùng \nolinkurl{ops_zenodo_finetune2019.yaml}, chỉ khác ở việc tinh chỉnh LightGBM.
 
 \section{Kiểm chứng độc lập}\label{sec:kiemtradoclap}
-Chương trình \nolinkurl{tools/verify_production.py} dựng lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Với lượt phát lại đủ năm 2019, chương trình học lại mọi mô hình và đạt 19/19 phép kiểm tra. Hai lượt tái lập do tác nhân AI thực hiện theo tài liệu công khai cũng cho đúng pinball, MAE và độ phủ của năm cách vận hành trong ba trên bốn lượt, lượt còn lại dừng do thiếu nhãn phiên bản.
+Chương trình \nolinkurl{tools/verify_production.py} dựng lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Với lượt phát lại đủ năm 2019, chương trình học lại mọi mô hình và đạt 19/19 phép kiểm tra. Ngoài ra, hai tác nhân AI được giao tái lập kết quả của hai năm từ kho công khai. Ba trong bốn lượt cho đúng pinball, MAE và độ phủ của năm cách vận hành, sau khi tác nhân phải đọc thêm mã nguồn; lượt còn lại dừng vì thiếu nhãn phiên bản. Hướng dẫn đã được bổ sung sau đó nhưng chưa có lượt tái lập mới.
 
 Trong phép thử 24 lỗi phần mềm, kiểm thử hành vi phát hiện 19 lỗi và đối chiếu cấu hình phát hiện thêm bốn lỗi. Khi khôi phục từ bản sao lưu, kho SQLite khớp 43\,947 dòng và kho PostgreSQL khớp 40\,858 dòng so với bản gốc. Trong ba lần ngắt tiến trình, dự báo được khôi phục sau khoảng 15 phút, chủ yếu là thời gian chờ khóa hết hạn.
 
@@ -30,7 +30,7 @@ Phân tích dữ liệu & \nolinkurl{report/generated/dl-*} & \nolinkurl{report_
 Chọn đặc trưng, mô hình, nhịp, ngưỡng & \nolinkurl{reports/thesis_study/1_*} đến \nolinkurl{4_*}, thư mục \nolinkurl{basis} & \nolinkurl{run_thesis_study.py}, \nolinkurl{run_basis_study.py}\\
 Năm cách vận hành, đưa lỗi vào & \nolinkurl{report/generated/vh2018-*}, \nolinkurl{vh2019-*} & \nolinkurl{run_policy_study.py}, \nolinkurl{run_fault_study.py}\\
 Độ bền, sáu phép so chính, Holm & Thư mục \nolinkurl{robustness} & \nolinkurl{run_robustness_study.py}\\
-Mô hình ngoài hệ thống & Thư mục \nolinkurl{gaps/E} & \nolinkurl{run_gaps_e.py}\\
+Mô hình ngoài hệ thống & Thư mục \nolinkurl{gaps/B} và \nolinkurl{gaps/E} & \nolinkurl{run_gaps_b.py}, \nolinkurl{gaps_b_bolt.py}, \nolinkurl{run_gaps_e.py}\\
 Cửa sổ, cập nhật, tuần và tháng & Thư mục \nolinkurl{exploratory/updates} & \nolinkurl{run_update_study.py}, \nolinkurl{run_changed_demand_study.py}, \nolinkurl{run_horizon_replication.py}\\
 Quy luật thay đổi & Thư mục \nolinkurl{exploratory/changed_pattern} & \nolinkurl{run_changed_pattern_study.py}\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
@@ -44,9 +44,9 @@ Sáu phép so ở Bảng~\ref{tab:sauphep} được lên kế hoạch sau khi đ
 \begin{tabularx}{\linewidth}{@{}Y r r r@{}}\toprule
 Hai phương án được so & Mức giảm pinball & Khoảng tin cậy 95\% & $p$ Holm\\\midrule
 Tổ hợp nhịp, ngưỡng và thời gian song song đứng đầu năm 2018 với tổ hợp đang dùng, chấm năm 2019 & $0.010$ & $[-0.020;\,0.029]$ & 1.000\\
-C với B, năm 2019 & $-0.011$ & $[-0.045;\,0.014]$ & 1.000\\
+C với B, năm 2019, trung bình bảy mô hình khởi đầu & $-0.011$ & $[-0.045;\,0.014]$ & 1.000\\
 B với S2, chạy liên tục 2018--2019 & $0.012$ & $[-0.022;\,0.043]$ & 1.000\\
 C với B, chạy liên tục 2018--2019 & $0.008$ & $[-0.036;\,0.052]$ & 1.000\\
-Lợi ích học lại khi không có mức nền, trừ lợi ích khi có mức nền & $0.100$ & $[0.049;\,0.161]$ & \textbf{0.006}\\
+Lợi ích học lại khi không có mức nền, trừ lợi ích khi có mức nền (hai mô hình, trước hiệu chỉnh khoảng) & $0.100$ & $[0.049;\,0.161]$ & \textbf{0.006}\\
 Bộ đặc trưng đã chọn với hai đặc trưng bắt buộc, chấm năm 2019 & $0.066$ & $[0.008;\,0.129]$ & 0.170\\\bottomrule
 \end{tabularx}\nguon{\nolinkurl{reports/thesis_study/robustness/stars/comparisons.csv}. Đơn vị: túi.}\end{table}

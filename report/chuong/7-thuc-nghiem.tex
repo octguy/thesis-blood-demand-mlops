@@ -4,16 +4,16 @@ Chương này trả lời ba câu hỏi nghiên cứu. Phần đầu so sánh c�
 \section{Thiết lập thực nghiệm}\label{sec:quytac}
 Hệ thống được phát lại qua từng đêm của năm 2018 và năm 2019, bắt đầu lại từ đầu ở mỗi năm. Năm 2018 dùng để lựa chọn cấu hình, vì vậy điểm số của năm này có thể lạc quan hơn thực tế. Năm 2019 được chạy theo giao thức đã khóa: mọi cấu hình được giữ nguyên trước khi chạy, tuy dữ liệu năm này đã được xem trong các lượt chạy trước đó. Năm 2019 có 364 ngày được chấm điểm do thiếu số liệu ngày 01/03.
 
-Các kết luận tuân theo quy ước ở Mục~\ref{sec:bootstrap}. Khi khoảng tin cậy chứa 0 hoặc giá trị $p$ sau hiệu chỉnh Holm không nhỏ hơn 0.05, khóa luận ghi là chưa đủ bằng chứng. Một số quyết định lựa chọn ban đầu được đưa ra theo khoảng tin cậy riêng của từng phép so. Khi rà soát lại 93 phép so này với hiệu chỉnh Holm trong từng nhóm, không phép so nào đạt mức 0.05. Do đó các giá trị đã chọn được xem là lựa chọn hợp lý theo quy tắc đặt trước, không phải giá trị tối ưu đã được chứng minh.
+Các kết luận tuân theo quy ước ở Mục~\ref{sec:bootstrap}. Khi khoảng tin cậy chứa 0 hoặc giá trị $p$ sau hiệu chỉnh Holm không nhỏ hơn 0.05, khóa luận ghi là chưa đủ bằng chứng. Một số quyết định lựa chọn ban đầu được đưa ra theo khoảng tin cậy riêng của từng phép so. Khi rà soát lại 93 phép so này, 34 phép còn đủ điểm từng ngày để tính lại, và không phép nào đạt mức 0.05 sau hiệu chỉnh Holm trong từng nhóm. Với 59 phép còn lại, chưa thể kiểm tra. Do đó các giá trị đã chọn được xem là lựa chọn hợp lý theo quy tắc đặt trước, không phải giá trị tối ưu đã được chứng minh.
 
 \section{So sánh các mô hình}\label{sec:kqmohinh}
 Bảng~\ref{tab:nc-mo-hinh} trình bày kết quả của bảy mô hình trên năm 2018. Hồi quy phân vị tuyến tính có pinball thấp nhất nên được chọn làm mô hình khởi đầu. Tuy nhiên khoảng cách giữa các mô hình rất nhỏ: chênh lệch giữa mô hình đứng đầu và đứng cuối là 0.11 túi, và hầu hết khoảng tin cậy đều chứa 0.
 
 \bangkhoa{nc-mo-hinh}
 
-Thứ hạng cũng không ổn định theo thời gian. Trên năm 2017, chính hồi quy phân vị lại đứng cuối trong bảy mô hình. Khi so với các mốc, mô hình được chọn có pinball thấp hơn trung bình bảy ngày \so{nc-ket-qua/2018/A/giam-phan-tram/chenh}\% trong năm 2018 và \so{nc-ket-qua/2019/A/giam-phan-tram/chenh}\% trong năm 2019. So với ARIMA, khoảng tin cậy của chênh lệch chứa 0 ở cả hai năm, nghĩa là chưa đủ bằng chứng để nói học máy tốt hơn phương pháp thống kê cổ điển trên chuỗi này.
+Thứ hạng cũng không ổn định theo thời gian. Trên năm 2017, chính hồi quy phân vị lại đứng cuối trong bảy mô hình. Khi vận hành theo cách A, tức huấn luyện một lần vào đầu năm, mô hình được chọn có pinball thấp hơn mốc MA7 + ResQ \so{nc-ket-qua/2018/A/giam-phan-tram/chenh}\% trong năm 2018 và \so{nc-ket-qua/2019/A/giam-phan-tram/chenh}\% trong năm 2019. So với ARIMA, khoảng tin cậy của chênh lệch chứa 0 ở cả hai năm, nghĩa là chưa đủ bằng chứng để nói học máy tốt hơn phương pháp thống kê cổ điển trên chuỗi này.
 
-Bảng~\ref{tab:ngoai} đối chiếu cách vận hành C với các mô hình ngoài hệ thống. Mỗi mô hình khởi động lại đầu mỗi năm, học lại mỗi 90 ngày và được hiệu chỉnh khoảng bằng cùng một quy tắc.
+Bảng~\ref{tab:ngoai} đối chiếu cách vận hành C với các mô hình ngoài hệ thống. Mọi mô hình được hiệu chỉnh khoảng bằng cùng một quy tắc. Các mô hình học từ dữ liệu này được học lại mỗi 90 ngày, riêng Chronos-Bolt đã được học sẵn và dùng nguyên trạng.
 
 \begin{table}[!htb]\caption{Pinball của các mô hình ngoài hệ thống (túi)}\label{tab:ngoai}\small\centering
 \begin{tabular}{@{}llrr@{}}\toprule
@@ -48,7 +48,7 @@ B & \so{vh2018-chot/B/pinball} & \so{vh2018-chot/B/mae} & \so{vh2018-chot/B/phu}
 C & \so{vh2018-chot/C/pinball} & \so{vh2018-chot/C/mae} & \so{vh2018-chot/C/phu}\% & \so{vh2018-chot/C/rong} & \so{vh2019/C/pinball} & \so{vh2019/C/mae} & \so{vh2019/C/phu}\% & \so{vh2019/C/rong}\\\bottomrule
 \end{tabular}\nguon{kết quả phát lại của khóa luận. MAE và độ rộng tính bằng túi. Pinball tính trên khoảng người dùng thấy.}\end{table}
 
-Để biết từng bước đóng góp bao nhiêu, Bảng~\ref{tab:tungbuoc} so mỗi cách với cách ngay trước nó. A và S1 cho cùng dự báo vì số liệu trong phép thử này đều đúng. Các mức giảm còn lại đều nhỏ và đổi dấu giữa hai năm. Sau hiệu chỉnh Holm cho sáu phép so của mỗi năm, giá trị $p$ nhỏ nhất là 0.154.
+Để biết từng bước đóng góp bao nhiêu, Bảng~\ref{tab:tungbuoc} so mỗi cách với cách ngay trước nó. A và S1 cho cùng dự báo vì số liệu trong phép thử này đều đúng. Các mức thay đổi còn lại đều nhỏ, và chiều thay đổi của hiệu chỉnh khoảng, của học lại lẫn của cả quy trình đều đảo ngược giữa hai năm. Sau hiệu chỉnh Holm cho sáu phép so của mỗi năm, giá trị $p$ nhỏ nhất là 0.154.
 
 \begin{table}[!htb]\caption{Mức giảm pinball khi thêm từng bước vận hành (túi)}\label{tab:tungbuoc}\small\centering
 \begin{tabular}{@{}llrr@{}}\toprule
@@ -61,7 +61,7 @@ C với A & Cả quy trình & $-0.013\ [-0.040;\,0.014]$ & $0.005\ [-0.062;\,0.1
 \end{tabular}\nguon{kết quả của khóa luận. Số dương nghĩa là cách nêu trước tốt hơn. Trong ngoặc là khoảng tin cậy 95\% với khối 14 ngày.}\end{table}
 
 \subsection{Độ phủ của khoảng dự báo}\label{sec:dophu2019}
-Khác biệt rõ nét hơn nằm ở độ phủ. Trong năm 2019, khoảng dự báo 80\% của S1 chỉ chứa nhu cầu thực trong \so{vh2019/S1/phu}\% số ngày. Sau khi thêm bước hiệu chỉnh, độ phủ tăng lên \so{vh2019/S2/phu}\%, gần đúng mục tiêu. Đổi lại, khoảng dự báo rộng hơn, từ \so{vh2019/S1/rong} lên \so{vh2019/S2/rong} túi. Hiệu chỉnh không thay đổi trung vị nên MAE giữ nguyên.
+Khác biệt quan sát được lớn hơn nằm ở độ phủ. Trong năm 2019, khoảng dự báo 80\% của S1 chỉ chứa nhu cầu thực trong \so{vh2019/S1/phu}\% số ngày. Sau khi thêm bước hiệu chỉnh, độ phủ tăng lên \so{vh2019/S2/phu}\%, gần đúng mục tiêu. Đổi lại, khoảng dự báo rộng hơn, từ \so{vh2019/S1/rong} lên \so{vh2019/S2/rong} túi. Hiệu chỉnh không thay đổi trung vị nên MAE giữ nguyên.
 
 \hinh[0.93]{generated/vh2019-28-ngay.pdf}{Pinball và độ phủ trung bình trượt 28 ngày của năm cách vận hành, năm 2019}{kết quả phát lại của khóa luận. A và S1 trùng nhau.}
 
@@ -86,12 +86,12 @@ Về chi phí, phát lại 365 đêm của năm 2019 mất 316 giây với S1 v�
 
 \section{Khả năng chịu lỗi của quy trình}\label{sec:dualoi}
 \subsection{Cách đưa lỗi vào}
-Khóa luận đưa năm loại lỗi vào một bản sao của số liệu: thiếu một ngày, trùng một ngày, số âm, số 0 thay cho ô trống và gõ thừa một số 0. Mỗi loại lỗi được đưa vào ngày 15 của từng tháng, tổng cộng 60 lần thử mỗi năm. Loại sự cố thứ sáu là ngắt tiến trình sau khi đã tính dự báo nhưng chưa kịp ghi. Một dự báo được tính là bị lệch khi khác với lượt chạy không có lỗi.
+Khóa luận đưa năm loại lỗi vào một bản sao của số liệu: thiếu một ngày, trùng một ngày, số âm, số 0 thay cho ô trống và gõ thừa một số 0. Mỗi loại lỗi được đưa vào ngày 15 của từng tháng, tổng cộng 60 lần thử mỗi năm. Loại sự cố thứ sáu là ngắt tiến trình sau khi đã tính dự báo nhưng chưa kịp ghi. Một dự báo được tính là bị lệch khi ít nhất một trong ba phân vị mà người dùng thấy khác lượt chạy không có lỗi quá $10^{-8}$ túi, dù mức khác rất nhỏ. Dự báo bị thiếu được đếm riêng.
 
 Kết quả phụ thuộc vào cách con người phản ứng, vì vậy các giả định được nêu rõ. Ở A, người phụ trách kiểm tra số liệu vào sáng thứ Hai hằng tuần. Từ S1 trở đi, hệ thống dừng ngay trong tối và người phụ trách sửa số trong cùng buổi tối. Lịch kiểm tra hằng tuần là giả định của khóa luận, không phải quan sát tại bệnh viện.
 
 \subsection{Kết quả}\label{sec:dualoi2019}
-Bảng~\ref{tab:loihainam} cho thấy lợi ích rõ ràng của việc kiểm tra số liệu. Trong năm 2019, lỗi nhập liệu làm lệch \so{vh2019-loi/A/weekly/sai} dự báo ở A nhưng không làm lệch dự báo nào ở S1. Trong năm 2018, số dự báo bị lệch giảm từ \so{vh2018-chot-loi/A/weekly/sai} xuống \so{vh2018-chot-loi/S1/sai}. Bốn trong năm loại lỗi bị chặn hoàn toàn ở cả hai năm.
+Bảng~\ref{tab:loihainam} cho thấy tác dụng của việc kiểm tra số liệu. Trong năm 2019, lỗi nhập liệu làm lệch \so{vh2019-loi/A/weekly/sai} dự báo ở A nhưng không làm lệch dự báo nào ở S1. Trong năm 2018, số dự báo bị lệch giảm từ \so{vh2018-chot-loi/A/weekly/sai} xuống \so{vh2018-chot-loi/S1/sai}. Bốn trong năm loại lỗi bị chặn hoàn toàn ở cả hai năm.
 
 \begin{table}[!htb]\caption{Số dự báo bị lệch do năm loại lỗi số liệu, 60 lần thử mỗi năm}\label{tab:loihainam}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}Y rrrr@{}}\toprule
@@ -119,9 +119,9 @@ Gõ thừa một số 0 & 132 & 90 & 4\,328 & 36 & 48 & 0 & 5\,212 & 0\\\midrule
 Tổng & 304 & 90 & 6\,125 & 36 & 228 & 0 & 7\,605 & 0\\\bottomrule
 \end{tabular}\nguon{kết quả đưa lỗi của khóa luận. Ở A, người phụ trách kiểm tra vào thứ Hai hằng tuần.}\end{table}
 
-Trường hợp lọt lưới năm 2018 đáng chú ý hơn các trường hợp bị chặn. Ngày \so{vh2018-chot-loi/lot/ngay} có nhu cầu thật là \so{vh2018-chot-loi/lot/so} túi; khi bị gõ thừa một số 0, con số 40 vẫn nằm trong khoảng bình thường nên không bị hỏi lại. Ở S1, số sai này ảnh hưởng đến \so{vh2018-chot-loi/S1/sai} dự báo, đúng bằng thời gian nó nằm trong mức nền. Ở B và C, mô hình còn học lại trên số sai nên có tới \so{vh2018-chot-loi/B/sai} dự báo bị thay đổi, dù mức lệch mỗi ngày rất nhỏ. Như vậy một quy trình tự động hơn cũng có thể làm lan rộng ảnh hưởng của một lỗi không bị phát hiện.
+Lỗi bị bỏ sót trong năm 2018 đáng chú ý hơn các lỗi được chặn. Ngày \so{vh2018-chot-loi/lot/ngay} có nhu cầu thật là \so{vh2018-chot-loi/lot/so} túi; khi bị gõ thừa một số 0, con số 40 vẫn nằm trong khoảng bình thường nên không bị hỏi lại. Ở S1, số sai này ảnh hưởng đến \so{vh2018-chot-loi/S1/sai} dự báo, đúng bằng thời gian nó nằm trong mức nền. Ở B và C, mô hình còn học lại trên số sai nên có tới \so{vh2018-chot-loi/B/sai} dự báo bị thay đổi, dù mức lệch mỗi ngày rất nhỏ. Như vậy một quy trình tự động hơn cũng có thể làm lan rộng ảnh hưởng của một lỗi không bị phát hiện.
 
-Lợi ích trên có hai điều kiện. Thứ nhất, người phụ trách phải trả lời ngay trong tối; nếu chờ đến thứ Hai, hệ thống tránh được dự báo sai nhưng để trống dự báo của những ngày đó. Thứ hai, nếu ở A có người kiểm tra số liệu mỗi tối trước khi dự báo, khác biệt với S1 không còn. Nói cách khác, giá trị của S1 nằm ở việc bảo đảm bước kiểm tra luôn được thực hiện đúng lúc. Trong một thử nghiệm khác với bộ lỗi rộng hơn, hệ thống phát hiện 35 trên 48 lỗi và bỏ sót mọi trường hợp số bị ghi cao hơn 30\%. Vì vậy việc rà soát định kỳ của con người vẫn cần được duy trì.
+Lợi ích trên có hai điều kiện. Thứ nhất, người phụ trách phải trả lời ngay trong tối; nếu chờ đến thứ Hai, S1 bị thiếu 226 dự báo trong năm 2018 và 240 dự báo trong năm 2019, còn số dự báo bị lệch vẫn là 90 và 0. Thứ hai, với những lỗi mà S1 chặn được, lợi ích này không còn nếu ở A cũng có người kiểm tra số liệu mỗi tối trước khi dự báo. Một người kiểm tra kỹ thậm chí có thể nhận ra lỗi ngày 15/02/2018 mà S1 bỏ sót. Nói cách khác, giá trị của S1 nằm ở việc bảo đảm bước kiểm tra luôn được thực hiện đúng lúc. Trong một thử nghiệm khác với bộ lỗi rộng hơn, hệ thống phát hiện 35 trên 48 lỗi và bỏ sót mọi trường hợp số bị ghi cao hơn 30\%. Vì vậy việc rà soát định kỳ của con người vẫn cần được duy trì.
 
 Với sự cố ngắt giữa đêm, không cách nào có dự báo ngay trong tối đó khi chỉ có một lượt chạy, và lượt chạy tiếp theo đưa mọi cách trở lại bình thường. Đây là lý do bản trên AWS có thêm lượt gọi dự phòng lúc 20:30.
 
@@ -142,7 +142,7 @@ Hiệu của hai lợi ích & \so{nam/4/hieu/estimate} & $[\so{nam/4/hieu/low};\
 \end{tabular}\nguon{kết quả của khóa luận, \so{nam/4/hieu/n} ngày của 2018--2019, hiệu chỉnh cùng \so{nam/phep-thu} phép so bổ sung.}\end{table}
 
 \subsection{Đối chiếu với hồng cầu}
-Trên chuỗi hồng cầu của bệnh viện, mức nền cũng làm giảm rõ lợi ích của học lại, nhưng phần lợi ích còn lại vẫn rõ. Khi chỉ cập nhật các hệ số của thứ trong tuần, sai số đã giảm rõ, điều không xảy ra trên tiểu cầu. Bảng~\ref{tab:haichuoi} tóm tắt khác biệt bằng lời vì số liệu của bệnh viện chưa được phép công bố.
+Trên chuỗi hồng cầu của bệnh viện, mức nền cũng làm giảm rõ lợi ích của học lại, nhưng phần lợi ích còn lại vẫn rõ. Khi chỉ cập nhật các hệ số của thứ trong tuần, sai số đã giảm rõ, điều không xảy ra trên tiểu cầu. Bảng~\ref{tab:haichuoi} tóm tắt khác biệt bằng lời vì số liệu của bệnh viện chưa được phép công bố. Với hồng cầu, từ ``rõ'' ở hai dòng về mức nền và hệ số thứ trong tuần tuân theo cùng quy ước, với hiệu chỉnh Holm tính riêng cho sáu phép so trên chuỗi này; các dòng còn lại dựa trên khoảng tin cậy của từng phép so.
 
 \begin{table}[!htb]\caption{Kết luận trên hai chuỗi chế phẩm}\label{tab:haichuoi}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}Y P{4.3cm} P{4.3cm}@{}}\toprule
@@ -152,7 +152,7 @@ Học lại theo lịch & Chưa đủ bằng chứng & Giảm rõ pinball\\
 Thay mô hình & Hai lần, chưa đủ bằng chứng & Không có lần nào\\
 Mức nền làm giảm lợi ích học lại & Rõ & Rõ\\
 Chỉ cập nhật hệ số thứ trong tuần & Chưa đủ bằng chứng & Giảm rõ pinball\\\bottomrule
-\end{tabularx}\nguon{kết quả của khóa luận. Với hồng cầu, phép thử về mức nền được thực hiện sau khi đã biết kết quả chính.}\end{table}
+\end{tabularx}\nguon{kết quả của khóa luận. Với hồng cầu, phép thử về mức nền được thực hiện sau khi đã biết kết quả chính, và kết luận về pinball của bước hiệu chỉnh yếu đi khi dùng khối ngắn hơn.}\end{table}
 
 Từ kết quả này, có thể hiểu rằng mức nền xử lý tốt thay đổi về mức chung nhưng không sửa được sai lệch theo thứ trong tuần. Dù vậy, chưa thể khẳng định nhịp tuần của hồng cầu đã thay đổi, vì mô hình ban đầu cũng có thể chưa học tốt phần này. Hai chuỗi đến từ hai bệnh viện khác nhau, do đó khác biệt không thể được quy cho riêng loại chế phẩm.
 
@@ -169,7 +169,7 @@ Cửa sổ được so & Mức giảm & Khoảng tin cậy 95\% & $p$ Holm & K�
 \end{tabular}\nguon{kết quả của khóa luận, trung bình hồi quy phân vị và LightGBM, 729 ngày của 2018--2019.}\end{table}
 
 \subsection{Học lại hay tinh chỉnh}
-Trên dữ liệu gốc, tinh chỉnh LightGBM và học lại từ đầu cho kết quả gần nhau: chênh lệch là $\so{nam/5/tinh-hoc/estimate}$ túi, khoảng tin cậy 95\% $[\so{nam/5/tinh-hoc/low};\,\so{nam/5/tinh-hoc/high}]$. Học lại tốt hơn một chút trong năm 2018 và tinh chỉnh tốt hơn một chút trong năm 2019. Một lần tinh chỉnh nhanh hơn khoảng ba lần, nhưng ở quy mô này mỗi lần cập nhật chỉ tiết kiệm được chưa đến 0.1 giây.
+Trên dữ liệu gốc, tinh chỉnh LightGBM và học lại từ đầu chưa phân biệt được. Mức giảm pinball của tinh chỉnh so với học lại là $\so{nam/5/tinh-hoc/estimate}$ túi, trong đó số âm nghĩa là tinh chỉnh kém hơn một chút, khoảng tin cậy 95\% $[\so{nam/5/tinh-hoc/low};\,\so{nam/5/tinh-hoc/high}]$. Học lại tốt hơn một chút trong năm 2018 và tinh chỉnh tốt hơn một chút trong năm 2019. Một lần tinh chỉnh nhanh hơn khoảng ba lần, nhưng ở quy mô này mỗi lần cập nhật chỉ tiết kiệm được chưa đến 0.1 giây.
 
 Để xem điều gì xảy ra khi quy luật thay đổi, khóa luận giả lập \so{nam/6/ca} trường hợp nhu cầu cuối tuần giảm 20\% và nhu cầu thứ Ba, thứ Tư tăng 20\% (Bảng~\ref{tab:capnhat}). Hồi quy phân vị có lợi khi học lại, nhất là khi chỉ học 365 ngày gần nhất. LightGBM hầu như không có lợi khi học lại toàn bộ, nhưng tinh chỉnh tốt hơn học lại trong \so{nam/6/tinh-hon-hoc} trên \so{nam/6/ca} trường hợp. Các trường hợp này dùng chung ngày nên không độc lập, do đó đây là gợi ý chứ chưa phải quy tắc chung.
 
@@ -180,9 +180,9 @@ Trên dữ liệu gốc, tinh chỉnh LightGBM và học lại từ đầu cho k
 Khi đặt tinh chỉnh làm mặc định cho LightGBM và phát lại toàn bộ hệ thống, năm 2018 không có gì thay đổi vì LightGBM chưa từng được chọn. Trong năm 2019, hệ thống chọn LightGBM ở lần so ngày 23/08, đưa vào sử dụng từ ngày 20/09 và tinh chỉnh thêm một lần vào ngày 28/09, trước khi thay bằng Ridge vào ngày 29/11. Pinball cả năm là 4.784 so với 4.772 khi cả bảy mô hình học lại; mức giảm $-0.012$ túi có khoảng tin cậy 95\% $[-0.057;\,0.029]$. Kết quả này cho thấy hệ thống vận hành được cả hai cơ chế cập nhật, và chưa có bằng chứng rằng tinh chỉnh làm dự báo tốt hơn hay kém đi.
 
 \subsection{Nhận biết đặc trưng cần cập nhật}
-Một câu hỏi tự nhiên là hệ thống có thể tự biết khi nào cần học lại hay không. Cách phổ biến là theo dõi phân phối của từng đặc trưng. Trên tiểu cầu, cách này báo động ở mọi tuần kiểm tra trong hai năm, và trong sáu lượt thử học lại do nó gợi ý, chỉ một lượt cho mô hình tốt hơn. Lý do là phân phối của mức nền luôn dịch chuyển, trong khi mô hình vẫn dự báo tốt.
+Một câu hỏi tự nhiên là hệ thống có thể tự biết khi nào cần học lại hay không. Cách phổ biến là theo dõi phân phối của từng đặc trưng. Trên tiểu cầu, cách này báo động ở mọi tuần kiểm tra trong hai năm. Khi hệ thống đã học lại theo lịch 90 ngày, tín hiệu này mở thêm sáu lượt chạy song song; chỉ một mô hình mới thắng, và trong những ngày sau đó mô hình này lại kém hơn mô hình cũ. Lý do là phân phối của mức nền luôn dịch chuyển, trong khi mô hình vẫn dự báo tốt.
 
-Khóa luận thử một cách khác là kiểm tra xem sai số còn phụ thuộc vào đặc trưng nào. Khi giả lập một thay đổi theo thứ bằng 10\% mức nền, phép kiểm nhận đúng nhóm thứ trong tuần ở \so{nam/3/10/thu}\% số năm mô phỏng. Tuy nhiên, khi không có thay đổi nào, \so{nam/3/0/any}\% số năm vẫn có ít nhất một báo động nhầm. Trên số liệu tiểu cầu thật, \so{nam/3/that/n} lần kiểm tra không có báo động. Với tỷ lệ báo nhầm như vậy, tín hiệu này chỉ nên dùng để gợi ý một lượt so sánh, và hiện chưa được đưa vào hệ thống.
+Khóa luận thử một cách khác là kiểm tra xem sai số còn phụ thuộc vào đặc trưng nào. Khi giả lập một thay đổi theo thứ bằng 10\% mức nền, phép kiểm nhận đúng nhóm thứ trong tuần ở \so{nam/3/10/thu}\% số năm mô phỏng nếu thay đổi xảy ra đủ sớm trong năm, nhưng chỉ ở 57\% nếu thời điểm thay đổi là bất kỳ. Ngoài ra, khi không có thay đổi nào, \so{nam/3/0/any}\% số năm vẫn có ít nhất một báo động nhầm. Trên số liệu tiểu cầu thật, \so{nam/3/that/n} lần kiểm tra không có báo động. Với tỷ lệ báo nhầm như vậy, tín hiệu này chỉ nên dùng để gợi ý một lượt so sánh, và hiện chưa được đưa vào hệ thống.
 
 \section{Dự báo tổng nhu cầu tuần và tháng}\label{sec:morong}
 Bảng~\ref{tab:horizon} so sánh bốn cách tính tổng nhu cầu 7 và 30 ngày trên ba năm 2017--2019. Với kỳ 30 ngày, cách lấy trung bình cùng thứ trong tám tuần có sai số thấp hơn rõ so với trung bình bảy ngày, giảm \so{nam/2/30/thu-tb7/estimate} túi với $p$ Holm là \so{nam/2/30/thu-tb7/holm}. Mô hình học riêng cho kỳ 30 ngày chỉ giảm thêm \so{nam/2/30/rieng-thu/estimate} túi, khoảng tin cậy 95\% $[\so{nam/2/30/rieng-thu/low};\,\so{nam/2/30/rieng-thu/high}]$, nên chưa đủ bằng chứng để thay cách đơn giản.
@@ -203,15 +203,15 @@ Kết quả theo từng năm cho thấy cần thận trọng khi chỉ dựa và
 \subsection{Thiết kế phép thử}
 Trên tiểu cầu, quy luật nhu cầu tương đối ổn định nên các bước tự động ít có cơ hội phát huy tác dụng. Để trả lời câu hỏi thứ ba, khóa luận áp dụng cùng hệ thống quy tắc cho ba chuỗi công khai ngoài lĩnh vực y tế: lượt đi xe buýt và tàu mỗi ngày ở Chicago \cite{cta}, và nhu cầu điện mỗi ngày của nước Anh \cite{neso}. Các chuỗi này được chọn vì đại dịch năm 2020 và xu hướng làm việc từ xa là những thay đổi đã biết từ bên ngoài. Do đó kết quả cho biết MLOps có lợi trong điều kiện nào, không ước lượng lợi ích trung bình cho mọi bài toán.
 
-Bảy mô hình, đặc trưng, nhịp học lại và các ngưỡng được giữ nguyên như trên tiểu cầu, trừ thời tiết và cổng kiểm tra bản học lại do không áp dụng được. Hệ thống dự báo liên tục năm năm 2018--2022, gồm hai năm trước và ba năm sau thay đổi. Kế hoạch được khóa trước khi có bất kỳ điểm số nào và đặt ra ba quy trình thủ công làm đối chứng. Cả ba đều nhận số liệu sạch và cùng mức nền 90 ngày tự cập nhật:
+Bảy mô hình, đặc trưng, nhịp học lại và các ngưỡng được giữ nguyên như trên tiểu cầu, trừ thời tiết và cổng kiểm tra bản học lại do không áp dụng được. Hệ thống dự báo liên tục năm năm 2018--2022, gồm hai năm trước và ba năm sau thay đổi. Kế hoạch được khóa trước khi có bất kỳ điểm số nào và đặt ra ba quy trình thủ công làm đối chứng. Cả ba đều nhận số liệu sạch và cùng mức nền 90 ngày tự cập nhật, nhưng dùng khoảng dự báo gốc của mô hình, không hiệu chỉnh mỗi đêm:
 \begin{itemize}
 \item \emph{Mỗi năm}: đầu năm, người phụ trách chọn lại mô hình tốt nhất của năm trước và học lại.
 \item \emph{Mỗi nửa năm}: học lại cùng một mô hình sau mỗi 182 ngày.
-\item \emph{Có phản ứng}: như quy trình mỗi năm, thêm việc xem sai số vào cuối tháng; nếu sai số vượt 1.5 lần năm trước thì học lại sau hai tuần.
+\item \emph{Có phản ứng}: như quy trình mỗi năm, thêm việc xem sai số vào cuối tháng; nếu sai số trung bình của 28 ngày vượt 1.5 lần năm trước thì học lại sau hai tuần, và hai lần học lại như vậy cách nhau hơn 90 ngày.
 \end{itemize}
 
 \subsection{Kết quả}
-Bảng~\ref{tab:quyluat} cho thấy trên hai chuỗi giao thông, cách C có pinball thấp hơn rõ cả ba quy trình thủ công. So với quy trình thủ công tốt nhất trong ba quy trình này, mức giảm là \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% với xe buýt và \so{qd/tau/C-m-phan-ung/phan-tram}\% với tàu. Cả sáu phép so đều có $p$ Holm nhỏ hơn 0.001 và giữ nguyên kết luận khi đổi độ dài khối từ 14 đến 90 ngày. Ngược lại, trên nhu cầu điện, C và ba quy trình thủ công chưa phân biệt được.
+Bảng~\ref{tab:quyluat} cho thấy trên hai chuỗi giao thông, cách C có pinball thấp hơn rõ cả ba quy trình thủ công. So với quy trình thủ công tốt nhất trong ba quy trình này, mức giảm là \so{qd/xe-buyt/C-m-phan-ung/phan-tram}\% với xe buýt và \so{qd/tau/C-m-phan-ung/phan-tram}\% với tàu. Cả sáu phép so đều có $p$ Holm nhỏ hơn 0.001 với khối 28 ngày, và khoảng tin cậy vẫn không chứa 0 khi dùng khối 14 hoặc 90 ngày. Trên nhu cầu điện, C và ba quy trình thủ công chưa phân biệt được.
 
 \begin{table}[!htb]\caption{Pinball của quy trình tự động và quy trình thủ công, 2018--2022 (phần trăm của mức nhu cầu 2013--2016)}\label{tab:quyluat}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}Y rrr@{}}\toprule
@@ -231,12 +231,12 @@ Như trên, tự động chỉnh khoảng mỗi đêm & \so{qd/xe-buyt/quy-chinh
 \begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{generated/qd-nam}
 \caption{Pinball theo năm trên ba chuỗi}\label{fig:qd-nam}\nguon{kết quả của khóa luận.}\end{figure}
 
-Hình~\ref{fig:qd-nam} cho thấy lợi ích gần như chỉ xuất hiện từ năm 2020. Trong hai năm 2018--2019, khi quy luật còn ổn định, các quy trình cho kết quả tương tự nhau, giống như trên tiểu cầu. Phần lớn lợi ích đến từ việc thay mô hình: so với B, cách C giảm thêm \so{qd/xe-buyt/C-B/giam} điểm phần trăm với xe buýt và \so{qd/tau/C-B/giam} điểm với tàu, sau \so{qd/xe-buyt/doi} và \so{qd/tau/doi} lần thay mô hình. Đây chính là bước chưa cho thấy lợi ích trên tiểu cầu.
+Hình~\ref{fig:qd-nam} cho thấy lợi ích gần như chỉ xuất hiện từ năm 2020. Trong hai năm 2018--2019, khi quy luật còn ổn định, các quy trình cho kết quả tương tự nhau, giống như trên tiểu cầu. Nếu xét lần lượt từng bước, mức giảm quan sát được lớn nhất nằm ở bước thay mô hình: so với B, cách C giảm thêm \so{qd/xe-buyt/C-B/giam} điểm phần trăm với xe buýt và \so{qd/tau/C-B/giam} điểm với tàu, sau \so{qd/xe-buyt/doi} và \so{qd/tau/doi} lần thay mô hình. Đây cũng là bước chưa cho thấy lợi ích trên tiểu cầu. Phép so giữa C và B chỉ mang tính mô tả vì kế hoạch không đặt nó làm phép so chính.
 
 \subsection{Giới hạn của kết quả}
-Hai đối chứng được bổ sung sau cho thấy phạm vi của kết luận. Trên chuỗi tàu, phương pháp đơn giản lấy giá trị cùng thứ tuần trước có pinball gần với C và khoảng tin cậy của chênh lệch chứa 0. Quan trọng hơn, nếu người phụ trách chọn lại mô hình đều đặn mỗi quý và khoảng dự báo vẫn được tự động hiệu chỉnh mỗi đêm, kết quả ngang với C trên chuỗi xe buýt và nhỉnh hơn C một chút trên chuỗi tàu. Vì vậy phép thử này không chứng minh rằng máy ra quyết định tốt hơn một người bảo trì rất kỷ luật. Nó cho thấy khi quy luật thay đổi, việc xem xét lại mô hình thường xuyên có giá trị rõ rệt, và quy trình tự động bảo đảm việc đó diễn ra mà không cần người nhớ thực hiện.
+Hai đối chứng được bổ sung sau cho thấy phạm vi của kết luận. Trên chuỗi tàu, phương pháp đơn giản lấy giá trị cùng thứ tuần trước có pinball gần với C và khoảng tin cậy của chênh lệch chứa 0. Quan trọng hơn, nếu người phụ trách chọn lại mô hình đều đặn mỗi quý và khoảng dự báo vẫn được tự động hiệu chỉnh mỗi đêm, kết quả ngang với C trên chuỗi xe buýt và nhỉnh hơn C một chút trên chuỗi tàu. Vì vậy phép thử này không chứng minh rằng máy ra quyết định tốt hơn một người bảo trì rất kỷ luật. Kết quả phù hợp với cách hiểu rằng khi quy luật thay đổi, điều quan trọng là mô hình được xem xét lại thường xuyên; quy trình tự động bảo đảm việc đó diễn ra mà không cần người nhớ thực hiện.
 
-Ngoài ra, hai chuỗi giao thông cùng chịu một biến cố trong cùng thành phố nên không phải hai bằng chứng độc lập. Phép thử dùng quy tắc của hệ thống trên dữ liệu quá khứ, không phải vận hành thực tế. Khi LightGBM được tinh chỉnh thay cho học lại, pinball của C tăng thêm 0.02 điểm phần trăm với xe buýt và 0.07 điểm với tàu, và khoảng tin cậy với khối 90 ngày chứa 0.
+Ngoài ra, hai chuỗi giao thông cùng chịu một biến cố trong cùng thành phố nên không phải hai bằng chứng độc lập. Phép thử dùng quy tắc của hệ thống trên dữ liệu quá khứ, không phải vận hành thực tế. Khi LightGBM được tinh chỉnh thay cho học lại, pinball của C tăng thêm 0.02 điểm phần trăm với xe buýt và 0.07 điểm với tàu. Với xe buýt, khoảng tin cậy 95\% của mức tăng là $[0.004;\,0.047]$ khi dùng khối 28 ngày nhưng chứa 0 khi dùng khối 90 ngày; với tàu, cả hai khoảng đều chứa 0.
 
 \section{Thảo luận chung}\label{sec:dathu}
 Bảng~\ref{tab:dathu} tổng hợp các thành phần đã thử và quyết định tương ứng, kể cả những thành phần chưa cho thấy lợi ích trên tiểu cầu.
@@ -247,11 +247,11 @@ Thành phần & Kết quả & Quyết định\\\midrule
 Kiểm tra số liệu mỗi tối & Dự báo lệch năm 2019 giảm từ \so{vh2019-loi/A/weekly/sai} xuống \so{vh2019-loi/S1/sai} khi sửa ngay & Khuyến nghị sử dụng\\
 Hiệu chỉnh khoảng & Độ phủ năm 2019 từ \so{vh2019/S1/phu}\% lên \so{vh2019/S2/phu}\%, khoảng rộng hơn & Nên thử tiếp trên dữ liệu mới\\
 Học lại theo lịch & Chưa đủ bằng chứng trên tiểu cầu, rõ trên hồng cầu & Tùy chuỗi dữ liệu\\
-So và thay mô hình & Chưa đủ bằng chứng trên tiểu cầu, rõ khi quy luật thay đổi mạnh & Dùng khi quy luật dễ thay đổi\\
+So và thay mô hình & Chưa đủ bằng chứng trên tiểu cầu; có mặt trong quy trình C hơn rõ ba lịch thủ công trên hai chuỗi giao thông & Dùng khi quy luật dễ thay đổi\\
 Tinh chỉnh LightGBM & Chưa phân biệt được với học lại & Mặc định, để minh họa hai cơ chế\\
 Cửa sổ ngắn & Kém rõ với 90 và 180 ngày & Giữ toàn bộ lịch sử\\
 Mô hình riêng cho 30 ngày & Chưa đủ bằng chứng & Giữ cách tính đơn giản\\
 Theo dõi phân phối đặc trưng & Báo động mọi tuần & Không dùng để kích hoạt học lại\\\bottomrule
 \end{tabularx}\nguon{tổng hợp từ các mục của chương này.}\end{table}
 
-Nhìn chung, giá trị của MLOps phụ thuộc vào loại rủi ro mà hệ thống phải đối mặt. Khi rủi ro chính là số liệu nhập sai, bước kiểm tra trước khi phát hành đem lại phần lớn lợi ích. Khi mức nhu cầu thay đổi chậm, một mức nền cập nhật mỗi đêm có thể thay cho việc học lại. Chỉ khi quan hệ giữa đặc trưng và nhu cầu thay đổi mạnh, việc so sánh và thay mô hình mới cho thấy tác dụng rõ. Người triển khai nên bắt đầu từ những bước đơn giản và chỉ thêm các bước phức tạp khi có dấu hiệu quy luật đang thay đổi.
+Nhìn chung, giá trị của MLOps phụ thuộc vào loại rủi ro mà hệ thống phải đối mặt. Khi rủi ro chính là số liệu nhập sai, bước kiểm tra trước khi phát hành là phần có tác dụng trực tiếp nhất. Khi mức nhu cầu thay đổi chậm, một mức nền cập nhật mỗi đêm có thể thay cho việc học lại. Trong các chuỗi đã thử, quy trình đầy đủ chỉ hơn rõ các lịch thủ công ở hai chuỗi chịu thay đổi mạnh từ năm 2020. Người triển khai nên bắt đầu từ những bước đơn giản và chỉ thêm các bước phức tạp khi có dấu hiệu quy luật đang thay đổi.

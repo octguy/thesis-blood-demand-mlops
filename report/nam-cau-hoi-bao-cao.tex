@@ -33,7 +33,7 @@
 2. Dự báo tuần, tháng? & Trang chạy tại máy nhóm đã có tổng 7 và 30 ngày, bản trên AWS chưa có. Giữ cách tính hiện tại, không cần thêm mô hình riêng cho kỳ 30 ngày. & Kỳ 30 ngày: trung bình cùng thứ 8 tuần tốt hơn rõ trung bình 7 ngày\\
 3. Tự nhận ra đặc trưng nào cần học lại? & Kiểm tra xem sai số còn phụ thuộc vào nhóm đặc trưng nào: thứ trong tuần, nhu cầu gần đây hay thời tiết. & Đã thử bằng mô phỏng, còn báo nhầm nhiều. Chưa đưa vào hệ thống chạy đêm\\
 4. Vì sao tiểu cầu và hồng cầu khác nhau? & Mức nền 90 ngày đã làm mỗi tối phần lớn việc mà học lại sẽ làm. Với hồng cầu, vẫn còn phần sai theo thứ trong tuần mà mức nền không sửa được. & Rõ trên tiểu cầu. Hồng cầu chỉ công bố kết luận\\
-5. Khi nào học lại, khi nào tinh chỉnh? & Đề xuất cập nhật khi có dấu hiệu quan hệ giữa đặc trưng và nhu cầu đã đổi: thử học lại với hồi quy phân vị, thử tinh chỉnh với LightGBM. & Gợi ý từ \nam{6/ca} ca giả lập, chưa kiểm định\\\bottomrule
+5. Khi nào học lại, khi nào tinh chỉnh? & Hệ thống cập nhật theo lịch 90 ngày: LightGBM tinh chỉnh, sáu mô hình còn lại học lại (chưa có trên AWS). Đề xuất thêm: cập nhật sớm khi có dấu hiệu quan hệ đã đổi. & Gợi ý từ \nam{6/ca} ca giả lập, chưa kiểm định\\\bottomrule
 \end{tabularx}
 
 \section*{Cách đọc các con số}
@@ -143,7 +143,8 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 Bắt đầu từ & Mô hình đang dùng & Mô hình trống & Mô hình đang dùng\\
 Dữ liệu & 56 sai số gần nhất & Toàn bộ lịch sử hoặc một cửa sổ & Chỉ ngày mới từ lần học trước\\
 Thay đổi & Hai cận của khoảng & Mọi tham số & Cập nhật tham số cũ hoặc thêm cây mới\\
-Dùng khi & Tự chạy mỗi tối & Sai số phụ thuộc vào một đặc trưng (câu 3) & Như học lại, với mô hình học tiếp được\\\bottomrule
+Trong hệ thống & Tự chạy mỗi tối & Mỗi 90 ngày, sáu mô hình & Mỗi 90 ngày, LightGBM. Chuyển sang học lại khi một ngày cũ được sửa số hoặc ngày mới không đủ để thêm cây\\
+Đề xuất thêm & -- & Khi sai số phụ thuộc vào một đặc trưng (câu 3), chưa đưa vào hệ thống & Như học lại\\\bottomrule
 \end{tabularx}\end{table}
 \textbf{Phép thử 1: dữ liệu gốc, không cài thay đổi.} LightGBM giữ các cây cũ và học thêm \nam{5/vong} vòng từ khoảng 90 ngày mới. Số vòng được chọn trên năm \nam{5/nam-chon}, rồi chấm trên 2018 và 2019. Chưa thấy khác biệt rõ giữa ba cách. Dòng thứ ba lấy từ phép thử ở câu 4 nên không có $p$ Holm riêng.
 \bang{5}{Dữ liệu gốc: học lại, tinh chỉnh và giữ nguyên}

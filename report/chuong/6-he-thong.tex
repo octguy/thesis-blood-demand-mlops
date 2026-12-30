@@ -29,7 +29,7 @@ Hình~\ref{fig:usecase} thể hiện các chức năng này dưới dạng biể
 \node[uc](m) at (0,-6.45){Xem phiên bản, tạm dừng,\\quay về mô hình trước};
 \nguoi{-5}{-.1}{Người dùng bệnh viện}\nguoi{-5}{-2.1}{Người nhập số liệu}\nguoi{5}{-3.3}{Bộ lập lịch}\nguoi{5}{-1.2}{Người giám sát}\nguoi{5}{-5.6}{Người bảo trì, kỹ sư học máy}
 \draw (-4.6,.05)--(x.west) (-4.6,-1.9)--(n.west) (-4.6,-2.0)--(c.west) (4.6,-3.25)--(d.east) (4.6,-1.4)--(g.east) (4.6,-5.6)--(m.east) (4.6,-5.5)--(g.east);
-\draw[dashed,-{Latex}] (d)--(c) node[midway,right]{\scriptsize mở rộng};
+\draw[dashed,-{Latex}] (c)--(d) node[midway,right]{\scriptsize mở rộng};
 \end{tikzpicture}
 \caption{Biểu đồ ca sử dụng của hệ thống}\label{fig:usecase}\nguon{\tutao}\end{figure}
 
@@ -57,7 +57,7 @@ Hình~\ref{fig:kientruc} trình bày các thành phần và luồng dữ liệu.
 \begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{../docs/figures/2026-12-28-fig-mlops-architecture.pdf}
 \caption{Kiến trúc tổng thể của Bloodcast, bản tại máy và bản trên AWS}\label{fig:kientruc}\nguon{\tutao}\end{figure}
 
-Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Mọi thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi giá trị trong cấu hình có một mục ghi căn cứ, và công cụ kiểm tra báo lỗi khi giá trị bị đổi mà căn cứ chưa được cập nhật.
+Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Theo quy ước của nhóm phát triển, thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi giá trị trong cấu hình có một mục ghi căn cứ, và công cụ kiểm tra báo lỗi khi giá trị bị đổi mà căn cứ chưa được cập nhật.
 
 \begin{table}[!htb]\caption{Tổ chức kho mã nguồn}\label{tab:kho}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{4.3cm} Y@{}}\toprule
@@ -71,7 +71,7 @@ Thư mục & Nội dung\\\midrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
 \subsection{Lưu trữ dữ liệu}\label{sec:luutru}
-Kho vận hành dùng SQLite khi chạy tại máy và PostgreSQL khi chạy trên AWS, với cùng một lược đồ. Bảng~\ref{tab:csdl} mô tả các bảng chính. Toàn bộ kết quả của một đêm được ghi trong một giao dịch, nhờ đó khi tiến trình bị ngắt giữa chừng, kho không chứa một nửa kết quả \cite{sqlite}.
+Kho vận hành dùng SQLite khi chạy tại máy và PostgreSQL khi chạy trên AWS, với cùng một lược đồ. Bảng~\ref{tab:csdl} mô tả các bảng chính. Dự báo, điểm số, cảnh báo và quyết định của một đêm được ghi trong một giao dịch, nhờ đó khi tiến trình bị ngắt giữa chừng, kho không chứa một nửa kết quả \cite{sqlite}. Riêng nhật ký lượt chạy được ghi ngay khi bắt đầu, để một đêm hỏng vẫn để lại dấu vết.
 
 \begin{table}[!htb]\caption{Các bảng chính trong kho vận hành}\label{tab:csdl}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.5cm} P{4.3cm} Y@{}}\toprule
@@ -97,20 +97,22 @@ Hình~\ref{fig:erd} trình bày quan hệ giữa các bảng. Ngày dự báo l�
 \node[t](v) at (5.1,-1.35){\textbf{data\_versions}\nodepart{two}\underline{forecast\_date}\\dvc\_md5, file\_sha256};
 \node[t](d) at (0,-2.75){\textbf{night\_details}\nodepart{two}\underline{forecast\_date}\\features, calibration\\step\_seconds};
 \node[t](r) at (5.1,-3.3){\textbf{night\_runs}\nodepart{two}\underline{attempt\_id}\\forecast\_date, status};
-\node[t](i) at (-5.1,-3.6){\textbf{incident\_history}\nodepart{two}\underline{forecast\_date}\\incidents, psi\_demand};
+\node[t](i) at (-5.1,-3.6){\textbf{alerts, incident\_history}\nodepart{two}\underline{forecast\_date}\\rule, level, threshold\\incidents, psi\_demand};
 \draw (f)--node[above]{ngày}(a) (f)--node[below]{ngày}(m) (f)--node[above]{phiên bản}(e) (f)--node[below]{ngày}(v) (f)--(d) (d)--(r) (d)--(i);
 \end{tikzpicture}
-\caption{Quan hệ giữa các bảng chính trong kho vận hành}\label{fig:erd}\nguon{\tutao{} Tên gạch chân là khóa chính.}\end{figure}
+\caption{Quan hệ giữa các bảng chính trong kho vận hành}\label{fig:erd}\nguon{\tutao{} Tên gạch chân là khóa chính. Bảng \code{model\_events} và \code{alerts} dùng số thứ tự dòng.}\end{figure}
 
-Các loại dữ liệu khác nhau được lưu ở những nơi khác nhau. Git chỉ chứa mã nguồn, cấu hình và tệp con trỏ của DVC. Tệp mô hình và hồ sơ huấn luyện nằm trong MLflow. Bản sao lưu mỗi đêm được đưa lên Amazon S3. Khi có sự khác nhau giữa kho vận hành và MLflow, kho vận hành được xem là lịch sử chính thức và bí danh trên MLflow được đồng bộ lại ở đêm sau.
+Các loại dữ liệu khác nhau được lưu ở những nơi khác nhau. Git chứa mã nguồn, cấu hình, kết quả nghiên cứu công khai và tệp con trỏ của DVC, không chứa dữ liệu gốc và mô hình. Tệp mô hình và hồ sơ huấn luyện nằm trong MLflow. Bản sao lưu mỗi đêm được đưa lên Amazon S3. Khi có sự khác nhau giữa kho vận hành và MLflow, kho vận hành được xem là lịch sử chính thức và bí danh trên MLflow được đồng bộ lại ở đêm sau.
 
 \subsection{Triển khai trên AWS}\label{sec:hatang}
-Hình~\ref{fig:aws} trình bày hạ tầng trên AWS. Các dịch vụ luôn bật, gồm trang dự báo, API, Grafana, Prometheus và MLflow, chạy trên một máy EC2. Việc chạy hằng đêm được tách thành một tác vụ Fargate riêng để quá trình huấn luyện không tranh tài nguyên với trang web. EventBridge Scheduler gọi tác vụ này lúc 20:00 và gọi dự phòng lúc 20:30; nếu lượt đầu đã phát hành dự báo thì lượt sau tự bỏ qua. PostgreSQL trên RDS cho phép dịch vụ web và tác vụ đêm dùng chung một kho.
+Hình~\ref{fig:aws} trình bày hạ tầng trên AWS. Các dịch vụ luôn bật, gồm trang dự báo, API, Grafana, Prometheus và MLflow, chạy trên một máy EC2. Việc chạy hằng đêm được tách thành một tác vụ riêng trên Fargate, dịch vụ cấp máy theo từng lần chạy, để quá trình huấn luyện không tranh tài nguyên với trang web. EventBridge Scheduler gọi tác vụ này lúc 20:00 và gọi dự phòng lúc 20:30; nếu lượt đầu đã phát hành dự báo thì lượt sau tự bỏ qua. PostgreSQL trên RDS cho phép dịch vụ web và tác vụ đêm dùng chung một kho.
 
-\begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{aws}
+\begin{landscape}
+\begin{figure}[p]\centering\includegraphics[width=.98\linewidth]{aws}
 \caption{Hạ tầng triển khai trên AWS}\label{fig:aws}\nguon{\tutao{} Lượt gọi dự phòng 20:30 được thêm sau khi vẽ hình.}\end{figure}
+\end{landscape}
 
-Người xem truy cập qua Cloudflare và phải đăng nhập bằng mã gửi qua email, do đó máy chủ không cần mở cổng ra internet. Lỗi của tác vụ đêm, hoặc việc hơn 26 giờ không có đêm nào hoàn thành, được CloudWatch phát hiện và gửi email qua SNS. Toàn bộ hạ tầng được mô tả bằng Terraform. Bảng~\ref{tab:aws} so sánh bản này với bản chạy tại máy.
+Các số trong hình chỉ thứ tự luồng xử lý. Người xem đăng nhập tại Cloudflare bằng mã gửi qua email (1), rồi yêu cầu đi qua một đường nối riêng vào máy chủ (2), do đó máy chủ không cần mở cổng ra internet. Mỗi tối, bộ lập lịch gọi tác vụ dự báo (3). Tác vụ này lấy và lưu mô hình trên MLflow (4), ghi kết quả vào cơ sở dữ liệu (5) và trao đổi tệp với S3 (6). Nhật ký và số đo được gửi về CloudWatch để cảnh báo qua email (7). Khi có phiên bản mới, GitHub Actions đưa ảnh container lên ECR và cập nhật ECS (8). Email cảnh báo được gửi khi tác vụ đêm lỗi hoặc khi hơn 26 giờ không có đêm nào hoàn thành. Toàn bộ hạ tầng được mô tả bằng mã qua công cụ Terraform. Bảng~\ref{tab:aws} so sánh bản này với bản chạy tại máy.
 
 \begin{table}[!htb]\caption{Khác biệt giữa bản tại máy và bản trên AWS}\label{tab:aws}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.5cm} Y Y@{}}\toprule
@@ -124,7 +126,7 @@ Cảnh báo dịch vụ & Hiển thị trên màn hình & Gửi email qua CloudW
 Truy cập & Chỉ địa chỉ nội bộ & Địa chỉ công khai, phải đăng nhập\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Thiết kế này phù hợp với một cơ sở và ít người xem. Máy giao diện và cơ sở dữ liệu nằm trong một vùng sẵn sàng, vì vậy hệ thống có thể gián đoạn khi vùng đó gặp sự cố. Khóa luận chưa đo khả năng chịu tải trên AWS.
+Thiết kế này phù hợp với một cơ sở và ít người xem. Hệ thống chỉ có một máy giao diện và một cơ sở dữ liệu, chưa có bản dự phòng, vì vậy sẽ gián đoạn khi một trong hai gặp sự cố. Khóa luận chưa đo khả năng chịu tải trên AWS.
 
 \section{Vòng lặp hằng đêm}\label{sec:dem}
 \subsection{Trình tự xử lý}
@@ -137,14 +139,14 @@ Hình~\ref{fig:dem} mô tả các bước để dự báo cho ngày $T$. Hệ th
 Đêm dự báo cho ngày 02/03/2019 minh họa cách hệ thống xử lý một trường hợp thật. Tệp số liệu không có dòng của ngày 01/03/2019. Hình~\ref{fig:sequence} trình bày trình tự trao đổi giữa các thành phần trong đêm này.
 
 \begin{figure}[!htb]\centering
-\begin{tikzpicture}[every node/.style={font=\scriptsize\linespread{1}\selectfont},>={Latex},lb/.style={fill=white,inner sep=1.2pt,outer sep=1pt},h/.style={draw,fill=blue!6,minimum height=.62cm,align=center,text width=2.25cm}]
+\begin{tikzpicture}[every node/.style={font=\scriptsize\linespread{1}\selectfont},>={Latex},lb/.style={fill=white,inner sep=2.2pt,outer sep=1pt},h/.style={draw,fill=blue!6,minimum height=.62cm,align=center,text width=2.25cm}]
 \foreach \x/\n in {0/{Bộ lập lịch},3.2/{Vòng lặp đêm},6.4/{Kho vận hành},9.6/{MLflow},12.8/{Người phụ trách}}{\node[h] at (\x,0){\n};\draw[dashed] (\x,-.31)--(\x,-7.5);}
 \draw[->] (0,-.75)--node[above,lb]{gọi lúc 20:00}(3.2,-.75);
 \draw[->] (3.2,-1.3)--node[above,lb]{lưu phiên bản số liệu}(6.4,-1.3);
 \draw[->] (3.2,-1.85)--++(.45,0)--++(0,-.3)--node[right,lb,xshift=2pt,yshift=5pt]{thiếu ngày 01/03: dừng}(3.2,-2.15);
 \draw[->] (3.2,-2.75)--node[above,lb,pos=.62]{báo lỗi, chưa phát hành dự báo}(12.8,-2.75);
 \draw[->] (12.8,-3.4)--node[above,lb,pos=.4]{ghi ``chưa biết'' cho ngày 01/03}(6.4,-3.4);
-\draw[->] (0,-4)--node[above,lb]{gọi lại}(3.2,-4);
+\draw[->] (0,-4)--node[above,lb]{gọi lại đêm này}(3.2,-4);
 \draw[->] (3.2,-4.55)--++(.45,0)--++(0,-.3)--node[right,lb,xshift=2pt,yshift=5pt]{điền tạm bằng nhu cầu ngày 22/02}(3.2,-4.85);
 \draw[->] (9.6,-5.45)--node[above,lb,pos=.4]{tải mô hình đang dùng}(3.2,-5.45);
 \draw[->] (3.2,-6.15)--node[above,lb]{ghi một giao dịch}(6.4,-6.15);
@@ -152,7 +154,7 @@ Hình~\ref{fig:dem} mô tả các bước để dự báo cho ngày $T$. Hệ th
 \end{tikzpicture}
 \caption{Biểu đồ tuần tự của đêm dự báo cho ngày 02/03/2019}\label{fig:sequence}\nguon{\tutao}\end{figure}
 
-Hệ thống dừng trước khi phát hành và yêu cầu người phụ trách nhập số hoặc xác nhận chưa biết. Sau khi có câu trả lời, đêm được chạy lại. Nhu cầu của ngày 22/02, cùng thứ Sáu của tuần trước, được dùng tạm để tính đặc trưng trễ, còn ngày 01/03 bị loại khỏi nhãn huấn luyện, điểm số và cửa sổ hiệu chỉnh. Trong lượt phát lại không có người trực, câu trả lời được ghi sẵn trong cấu hình nhưng chỉ được sử dụng sau khi đêm đã dừng.
+Hệ thống dừng trước khi phát hành và yêu cầu người phụ trách nhập số hoặc xác nhận chưa biết. Sau khi có câu trả lời, đêm được chạy lại. Nhu cầu của ngày 22/02, cùng thứ Sáu của tuần trước, được dùng tạm để tính đặc trưng trễ, còn ngày 01/03 bị loại khỏi nhãn huấn luyện, điểm số và cửa sổ hiệu chỉnh. Hình vẽ mô tả trường hợp có người trực. Trong lượt phát lại, câu trả lời được ghi sẵn trong cấu hình, chỉ được sử dụng sau khi đêm đã dừng, và đêm được chạy tiếp ngay trong cùng lượt.
 
 \subsection{Xử lý sự cố}
 Hệ thống phân biệt ba loại sự cố. Khi mất kết nối, đêm chạy thử lại tối đa hai lần, cách nhau 10 giây. Khi tiến trình bị ngắt trước lúc ghi kết quả, lượt gọi sau sẽ nhận lại công việc sau khi khóa hết hạn. Khi dữ liệu có vấn đề, việc thử lại không có ích, nên hệ thống dừng và chờ người xử lý. Trong ba lần diễn tập trên bản sao, tiến trình bị ngắt đều được khôi phục và cho lại đúng dự báo ban đầu.
@@ -210,7 +212,7 @@ Hình~\ref{fig:grafana-chat-luong} là một màn hình giám sát trên Grafana
 \hinh[0.8]{grafana-chat-luong}{Theo dõi độ phủ, số ngày ngoài khoảng và PSI trên Grafana}{ảnh chụp hệ thống, phát lại từ tháng 1 đến tháng 11/2019.}
 
 \section{Giao diện người dùng}\label{sec:trangdubao}
-Trang dự báo hiển thị trung vị và khoảng dự báo của ngày mai, tổng nhu cầu của 7 và 30 ngày tới, sai số trung bình của 28 ngày gần nhất và lịch sử theo tháng (Hình~\ref{fig:web-nhieu-ky}). Trang còn có một câu nhận xét ngắn: khi cảnh báo của hệ thống đang mở, trang khuyên người dùng kiểm tra thêm trước khi sử dụng con số. Hệ thống không đề xuất số túi cần đặt, vì việc này phụ thuộc vào tồn kho và lịch tiếp nhận mà hệ thống không có.
+Trang dự báo hiển thị trung vị và khoảng dự báo của ngày mai cùng kết quả gần đây (Hình~\ref{fig:web-du-bao}), tổng nhu cầu của 7 và 30 ngày tới, sai số trung bình của 28 ngày gần nhất và lịch sử theo tháng (Hình~\ref{fig:web-nhieu-ky}). Trang còn có một câu nhận xét ngắn: khi hệ thống đang có cảnh báo, trang đề nghị người dùng kiểm tra thêm trước khi sử dụng kết quả. Hệ thống không đề xuất số túi cần đặt, vì việc này phụ thuộc vào tồn kho và lịch tiếp nhận mà hệ thống không có.
 
 \hinh[0.93]{web-nhieu-ky}{Dự báo tổng nhu cầu 7 và 30 ngày trên trang thông tin}{ảnh chụp bản tại máy, phát lại dữ liệu công khai năm 2019.}
 
@@ -221,7 +223,7 @@ Trang nhập số liệu được tách riêng, yêu cầu đăng nhập và m�
 \hinh[0.86]{nhap-xac-nhan}{Yêu cầu xác nhận khi tổng số túi bằng 0}{ảnh chụp trang nhập số liệu với dữ liệu mô phỏng.}
 
 \section{Quản lý phiên bản và tái lập dự báo}\label{sec:mlflow}\label{sec:congthuc}
-Mỗi đêm, hệ thống lưu một hồ sơ tái lập gồm phiên bản DVC của tệp số liệu, mã commit, mã băm của cấu hình, phiên bản mô hình và lượng hiệu chỉnh khoảng. Từ hồ sơ này, công cụ khôi phục lấy lại đúng tệp số liệu, tính lại đặc trưng, tải đúng phiên bản mô hình rồi so dự báo mới với dự báo đã phát hành. Trên MLflow, mỗi phiên bản mô hình ghi rõ lý do được tạo, cách cập nhật là học lại hay tinh chỉnh, khoảng dữ liệu đã học và phiên bản mà nó thay thế.
+Mỗi đêm, hệ thống lưu một hồ sơ tái lập gồm phiên bản DVC của tệp số liệu, mã commit, mã băm của cấu hình, phiên bản mô hình và lượng hiệu chỉnh khoảng. Từ hồ sơ này, công cụ khôi phục lấy lại đúng tệp số liệu, tính lại đặc trưng, tải đúng phiên bản mô hình rồi so dự báo mới với dự báo đã phát hành. Trên MLflow, mỗi phiên bản mô hình lưu lý do được tạo, cách cập nhật là học lại hay tinh chỉnh, khoảng dữ liệu đã học và danh sách cột đầu vào. Hình~\ref{fig:mlflow-huan-luyen} là một phần hồ sơ của phiên bản đầu tiên. Trường \code{n\_features} ghi 19 vì tính cả cột mức nền \code{level\_90} dùng để cộng lại vào dự báo, bên cạnh 18 đặc trưng của mô hình.
 
 \hinh[0.9]{mlflow-huan-luyen}{Hồ sơ của một phiên bản mô hình trên MLflow}{ảnh chụp mục Parameters của phiên bản 1.}
 
@@ -229,7 +231,7 @@ Dữ liệu của bệnh viện chịu quy định chặt hơn. Kết quả sinh
 
 \section{Kiểm thử và triển khai liên tục}\label{sec:cicd}
 \subsection{Quy trình CI/CD}
-Mỗi yêu cầu hợp nhất kích hoạt các kiểm tra trên GitHub Actions, gồm quét dữ liệu cấm và thông tin bí mật, kiểm tra cú pháp, năm nhóm kiểm thử chạy song song và kiểm tra cấu hình giám sát (Hình~\ref{fig:release}). Khi thay đổi được gộp vào nhánh chính, một ảnh container được đóng gói, quét lỗ hổng bằng Trivy và gắn mã định danh cố định. Cùng một ảnh này được dùng cho trang web và tác vụ đêm trên AWS. Hệ thống cập nhật dịch vụ web trước, xác nhận dịch vụ hoạt động rồi mới cập nhật tác vụ đêm. Trong lần triển khai ngày 27/12/2026, phiên bản mới lên AWS sau khoảng 20 phút kể từ khi gộp, và các trang gián đoạn khoảng hai phút.
+Mỗi yêu cầu hợp nhất có thay đổi mã nguồn kích hoạt các kiểm tra trên GitHub Actions, gồm quét dữ liệu cấm và thông tin bí mật, kiểm tra cú pháp, năm nhóm kiểm thử chạy song song và kiểm tra cấu hình giám sát (Hình~\ref{fig:release}). Khi thay đổi được gộp vào nhánh chính, một ảnh container được đóng gói, quét lỗ hổng bảo mật bằng công cụ Trivy và gắn mã định danh cố định. Cùng một ảnh này được dùng cho trang web và tác vụ đêm trên AWS. Hệ thống cập nhật dịch vụ web trước, xác nhận dịch vụ hoạt động rồi mới cập nhật tác vụ đêm. Trong lần triển khai ngày 27/12/2026, phiên bản mới hoạt động trên AWS sau khoảng 20 phút kể từ khi gộp nhánh, và dịch vụ web gián đoạn khoảng hai phút.
 
 \begin{figure}[p]\centering\includegraphics[width=.95\linewidth]{../docs/figures/bao-cao-2026-12-28/ci-cd.pdf}
 \caption{Quy trình kiểm tra, phát hành và triển khai lên AWS}\label{fig:release}\nguon{\tutao}\end{figure}
@@ -260,6 +262,6 @@ Bước & Lệnh hoặc thao tác & Kết quả cần thấy\\\midrule
 2 & \code{./demo up} & Tải dữ liệu, đóng gói, khởi động và in địa chỉ các trang\\
 3 & \code{./demo status} & Đêm gần nhất và ngày dự báo\\
 4 & Mở trang dự báo trên trình duyệt & Trung vị, khoảng dự báo và lịch sử\\
-5 & \code{./demo verify} & Báo cáo của chương trình kiểm chứng độc lập\\
+5 & \code{./demo verify}, sau khi chạy đủ năm & Báo cáo của chương trình kiểm chứng độc lập\\
 6 & \code{./demo backup} & Tệp sao lưu kèm mã băm\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
