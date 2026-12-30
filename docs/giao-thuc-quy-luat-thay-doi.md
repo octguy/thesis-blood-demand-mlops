@@ -1,0 +1,35 @@
+# Giao thức: MLOps có ích khi quy luật nhu cầu thay đổi không báo trước?
+
+**Viết và khóa ngày 30/12/2026, trước khi tải số liệu và trước khi có bất kỳ dự báo hay điểm nào.** Kết quả được báo cáo đủ, kể cả khi bất lợi.
+
+## Câu hỏi và cách chọn dữ liệu
+
+Trên tiểu cầu, mức nền 90 ngày đã theo kịp thay đổi của mức chung, nên học lại và đổi mô hình chưa cho lợi ích rõ. Trên doanh số M5 (70 chuỗi, khảo sát ngày 29/12/2026), học lại mỗi 28 ngày chỉ giảm WAPE 0,04–0,11 điểm phần trăm. Giả thuyết: MLOps có ích rõ khi **quan hệ** giữa đặc trưng và nhu cầu thay đổi, không chỉ mức chung.
+
+Dữ liệu được chọn theo tiêu chí, không theo điểm số: công khai, hằng ngày, đủ các năm 2013–2022, và có lý do bên ngoài để biết nhịp tuần đã đổi (đại dịch 2020 và làm việc từ xa). Ba chuỗi: lượt đi **xe buýt** và **tàu** của CTA (Chicago Data Portal, 6iiy-9s97), nhu cầu **điện** của Anh (NESO, tổng ngày của ND). Vì chọn chuỗi đã biết có thay đổi lớn, kết quả cho biết MLOps có ích trong điều kiện nào, không ước lượng lợi ích trung bình ở mọi nơi.
+
+## Thiết lập, giữ nguyên từ Production
+
+- Bảy mô hình, thông số và biến như `reports/thesis_study/2_selected_models.yaml`, bỏ ba biến thời tiết vì các nguồn này không có. Ngày lễ: Illinois (liên bang Hoa Kỳ) và nước Anh. Không dò lại thông số nào.
+- Dự báo một ngày, chỉ dùng số đến hôm trước. Lịch sử từ 01/01/2013. Mô hình khởi đầu: pinball thấp nhất năm 2017, học lại mỗi 90 ngày.
+- Chấm liên tục 01/01/2018–31/12/2022: hai năm trước thay đổi, ba năm sau.
+- Mức của cảnh báo, so mô hình, chạy song song, chỉnh khoảng: 7/28, 28, 28, 0 %, 56 ngày, nhịp 90 ngày. Bỏ cổng chặn bản học lại vì ngưỡng của nó tính bằng túi tiểu cầu.
+
+| Cách | Nội dung |
+|---|---|
+| M-năm | Thủ công: ngày 01/01 mỗi năm, người phụ trách chọn lại mô hình tốt nhất của năm trước trong bảy mô hình rồi học lại. Khoảng dự báo gốc |
+| M-nửa-năm | Thủ công: học lại cùng mô hình mỗi 182 ngày. Khoảng gốc |
+| M-phản-ứng | Thủ công: như M-năm, thêm: cuối mỗi tháng xem sai số tuyệt đối trung bình 28 ngày; nếu vượt 1,5 lần mức của năm trước đó thì 14 ngày sau học lại. Sau đó chờ ít nhất 90 ngày |
+| S2 | Mô hình cố định, chỉnh khoảng mỗi đêm |
+| B | S2 và học lại mỗi 90 ngày |
+| C | B, cảnh báo, so bảy mô hình, chạy song song, tự thay |
+
+Cả ba cách thủ công dùng cùng dữ liệu sạch, cùng biến và mức nền 90 ngày tự cập nhật mỗi đêm. Như vậy đối chứng mạnh hơn một quy trình thủ công thật.
+
+## Cách kết luận
+
+- Thước đo chính: pinball trung bình của ba phân vị trên khoảng người dùng thấy, cả năm năm. Phụ: MAE, độ phủ 80 %.
+- Phép chính: C so với **từng** cách thủ công, trên từng chuỗi, tổng 9 phép. Lấy mẫu lại theo khối 28 ngày, 10.000 lần, hạt giống 42; kiểm tra lại với khối 14 và 90 ngày. "Rõ" khi khoảng 95 % không chứa 0 với cả ba độ dài khối và p Holm (9 phép) dưới 0,05.
+- MLOps được coi là **có ích rõ** trên một chuỗi khi C hơn rõ cả ba cách thủ công.
+- Báo cáo thêm, chỉ mô tả: từng năm; S2 so với M-năm, B so với S2, C so với B để biết phần nào tạo ra lợi ích; C khi LightGBM được tinh chỉnh.
+- Sửa lỗi chương trình sau khi thấy điểm phải ghi lại ở cuối tệp này, kèm kết quả trước và sau.
