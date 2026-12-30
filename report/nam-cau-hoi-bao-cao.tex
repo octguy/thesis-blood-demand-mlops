@@ -63,7 +63,7 @@ Ngày học & Nhãn đầu tiên & Nhãn cuối cùng & Số ngày học\\\midru
 \end{tabular}\end{table}
 \textbf{Toàn bộ hay một cửa sổ?} Nhóm giữ nguyên mô hình, đặc trưng và lịch học, chỉ đổi số ngày được học. Kết quả là trung bình của hồi quy phân vị và LightGBM.
 \bang{1}{Toàn bộ lịch sử so với cửa sổ ngắn. Số dương: toàn bộ tốt hơn}
-\hinh[.6]{nam-cau-hoi-1}{Cửa sổ càng ngắn, điểm phạt càng cao}
+\hinh[.62]{nam-cau-hoi-1}{Cửa sổ càng ngắn, điểm phạt càng cao}
 \textbf{Giới hạn.} Với 365 ngày, khoảng 95\% nằm trên 0 nhưng $p$ Holm là \nam{1/365/holm}, nên chỉ nói là nghiêng về toàn bộ. Tính riêng hồi quy phân vị, mô hình khởi đầu của hệ thống, khoảng này là \kh{1/365-qr} và chứa 0. Kết quả áp dụng cho chuỗi có quan hệ ổn định. Khi quan hệ thật sự đổi, giữ 365 ngày có thể tốt hơn (câu 5).
 
 Có ba con số 90 không nên lẫn: cửa sổ học 90 ngày ở bảng này, mức nền 90 ngày cập nhật mỗi tối, và lịch học lại 90 ngày.
@@ -79,7 +79,7 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 \item \textbf{Mô hình riêng:} mỗi kỳ có một mô hình học thẳng tổng của kỳ đó, học lại mỗi 90 ngày.
 \item \textbf{Trung bình 7, 28 hoặc 90 ngày gần nhất} nhân với số ngày. Đây là các mốc đơn giản.
 \end{itemize}
-\hinh[.66]{nam-cau-hoi-2}{Sai số trung bình của tổng nhu cầu, gộp 2017--2019. Thấp hơn là tốt hơn}
+\hinh[.62]{nam-cau-hoi-2}{Sai số trung bình của tổng nhu cầu, gộp 2017--2019. Thấp hơn là tốt hơn}
 \bang{2}{So sánh từng cặp, tính bằng túi mỗi kỳ}
 \begin{itemize}
 \item \textbf{Kỳ 30 ngày:} mô hình riêng, cách của trang và trung bình 90 ngày cho sai số gần như nhau (\nam{2/30/rieng/pooled}, \nam{2/30/thu/pooled} và \nam{2/30/tb90/pooled} túi).
@@ -100,7 +100,7 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 \textbf{Cách mới.} Mỗi tuần, lấy sai số của 84 ngày gần nhất và kiểm tra ba nhóm: thứ trong tuần, nhu cầu gần đây, thời tiết. Nhóm nào giải thích được sai số nhiều hơn mức ngẫu nhiên ($p\le 0.02$) trong hai tuần liền thì hệ thống báo tên nhóm đó. Hệ số của nhóm bị báo là phần cần xem lại trước. Báo động cho biết sai số gần đây đi cùng nhóm nào, chưa chứng minh nguyên nhân.
 
 \textbf{Kiểm chứng.} Nhóm tạo \nam{3/0/n} năm giả cho mỗi mức bằng cách xáo sai số thật. Mức ``đổi 10\%'' nghĩa là từ một ngày ngẫu nhiên trong khoảng giữa năm, sai số của thứ Bảy và Chủ nhật bị trừ đi 10\% mức nền, của thứ Ba và thứ Tư được cộng thêm 10\%.
-\hinh[.5]{nam-cau-hoi-3}{Tỷ lệ năm có báo động về thứ trong tuần, theo mức thay đổi được cài vào}
+\hinh[.42]{nam-cau-hoi-3}{Tỷ lệ năm có báo động về thứ trong tuần, theo mức thay đổi được cài vào}
 \begin{itemize}
 \item \textbf{Bắt được:} \nam{3/10/thu}\% số năm ở mức \nam{3/10/doi}\%, sau trung vị \nam{3/10/tre} ngày. Ở mức \nam{3/20/doi}\% là \nam{3/20/thu}\%, sau \nam{3/20/tre} ngày.
 \item \textbf{Cần thời gian:} nếu cho thay đổi 10\% xảy ra vào bất cứ lúc nào đến cuối năm, chỉ kịp báo trong năm ở \nam{3/10/bat-ky}\% số trường hợp.
@@ -117,7 +117,7 @@ Kỳ 30 ngày là 30 ngày liên tiếp kể từ ngày mai, không phải thán
 \traloi{Mô hình tiểu cầu dự báo phần chênh so với trung bình 90 ngày, và trung bình này được cập nhật mỗi tối. Vì vậy mô hình cũ vẫn theo kịp khi nhu cầu tăng giảm, học lại còn ít việc để làm. Trên hồng cầu, mức nền cũng giúp như vậy, nhưng còn một phần sai theo thứ trong tuần. Mức nền không sửa được phần này, học lại thì sửa được.}
 \textbf{Bằng chứng trên tiểu cầu.} Nhóm chạy cả bảy mô hình theo hai cách, chỉ khác ở chỗ có hay không có mức nền, rồi đo xem học lại mỗi 90 ngày giảm được bao nhiêu điểm phạt.
 \bang{4}{Lợi ích của học lại trên tiểu cầu. Ba dòng đầu là trung bình bảy mô hình, dòng cuối là hồi quy phân vị}
-\hinh[.6]{nam-cau-hoi-4}{Lợi ích của học lại ở từng mô hình, khi không có và khi có mức nền 90 ngày}
+\hinh[.52]{nam-cau-hoi-4}{Lợi ích của học lại ở từng mô hình, khi không có và khi có mức nền 90 ngày}
 \begin{itemize}
 \item Không có mức nền, học lại giúp rõ (\nam{4/thang/estimate} túi). Có mức nền, lợi ích đó không còn thấy ($\nam{4/nen/estimate}$ túi). Chênh lệch giữa hai cách là \nam{4/hieu/estimate} túi, $p$ Holm \nam{4/hieu/holm}.
 \item Chỉ sửa phần thứ trong tuần cũng chưa đem lại lợi ích rõ. Kiểm tra trực tiếp nhu cầu theo thứ chưa thấy thay đổi ($p$ là \nam{4/nhip-thu/2018/p} năm 2018 và \nam{4/nhip-thu/2019/p} năm 2019).

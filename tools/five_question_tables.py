@@ -35,12 +35,12 @@ def save(fig, name):
     plt.close(fig)
 
 
-def forest(ax, labels, data, color, title, limits=None):
+def forest(ax, labels, data, color, title, limits=None, values=True):
     y = np.arange(len(labels))
     ax.axvline(0, color=GREY, lw=1.3)
     ax.hlines(y, data.low, data.high, color=color, lw=4)
     ax.scatter(data.estimate, y, color=color, s=130, edgecolor="white", zorder=3)
-    for i, value in enumerate(data.estimate):
+    for i, value in enumerate(data.estimate if values else []):
         ax.text(1.02, i, f"{value:.3f}".replace("-", "−"), transform=ax.get_yaxis_transform(),
                 ha="left", va="center", color=color, weight="bold")
     ax.set(yticks=y, yticklabels=labels, ylim=(len(y) - .45, -.55), xlim=limits, title=title)
@@ -108,15 +108,15 @@ def main():
         rows.append([number(key + "/ngay", w) + " ngày", number(key + "/pinball", score, 3), *result(key, row)])
     rows.append(["Toàn bộ", number("1/full/pinball", absolute.iloc[-1], 3), "--", "--", number("1/full/n", q1.n.iloc[0]), "--"])
     table(1, ["Lịch sử", "Pinball", "So với toàn bộ", *tail], rows)
-    fig, (a, b) = plt.subplots(1, 2, figsize=(14, 6), layout="constrained")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(9.6, 4), layout="constrained", gridspec_kw={"wspace": .12})
     labels = [f"{w} ngày" for w in windows] + ["Toàn bộ"]
     a.plot(absolute, range(len(absolute)), "o-", color=BLUE, lw=3, ms=12)
     for i, v in enumerate(absolute):
         a.annotate(f"{v:.3f}", (v, i), (12, 0), textcoords="offset points", va="center", weight="bold", color=BLUE)
     a.margins(x=.26)
     a.locator_params(axis="x", nbins=5)
-    a.set(yticks=range(len(labels)), yticklabels=labels, ylim=(len(labels) - .45, -.55), title="Pinball trung bình (túi)")
-    forest(b, [""] * len(windows), q1, ORANGE, "Chênh so với toàn bộ · khoảng 95%")
+    a.set(yticks=range(len(labels)), yticklabels=labels, ylim=(len(labels) - .45, -.55), title="Pinball (túi)")
+    forest(b, [""] * len(windows), q1, ORANGE, "Kém hơn toàn bộ (khoảng 95%)", (0, .75))
     b.set_ylim(a.get_ylim())
     save(fig, 1)
 
@@ -127,20 +127,20 @@ def main():
             macros[f"1/hoc/{i}/{k}"] = pd.Timestamp(day).strftime("%d/%m/%Y")
 
     names = {"average 7": ("tb7", "Trung bình 7 ngày"), "average 28": ("tb28", "Trung bình 28 ngày"), "average 90": ("tb90", "Trung bình 90 ngày"),
-             "same weekday": ("thu", "Cùng thứ 8 tuần (cách của trang)"), "own model": ("rieng", "Mô hình riêng")}
+             "same weekday": ("thu", "Cách của trang"), "own model": ("rieng", "Mô hình riêng")}
     np.testing.assert_allclose(q2.reference - q2.option, q2.estimate, atol=2e-6)
     rows = []
     for claim, row in q2.iterrows():
         head, option, reference = claim.split(", ")
         h, (a, first), (b, second) = head.split("-")[0], names[option], names[reference.removeprefix("against ")]
-        first, second = ("Trang" if x.startswith("Cùng") else x for x in (first, second))
+        first, second = ("Trang" if x == "Cách của trang" else x for x in (first, second))
         rows.append([rf"{h} ngày: {first} so với {second[0].lower() + second[1:]}", *result(f"2/{h}/{a}-{b}", row, 1)])
     table(2, ["Phép so", "Giảm sai số", *tail], rows)
     mae = pd.read_csv(updates / "horizon_scores.csv")
     for r in mae.itertuples():
         number(f"2/{r.h}/{names[r.method][0]}/{r.year}", r.mae, 1)
         number(f"2/{r.h}/n/{r.year}", r.n)
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6), layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4), layout="constrained")
     for ax, (h, group) in zip(axes, mae[mae.year == "pooled"].groupby("h"), strict=True):
         values = group.set_index("method")["mae"].loc[list(names)]
         y = np.arange(len(values))
@@ -148,7 +148,7 @@ def main():
         for i, v in enumerate(values):
             ax.text(v * 1.02, i, f"{v:.0f}", va="center", weight="bold")
         ax.set(yticks=y, yticklabels=[n.replace(" (", "\n(") for _, n in names.values()] if h == 7 else [""] * len(y), xticks=[], xlim=(0, values.max() * 1.15), ylim=(len(y) - .45, -.55),
-               title=f"Tổng {h} ngày: sai số trung bình (túi)")
+               title=f"Tổng {h} ngày (túi)")
     save(fig, 2)
 
     alarms = checks.filter(regex="^alarm ").any(axis=1)
@@ -169,9 +169,9 @@ def main():
     trial[["estimate", "low", "high"]] *= 100
     rows.append(["Bản mới thắng (nhánh theo lịch)", *result("3/thu", trial, 1)])
     table(3, ["Sự kiện", r"Tỷ lệ (\%)", *tail], rows)
-    fig, ax = plt.subplots(figsize=(12, 6), layout="constrained")
-    bars(ax, ["Không đổi\n(báo nhầm)", *(f"Đổi {s:.0%}" for s in power["size"].iloc[1:])],
-         power.weekday * 100, [ORANGE, *([BLUE] * (len(power) - 1))], "Tỷ lệ năm mô phỏng có cảnh báo theo thứ", 1, "%")
+    fig, ax = plt.subplots(figsize=(7, 4.6), layout="constrained")
+    bars(ax, ["Không đổi\n(nhầm)", *(f"Đổi {s:.0%}" for s in power["size"].iloc[1:])],
+         power.weekday * 100, [ORANGE, *([BLUE] * (len(power) - 1))], "Số năm có báo động về thứ (%)", 1, "%")
     save(fig, 3)
 
     total, flags = funnel.checks.sum(), funnel["a feature moved"].sum()
@@ -196,17 +196,18 @@ def main():
     labels = [("thang", "Không có mức nền"), ("nen", "Có mức nền"), ("hieu", "Chênh lệch"), ("thu", "Chỉ sửa phần thứ trong tuần")]
     table(4, ["Phép so", "Giảm pinball", *tail],
           [[label, *result("4/" + key, row)] for (key, label), (_, row) in zip(labels, q4.iterrows(), strict=True)])
-    fig, axes = plt.subplots(1, 2, figsize=(15, 7.7), layout="constrained")
-    fig.suptitle("Mức giảm pinball khi học lại (túi) · khoảng 95%", fontsize=22, weight="bold")
+    fig, axes = plt.subplots(1, 2, figsize=(8.6, 5.1), layout="constrained")
+    fig.suptitle("Tiểu cầu: mức giảm pinball khi học lại (túi)", fontsize=18, weight="bold")
     lo, hi = gain.gain_low.min(), gain.gain_high.max()
     number("4/ngay", level)
-    for ax, way, title, color in [(axes[0], "direct", "Không dùng mức nền", BLUE), (axes[1], "level", f"Có mức nền {level} ngày", ORANGE)]:
+    for ax, way, title, color in [(axes[0], "direct", "Không có mức nền", BLUE), (axes[1], "level", f"Có mức nền {level} ngày", ORANGE)]:
         d = gain.loc[way].loc[list(NAMES)].rename(columns={"gain": "estimate", "gain_low": "low", "gain_high": "high"})
         np.testing.assert_allclose(d.estimate.mean(), q4.estimate.iloc[0 if way == "direct" else 1], atol=1e-6)
         for model, row in d.iterrows():
             for k in ("estimate", "low", "high"):
                 number(f"4/{way}/{model}/{k}", row[k], 4)
-        forest(ax, list(NAMES.values()) if way == "direct" else [""] * len(d), d, color, title, (lo - .01, hi + .01))
+        forest(ax, list(NAMES.values()) if way == "direct" else [""] * len(d), d, color, title, (lo - .01, hi + .01), values=False)
+        ax.locator_params(axis="x", nbins=4)
     save(fig, 4)
 
     chosen, = scores.loc[scores.chosen_on_2017, "option"].unique()
@@ -286,17 +287,20 @@ def main():
     table(6, ["Cách cập nhật", "Hồi quy phân vị", "Số ca tốt hơn", "LightGBM", "Số ca tốt hơn"], rows)
     wide = cases[cases.model == "lightgbm"].pivot(index=["year", "change_after_days"], columns="way", values="gain")
     number("6/tinh-hon-hoc", (wide["fine-tune every 90 days"] > wide["schedule, everything"]).sum())
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharex=True, layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.9), sharex=True, sharey=True, layout="constrained")
     for ax, (model, name) in zip(axes, (("quantile_regression", "Hồi quy phân vị"), ("lightgbm", "LightGBM")), strict=True):
-        shown = [(w, label) for w, (_, label) in ways.items() if (model, w) in changed.index and w != "alarm, everything"]
+        shown = [(w, label) for w, (_, label) in ways.items() if w != "alarm, everything"]
         for i, (w, _) in enumerate(shown):
             points = cases[(cases.model == model) & (cases.way == w)].gain
+            if points.empty:
+                ax.text(.02, i, "không áp dụng", va="center", color=GREY, fontsize=15)
+                continue
             ax.scatter(points, np.full(len(points), i), color=GREY, s=60, alpha=.55)
-            ax.scatter(points.mean(), i, color=ORANGE if w.startswith("fine") else BLUE, s=230, marker="D", edgecolor="white", zorder=3)
+            ax.scatter(points.mean(), i, color=BLUE, s=230, marker="D", edgecolor="white", zorder=3)
         ax.axvline(0, color=GREY, lw=1.3)
-        ax.set(yticks=range(len(shown)), yticklabels=[label.replace(", ", ",\n") for _, label in shown], ylim=(len(shown) - .5, -.5), title=name)
+        ax.set(yticks=range(len(shown)), yticklabels=[label.replace(" lịch sử", "").replace(" gần nhất", "") for _, label in shown], ylim=(len(shown) - .5, -.5), title=name)
         ax.locator_params(axis="x", nbins=5)
-    fig.supxlabel("Mức giảm pinball so với giữ nguyên mô hình (túi). Chấm xám: từng ca. Hình thoi: trung bình", fontsize=15)
+    fig.supxlabel("Giảm pinball so với giữ nguyên (túi). Chấm: từng ca. Hình thoi: trung bình", fontsize=14)
     save(fig, 6)
     for r in pd.read_csv(updates / "timing.csv").itertuples():
         number(f"5/giay/{r.way}", r.median_seconds, 2)
