@@ -33,3 +33,10 @@ Cả ba cách thủ công dùng cùng dữ liệu sạch, cùng biến và mức
 - MLOps được coi là **có ích rõ** trên một chuỗi khi C hơn rõ cả ba cách thủ công.
 - Báo cáo thêm, chỉ mô tả: từng năm; S2 so với M-năm, B so với S2, C so với B để biết phần nào tạo ra lợi ích; C khi LightGBM được tinh chỉnh.
 - Sửa lỗi chương trình sau khi thấy điểm phải ghi lại ở cuối tệp này, kèm kết quả trước và sau.
+
+## Làm rõ trước khi có điểm nào (30/12/2026)
+
+- **Thang đo.** Các mức phạt được chọn khi nhu cầu trung bình khoảng 65 túi. Mỗi chuỗi được nhân với một hằng số để trung bình 2013–2016 bằng 65,33 (trung bình tiểu cầu 2016–2018). Không dùng số từ năm 2017 trở đi để đặt hằng số. Pinball và MAE được báo cáo theo phần trăm của mức 65,33.
+- **Ngày lễ.** Ngày lễ liên bang Hoa Kỳ (kể cả Juneteenth từ 2021) và bank holiday của Anh và xứ Wales, gồm các ngày đổi năm 2020 và 2022. Mỗi ngày là một đợt nghỉ một ngày.
+- **Lấy mẫu lại** theo khối vòng tròn trên toàn bộ năm năm, vì thay đổi kéo dài qua ranh giới năm.
+- **Điện của Anh:** tổng ND của mọi nửa giờ trong ngày, chia cho số nửa giờ rồi nhân 48, để ngày đổi giờ so được với ngày khác.
