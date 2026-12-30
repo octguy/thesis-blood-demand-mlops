@@ -1,6 +1,7 @@
 # Bản chạy tại máy (./demo) từ 30/12/2026: như ops_zenodo_prod2019.yaml, chỉ khác một điều là LightGBM được tinh chỉnh (policy.finetune).
 # AWS và các nghiên cứu đã khóa vẫn dùng ops_zenodo_prod2019.yaml, vì lịch sử của chúng học lại cả bảy mô hình và hai cách cập nhật không nối
-# tiếp nhau trong một lịch sử (src/bloodcast/ops/design.py). tests/test_operations.py kiểm tra hai tệp chỉ khác đúng khóa đó.
+# tiếp nhau trong một lịch sử (src/bloodcast/ops/design.py). tests/test_operations.py kiểm tra hai tệp chỉ khác đúng khóa đó;
+# tests/test_finetune.py kiểm tra số cây với kết quả nghiên cứu, còn configs/public/decisions.yaml không có mục cho khóa này.
 #
 # Bản Production: năm 2019, chạy từng đêm với bảy mô hình (cách C của docs/giao-thuc-2019-v2.md).
 # Từ 27/12/2026, theo quyết định của người làm khóa luận. Trước đó Production chạy thiết kế "Adaptive 6" (chỉ Ridge, train lại khi có

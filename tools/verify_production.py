@@ -123,6 +123,10 @@ CHECKS = [
 ]
 
 
+# Why an update that should have added trees was a new fit (policy.finetune)
+FEW, CORRECTED = "the new days gave too few trees", "a day it had learned was corrected"
+
+
 def close(a, b, tol=TOL):
     if a is None or b is None or (isinstance(a, float) and math.isnan(a)) or (isinstance(b, float) and math.isnan(b)):
         return (a is None or (isinstance(a, float) and math.isnan(a))) and (
@@ -1651,17 +1655,20 @@ class Replay:
         """What a version says about the way it was made, against what the policy asks for."""
         d, n, want = e["det"], self.trees(model), {"update": "fitted again"}
         real = lambda first: [x for x in pd.date_range(first, cutoff - pd.Timedelta(days=1)) if x not in self.imputed]  # noqa: E731
-        few = d.get("because") == "the new days gave too few trees"  # `model` finds out whether they are
-        if n and after:
+        # An update that falls back to a new fit says why, and no other version gives a reason. `model` finds out whether the reason is true.
+        because, due = d.get("because"), bool(n) and (bool(after) or cutoff > self.start)
+        again = due and because in ((FEW, CORRECTED) if after else (FEW,))
+        if again:
+            want["because"] = because
+        elif due and after:
             new = real(self.versions[after]["cutoff"])
-            if not few:
-                want = {"update": "fine-tuned", "continues": after, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
-        elif n and cutoff > self.start and not few:
+            want = {"update": "fine-tuned", "continues": after, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
+        elif due:
             want = {"update": "fine-tuned", "trees_added": n}
-        told = {k: d.get(k) for k in ("update", "continues", "trees_added", "new_days", "new_from", "new_until") if d.get(k) is not None}
+        told = {k: d.get(k) for k in ("update", "because", "continues", "trees_added", "new_days", "new_from", "new_until") if d.get(k) is not None}
         if told != want:
             self.R.fail(CHECKS[9], f"{e['date']}: v{v} says it was made as {told}, expected {want}")
-        self.versions[v]["again"] = want["update"] == "fitted again"
+        self.versions[v].update(again=want["update"] == "fitted again", because=because)
 
     def check_comparison(self, e, T, evs, days, champion, alert, seen):
         """The verdict follows from the scores, and the scores (with --refit) from models trained here. Returns the version that goes on trial."""
@@ -1932,6 +1939,10 @@ class RefitReplay(Replay):
             if version not in self.rf.models and (n := self.trees(v.get("model"))) and v["cutoff"] > self.start:
                 if after := v.get("after"):
                     old, rows = self.model(after), self.rf.train_rows(v["cutoff"])
+                    if v.get("because") == CORRECTED:
+                        if self.unchanged(after, rows):
+                            self.R.fail(CHECKS[15], f"v{version}: fitted again because a day was corrected, but the days that v{after} learned are the same")
+                        return self.rf.model_for(version, spec, v["cutoff"])
                     tuned = more_trees(spec, old, rows[rows.index >= self.versions[after]["cutoff"]], n, self.q)
                     if (tuned is None) != bool(v.get("again")):
                         self.R.fail(CHECKS[15], f"v{version}: stored as {'fitted again' if v.get('again') else 'fine-tuned'}, the new days {'do not ' if tuned is None else ''}give {n} trees")
@@ -1944,6 +1955,13 @@ class RefitReplay(Replay):
         except (KeyError, TypeError, ValueError) as exc:
             self.R.fail(CHECKS[15], f"v{version}: its stored specification cannot be trained ({type(exc).__name__}: {exc})")
             return None
+
+    def unchanged(self, version, rows):
+        """Whether the days this version learned still have the numbers it learned, by the fingerprint the store kept of them.
+        The export has only the last number of each day, so a correction can be told from the fingerprint but not undone."""
+        y = rows["y"][rows.index < self.versions[version]["cutoff"]]
+        text = "".join(f"{day:%Y%m%d}={float(v)!r};" for day, v in y.items())
+        return self.state.get("runs", {}).get(version, {}).get("learned_days") in (None, hashlib.sha256(text.encode()).hexdigest())
 
     def hist(self, T):
         f = self.rf.frame(T - pd.Timedelta(days=1))

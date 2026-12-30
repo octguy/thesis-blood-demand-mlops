@@ -1,6 +1,6 @@
 # Bloodcast học những ngày nào, khi nào cần học lại?
 
-> Tài liệu này mô tả hai cấu hình học lại từ đầu, dùng trong nghiên cứu và trên AWS. Từ 30/12/2026, bản chạy tại máy (`configs/public/ops_zenodo_finetune2019.yaml`) tinh chỉnh LightGBM. Ở các phiên bản đó, `fit_method=fine_tuned`, và `new_from`, `new_until`, `new_days` cho biết những ngày của bước học thêm; `training.csv` vẫn là toàn bộ lịch sử.
+> Tài liệu này mô tả hai cấu hình học lại từ đầu, dùng trong nghiên cứu và trên AWS. Từ 30/12/2026, bản chạy tại máy (`configs/public/ops_zenodo_finetune2019.yaml`) tinh chỉnh LightGBM. Ở các phiên bản đó, `fit_method=fine_tuned` và `trees_added` là số cây học thêm; `training.csv` vẫn là toàn bộ lịch sử. Bản tinh chỉnh theo lịch từ bản đang dùng còn có `continues`, `new_from`, `new_until`, `new_days`, cho biết nó học tiếp từ phiên bản nào và những ngày nào. Bản được chọn trong lần so mô hình không có bốn trường này, vì nó học tiếp từ một bản chỉ dùng để so, không được đăng ký; công cụ kiểm chứng dựng lại chuỗi các bản đó từ dữ liệu.
 
 **Bản đầu của năm 2018 học 702 ngày, bản đầu của năm 2019 học 1.067 ngày.** Trong [diễn tập 2018](../configs/public/ops_zenodo_rehearsal2018.yaml) và [cấu hình Production 2019](../configs/public/ops_zenodo_prod2019.yaml), cả bảy mô hình dùng toàn bộ lịch sử đủ điều kiện và khởi tạo lại khi học. Con số 90 xuất hiện ở hai việc khác nhau. Mức nền cập nhật hằng ngày từ tối đa 90 ngày trước. Lịch học lại cách nhau 90 ngày. Không có bước tiếp tục cập nhật trọng số cũ trong hai cấu hình.
 

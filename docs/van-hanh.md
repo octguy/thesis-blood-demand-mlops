@@ -335,7 +335,7 @@ Gói có mã nguồn của đúng commit đã chạy (`source.git`), không kèm
 
 ## Chạy thử không đụng 2019
 
-Staging là một bản riêng (project, image, cổng, volume), chạy `configs/public/ops_zenodo_rehearsal2018.yaml`: đúng chính sách của Production, chỉ khác năm và tên. `source_nrows: 1096` nên không thể đọc dữ liệu 2019.
+Staging là một bản riêng (project, image, cổng, volume), chạy `configs/public/ops_zenodo_rehearsal2018.yaml`: đúng chính sách của Production trên AWS, chỉ khác năm và tên. Bản mặc định của `./demo` khác thêm một điều: LightGBM được tinh chỉnh. `source_nrows: 1096` nên không thể đọc dữ liệu 2019.
 
 ```bash
 ./demo staging up          # mọi lệnh của ./demo đều dùng được: staging status, staging verify, staging rollback...

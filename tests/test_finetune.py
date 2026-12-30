@@ -100,7 +100,7 @@ def test_the_nights_give_the_forecasts_of_the_backtest_and_each_version_names_th
         assert (new["update"], new["continues"], new["trees_added"], new["new_days"]) == ("fine-tuned", old["version"], TREES, 15)
         params = ctx.registry.client.get_run(ctx.registry.run_metadata[new["version"]]["run_id"]).data.params
         assert (params["update"], params["continues"], params["trees_added"]) == ("fine-tuned", old["version"], str(TREES))
-        assert params.get("fit_method", "fine_tuned") == "fine_tuned"  # never also "from_scratch"
+        assert params.get("fit_method", "fine_tuned") == "fine_tuned"  # never also "from_scratch"; private data records no such thing
     sizes = [ctx.registry.model(d["version"]).inner.members[0].model.booster_.num_trees() for _, _, d in trained]
     assert sizes == [10 + TREES * i for i in range(4)]
     args = (ctx.frame, model_spec(ctx), str(START.date()), 15, str(day(45).date()))
@@ -160,6 +160,28 @@ def test_the_checker_refuses_a_false_word_about_an_update(history, monkeypatch, 
     for where, new in (("calendar", {"update": "fitted again"}), ("calendar", {"new_days": 9999}), ("calendar", {"continues": "1"}), ("alert", {"trees_added": 9999}), ("alert", {"update": "fitted again", "because": "the new days gave too few trees", "trees_added": None}), ("alert", {"as_of": str(day(3).date())})):
         status, told = check(changed(history, tmp_path, "model_events", edit(where, **new)), monkeypatch, capsys, *(["--refit"] if "because" in new else []))
         assert status == 1 and told[verify.CHECKS[15 if "because" in new else 9]][0] == "FAIL", new
+    few, corrected = "the new days gave too few trees", "a day it had learned was corrected"
+    assert (few, corrected) == (verify.FEW, verify.CORRECTED) == (policies.FEW, corrected)
+    for where, reason in (("alert", corrected), ("alert", few), ("calendar", corrected), ("calendar", few), ("calendar", "another reason")):  # trees were added all the same
+        status, told = check(changed(history, tmp_path, "model_events", edit(where, because=reason)), monkeypatch, capsys)
+        assert status == 1 and told[verify.CHECKS[9]][0] == "FAIL", (where, reason)
+
+
+@pytest.mark.parametrize("history", ["fine-tuned"], indirect=True)
+def test_the_checker_asks_the_fingerprint_whether_a_day_was_corrected(history, monkeypatch, capsys, tmp_path):  # noqa: F811
+    def edit(frame):
+        frame = frame.copy()
+        row = frame.index[(frame["event"] == "train") & frame["details"].str.contains("continues")][0]
+        old = json.loads(frame.loc[row, "details"])
+        gone = ("continues", "trees_added", "new_days", "new_from", "new_until")
+        frame.loc[row, "details"] = json.dumps({**{k: v for k, v in old.items() if k not in gone}, "update": "fitted again", "because": verify.CORRECTED})
+        return frame
+    export = changed(history, tmp_path, "model_events", edit)
+    status, told = check(export, monkeypatch, capsys, "--refit")
+    assert status == 1 and told[verify.CHECKS[9]][0] == "PASS" and "are the same" in told[verify.CHECKS[15]][1]
+    monkeypatch.setattr(verify.RefitReplay, "unchanged", lambda *_: False)  # as if a day had been corrected: the reason stands,
+    status, told = check(export, monkeypatch, capsys, "--refit")
+    assert status == 1 and "away from v4, retrained models give" in told[verify.CHECKS[15]][1]  # and its forecasts still do not fit a new fit
 
 
 def test_a_corrected_day_or_too_few_days_lead_to_a_fit_from_nothing(lightgbm_in_use):
