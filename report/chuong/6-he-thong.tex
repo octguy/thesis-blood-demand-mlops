@@ -57,14 +57,14 @@ Hình~\ref{fig:kientruc} trình bày các thành phần và luồng dữ liệu.
 \begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{../docs/figures/2026-12-28-fig-mlops-architecture.pdf}
 \caption{Kiến trúc tổng thể của Bloodcast, bản tại máy và bản trên AWS}\label{fig:kientruc}\nguon{\tutao}\end{figure}
 
-Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Theo quy ước của nhóm phát triển, thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi con số trong bảy tệp cấu hình chính, gồm cấu hình trên AWS, có một mục ghi căn cứ; công cụ kiểm tra báo lỗi khi con số bị đổi mà căn cứ chưa được cập nhật.
+Mã nguồn được tổ chức theo trách nhiệm như ở Bảng~\ref{tab:kho}. Theo quy ước của nhóm phát triển, thay đổi được gửi qua yêu cầu hợp nhất (pull request) để các kiểm tra tự động chạy trước khi gộp vào nhánh chính. Mỗi con số trong bảy tệp cấu hình chính, gồm cấu hình trên AWS, có một mục ghi căn cứ. Công cụ kiểm tra báo lỗi nếu thiếu mục này hoặc nếu giá trị dùng để so sánh khác với giá trị đã ghi.
 
 \begin{table}[!htb]\caption{Tổ chức kho mã nguồn}\label{tab:kho}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{4.3cm} Y@{}}\toprule
 Thư mục & Nội dung\\\midrule
 \code{src/bloodcast} & Đọc dữ liệu, tạo đặc trưng, mô hình, đánh giá, API và giao diện\\
 \code{src/bloodcast/ops} & Vòng lặp hằng đêm, cảnh báo, cập nhật mô hình, kho vận hành\\
-\code{configs/public} & Cấu hình nghiên cứu, Production và căn cứ của từng giá trị\\
+\code{configs/public} & Cấu hình nghiên cứu, Production và căn cứ của các con số\\
 \code{tools}, \code{tests} & Chương trình thực nghiệm, kiểm chứng độc lập và kiểm thử\\
 \code{docker}, \code{infra/ecs} & Ảnh container, bảng Grafana, hạ tầng AWS bằng Terraform\\
 \code{.github/workflows} & Quy trình kiểm tra, đóng gói và triển khai\\\bottomrule

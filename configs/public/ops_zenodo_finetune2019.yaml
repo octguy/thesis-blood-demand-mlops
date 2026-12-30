@@ -7,8 +7,8 @@
 # Từ 27/12/2026, theo quyết định của người làm khóa luận. Trước đó Production chạy thiết kế "Adaptive 6" (chỉ Ridge, train lại khi có
 # cảnh báo hoặc mỗi 90 ngày); thiết kế đó nay chỉ còn trong git (commit 6a2819f) và báo cáo ngày 20/12/2026.
 #
-# Căn cứ của từng con số dùng chung với ops_zenodo_prod2019.yaml: configs/public/decisions.yaml; bản dễ đọc: docs/so-can-cu.md. Các con số chung này không chọn gì mới:
-# tests/test_operations.py đọc lại chúng ở ops_zenodo_prod2019.yaml từ kết quả nghiên cứu (reports/thesis_study/), theo đúng cách tools/run_policy_study.py đọc, và báo lỗi khi khác.
+# Căn cứ của từng con số dùng chung với ops_zenodo_prod2019.yaml: configs/public/decisions.yaml; bản dễ đọc: docs/so-can-cu.md.
+# tests/test_operations.py đối chiếu các thông số của cách C trong ops_zenodo_prod2019.yaml với cấu hình do tools/run_policy_study.py tạo.
 #
 # Nói thẳng về năm 2019 và về lựa chọn này:
 # - Mọi thông số được CHỌN trên năm 2017 và 2018. Không chỉnh bất cứ thứ gì theo kết quả 2019.
