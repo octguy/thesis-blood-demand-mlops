@@ -48,7 +48,7 @@ def read(folder: Path) -> dict:
     f = pd.DataFrame({"low": f["served_lower"].fillna(f["lower"]), "middle": f["forecast"], "high": f["served_upper"].fillna(f["upper"])}).astype(float)
     shown = {1: f} | {d: pd.DataFrame({t: [p[str(d)].get(k, np.nan) for k in ("lower", "total", "upper")] for t, p in plans.items()}, index=["low", "middle", "high"]).T.astype(float) / d for d in DAYS[1:]}
     raw = pd.DataFrame({"low": f0["lower"], "middle": f0["forecast"], "high": f0["upper"]}).astype(float)
-    return {"shown": shown, "raw": raw, "nights": nights, "alerts": alerts, "events": events, "state": state, "failed": sum(bool(p[str(d)].get("failed")) for p in plans.values() for d in DAYS[1:])}
+    return {"shown": shown, "raw": raw, "nights": nights, "versions": f0["model_version"].astype(str), "alerts": alerts, "events": events, "state": state, "failed": sum(bool(p[str(d)].get("failed")) for p in plans.values() for d in DAYS[1:])}
 
 
 def mean_of(y: pd.Series, days: int) -> pd.Series:
