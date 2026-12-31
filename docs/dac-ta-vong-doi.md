@@ -107,6 +107,21 @@ Hai chuỗi giao thông cùng chịu một biến cố, nên câu hỏi 3 chỉ 
 
 Cùng 14 phép và cách tính, Holm riêng; giai đoạn chấm được ghi vào thư mục nội bộ trước khi chạy. Mỗi phép chỉ nêu "giảm rõ", "tăng rõ" hoặc "chưa đủ bằng chứng". Không nêu con số, ngày tháng, tên mô hình hay số lần thay, và không quy khác biệt cho loại chế phẩm.
 
+### 3.4 Ba thước đo mô tả: thích nghi nhanh đến đâu, quyết định có giúp không, để lại bao nhiêu việc cho người
+
+Đặt ra ngày 31/12/2026, trước khi mở điểm số nào. Cả ba chỉ mô tả, không có giá trị p và không dùng chữ "rõ".
+
+**Tốc độ thích nghi.** Chỉ đo nơi biết ngày thay đổi từ bên ngoài: thứ Hai của tuần có lệnh ở nhà năm 2020, tức 16/03/2020 với xe buýt và tàu Chicago, 23/03/2020 với điện nước Anh.
+Đếm số ngày từ đó đến: cảnh báo đầu tiên người thấy; hành động đầu tiên của hệ thống (thử cập nhật hoặc so mô hình); bản mới đầu tiên vào dùng; và khi sai số hết cao, tức trung bình 28 ngày,
+sau khi đã vượt mức *sai số cao* ở mục 1, xuống lại bằng hoặc dưới mức đó. Đo cho S2, B và C. Chưa xảy ra đến hết 2022 thì ghi "chưa". Vì sai số tính trên 28 ngày, con số cuối luôn trễ hơn thực tế vài tuần.
+
+**Quyết định có giúp không.** Với mỗi quyết định tự động của dự báo ngày mai ở mức B và C: lấy phương án được chọn và phương án bị bỏ, để nguyên cả hai, cùng dự báo 28 ngày được chấm tiếp theo.
+Bốn loại: bản cập nhật được dùng, bản cập nhật bị giữ lại (dựng lại đúng bản đó), mô hình được thay, mô hình không được thay sau khi chạy thử. So bằng pinball của khoảng gốc. Báo cáo số quyết định, số lần
+phương án được chọn tốt hơn, và mức chênh trung bình theo phần trăm. Quyết định có dưới 14 ngày theo sau thì không tính. Đây là thông tin chỉ có sau này; hệ thống không dùng nó.
+
+**Việc để lại cho người.** Mỗi năm: số lần hệ thống dừng để hỏi; số cảnh báo mới theo loại; tỷ lệ đêm có ít nhất một cảnh báo đang mở; số lần hệ thống tự cập nhật hoặc đổi mô hình mà người nên xem lại.
+Trên các năm giả lập không có thay đổi (điểm 9), mọi hành động đều là báo nhầm. Không đo được nhân viên phản ứng nhanh hay đúng đến đâu, vì chưa thử với người dùng thật.
+
 ## 4. Danh sách nghiệm thu
 
 1. Mỗi lượt so ghi đúng một lý do (a), (b) hoặc (c). Không lượt nào do lịch.
@@ -161,3 +176,4 @@ Ghi ngày 31/12/2026, sau khi đọc code và chạy kiểm thử trên dữ li�
 | Trường hợp (c) chỉ tính là V gọi (1.1) | K và T chưa được làm gì đêm đó, nên K không phải nghỉ 84 ngày |
 | Yêu cầu của kỳ 7 và 30 ngày: gộp, chờ, bỏ và giữ khi lỗi (1.4) | Bản đầu chưa nói rõ, và một yêu cầu bị mất có thể để mô hình 30 ngày sai đến kỳ lịch sau |
 | Không khuyến nghị mức nào (3.1) | Quy tắc chọn mức được thêm rồi bỏ trong ngày, trước khi mở bất kỳ điểm số nào: bài toán quá hẹp để rút ra cách vận hành tốt nhất. Các phép so và thống kê giữ nguyên |
+| Thêm ba thước đo mô tả (3.4) | Khóa luận trả lời hệ thống thích nghi được gì, không được gì, và phần nào vẫn cần người. Các phép so ở 3.1–3.3 không đo tốc độ, chất lượng từng quyết định hay công sức của người |

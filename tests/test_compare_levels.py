@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from compare_levels import closer, compare, holm, mean_of, means, same_weekdays, scored
+from judge_decisions import outcome
+from compare_levels import adaptation, closer, compare, holm, mean_of, means, same_weekdays, scored, workload
 
 
 @pytest.mark.parametrize("days", [1, 7, 30])
@@ -51,3 +52,33 @@ def test_coverage_is_held_against_the_target_in_each_run():
     assert good["in_every_run"] and good["low"] > 0
     apart = closer([(pd.Series([1.0] * 9 + [0.0]), pd.Series([1.0] * 8 + [0.0] * 2)), (pd.Series([1.0] * 7 + [0.0] * 3), pd.Series([1.0] * 8 + [0.0] * 2))], 2)
     assert not apart["in_every_run"] and apart["closer_by"] == pytest.approx(-0.1)  # 90 % and 70 % are not 80 % on average
+
+
+def test_the_days_until_the_system_adapts_are_counted_from_the_change():
+    index = pd.date_range("2019-06-01", "2021-12-31")
+    y = pd.Series(100.0, index)
+    y["2020-03-16":] = 40.0
+    level = pd.Series(100.0, index)
+    level["2020-05-15":] = 40.0  # this model follows sixty days later
+    raw = pd.DataFrame({"low": level - 5, "middle": level, "high": level + 5}).loc["2020-01-01":]
+    events = [{"event": "train", "date": "2020-01-01", "reason": "initial"}, {"event": "comparison", "date": "2020-04-10"}, {"event": "train", "date": "2020-04-10", "role": "challenger (shadow)", "reason": "alert"},
+              {"event": "promote", "date": "2020-05-15", "challenger_pinball": 1.0}]
+    nights = {d: ["error_too_high"] if d >= pd.Timestamp("2020-03-30") else [] for d in raw.index}
+    got = adaptation("x", "C", {"raw": raw, "events": events, "nights": nights, "state": {"error_limit": 0.05}}, y, "2020-03-16")
+    assert (got["first alert"], got["first action"], got["new version in use"]) == (14, 25, 60)
+    assert got["error high"] < 14 and 60 < got["error no longer high"] <= 60 + 28
+    calm = adaptation("x", "B", {"raw": raw.assign(low=y - 5, middle=y, high=y + 5), "events": events[:1], "nights": {}, "state": {"error_limit": 0.05}}, y, "2020-03-16")
+    assert calm["first action"] is calm["error high"] is calm["error no longer high"] is None
+
+
+def test_what_is_left_for_people_is_counted_per_year():
+    days = pd.date_range("2018-01-01", periods=730)
+    h = {"nights": {d: ["upper_misses"] if k < 73 else [] for k, d in enumerate(days)}, "alerts": [{"rule": "upper_misses"}] * 4, "events": [{"event": "value_confirmed"}] * 6 + [{"event": "train", "role": "champion"}, {"event": "train", "reason": "initial"}]}
+    got = workload("x", h)
+    assert (got["asked"], got["new alert upper_misses"], got["nights with an open alert"], got["models changed by itself"]) == (3, 2, 0.1, 0.5)
+
+
+def test_a_decision_is_judged_by_what_was_chosen():
+    good, bad = np.ones(28), np.full(28, 2.0)
+    assert outcome("update used", good, bad)["better_percent"] == 50 and outcome("model kept", good, bad)["better_percent"] == -100
+    assert outcome("update refused", bad, good)["chosen_was_better"] and not outcome("model replaced", bad, good)["chosen_was_better"]

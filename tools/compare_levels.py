@@ -42,10 +42,13 @@ def read(folder: Path) -> dict:
         plans = {pd.Timestamp(r["forecast_date"]): json.loads(r["outlook"])["periods"] for r in store.query("SELECT forecast_date, outlook FROM night_details WHERE outlook IS NOT NULL")}
         events = [{**json.loads(r["details"]), "date": r["date"], "event": r["event"], "version": r["model_version"]} for r in store.query("SELECT * FROM model_events ORDER BY rowid")]
         state = store.get_state()
-    f = rows.set_index(pd.DatetimeIndex(rows["target_date"]))
+        nights = {pd.Timestamp(r["forecast_date"]): [a["rule"] for a in json.loads(r["incidents"])] for r in store.query("SELECT forecast_date, incidents FROM incident_history ORDER BY forecast_date")}
+        alerts = store.query("SELECT date, rule FROM alerts ORDER BY rowid")
+    f = f0 = rows.set_index(pd.DatetimeIndex(rows["target_date"]))
     f = pd.DataFrame({"low": f["served_lower"].fillna(f["lower"]), "middle": f["forecast"], "high": f["served_upper"].fillna(f["upper"])}).astype(float)
     shown = {1: f} | {d: pd.DataFrame({t: [p[str(d)].get(k, np.nan) for k in ("lower", "total", "upper")] for t, p in plans.items()}, index=["low", "middle", "high"]).T.astype(float) / d for d in DAYS[1:]}
-    return {"shown": shown, "events": events, "state": state, "failed": sum(bool(p[str(d)].get("failed")) for p in plans.values() for d in DAYS[1:])}
+    raw = pd.DataFrame({"low": f0["lower"], "middle": f0["forecast"], "high": f0["upper"]}).astype(float)
+    return {"shown": shown, "raw": raw, "nights": nights, "alerts": alerts, "events": events, "state": state, "failed": sum(bool(p[str(d)].get("failed")) for p in plans.values() for d in DAYS[1:])}
 
 
 def mean_of(y: pd.Series, days: int) -> pd.Series:
@@ -137,6 +140,34 @@ def activity(name: str, h: dict) -> list[dict]:
     return rows
 
 
+CHANGED = {"cta_bus": "2020-03-16", "cta_rail": "2020-03-16", "gb_power": "2020-03-23"}  # the Monday of the week of the order to stay at home
+ACTS = ("signal", "comparison", "update_refused")
+
+
+def adaptation(name: str, level: str, h: dict, y: pd.Series, since: str) -> dict:
+    """Days from a change whose date is known from outside to what the system did about it. Part 3.4 of the specification."""
+    begins = pd.Timestamp(since)
+    after = lambda days: next(((d - begins).days for d in sorted(days) if d >= begins), None)  # noqa: E731
+    used = [pd.Timestamp(e["date"]) for e in h["events"] if (e["event"] == "train" and e.get("role") == "champion") or (e["event"] == "promote" and "challenger_pinball" in e)]
+    acted = [pd.Timestamp(e["date"]) for e in h["events"] if e["event"] in ACTS or (e["event"] == "train" and e.get("reason") != "initial")]
+    usual = y.shift(1).rolling(90, min_periods=28).mean()
+    error = (scored(y, h["raw"])["pinball"] / usual).dropna().rolling(28).mean()
+    over = error.loc[begins:] > h["state"]["error_limit"]
+    high = over.index[over.to_numpy()]
+    calm = error.loc[high[0]:].index[~over.loc[high[0]:].to_numpy()] if len(high) else []
+    return {"series": name, "level": level, "change": since, "first alert": after([d for d, rules in h["nights"].items() if rules]), "first action": after(acted), "new version in use": after(used),
+            "error high": after(high), "error no longer high": after(calm), "highest error against the limit": float(error.loc[begins:begins + 365 * DAY].max() / h["state"]["error_limit"])}
+
+
+def workload(name: str, h: dict) -> dict:
+    """What a run left for people to do or to look at, per year of 365 nights."""
+    n, seen = len(h["nights"]), Counter(e["event"] for e in h["events"])
+    year, new = 365 / n, Counter(a["rule"] for a in h["alerts"])
+    changed = sum((e["event"] == "train" and e.get("role") == "champion") or (e["event"] == "promote" and "challenger_pinball" in e) for e in h["events"])
+    return {"run": name, "nights": n, "asked": seen["value_confirmed"] * year, "nights with an open alert": sum(bool(r) for r in h["nights"].values()) / n, "models changed by itself": changed * year,
+            **{f"new alert {r}": new[r] * year for r in ("upper_misses", "lower_misses", "error_too_high", "coverage_too_low", "demand_drift")}}
+
+
 def first_models(name: str, h: dict) -> list[dict]:
     return [{"run": name, "forecast": k, "model": m["model"], "first_day": m.get("first_day"), "last_day": m.get("last_day")} for k, m in h["state"]["starting_models"].items()]
 
@@ -151,7 +182,7 @@ def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, 
     """The 14 main comparisons of one product: four steps for each horizon, and the own model against the same weekdays for 7 and 30 days.
     `folders`: name of a run -> level -> its folder. `spans`: name of a run -> its first and last day."""
     runs = {(year, level): read(path) for year, at in folders.items() for level, path in at.items()}
-    gains, scores, acts, starts, yearly, inside = {}, [], [], [], [], []
+    gains, scores, acts, starts, yearly, inside, work = {}, [], [], [], [], [], []
     for year, (first, last) in spans.items():
         real = y.loc[:last]  # a period that ends after the run is not over
         for days in DAYS:
@@ -170,17 +201,18 @@ def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, 
                 yearly.append({"days": days, "new": new, "old": old, "year": year, **compare([gain], BLOCKS[days])})
         for level in LEVELS:
             acts += activity(f"{year}-{level}", runs[year, level])
+            work.append(workload(f"{year}-{level}", runs[year, level]))
             starts += first_models(f"{year}-{level}", runs[year, level])
     main = holm(pd.DataFrame([{"days": d, "new": new, "old": old, **compare(parts, BLOCKS[d])} for (d, new, old), parts in gains.items()]))
     assert len(main) == 14
-    return {"levels_main": main, "levels_coverage": pd.DataFrame([{"run": k, **closer([pair], BLOCKS[1])} for k, pair in zip(spans, inside)] + [{"run": "mean", **closer(inside, BLOCKS[1])}]), "levels_by_year": pd.DataFrame(yearly), "levels_scores": pd.DataFrame(scores), "levels_activity": pd.DataFrame(acts), "levels_first_models": pd.DataFrame(starts)}
+    return {"levels_main": main, "levels_coverage": pd.DataFrame([{"run": k, **closer([pair], BLOCKS[1])} for k, pair in zip(spans, inside)] + [{"run": "mean", **closer(inside, BLOCKS[1])}]), "levels_by_year": pd.DataFrame(yearly), "levels_scores": pd.DataFrame(scores), "levels_activity": pd.DataFrame(acts), "levels_workload": pd.DataFrame(work), "levels_first_models": pd.DataFrame(starts)}
 
 
 def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
     """The 12 main comparisons on demand that changed: level C against four others on three series, tomorrow only. The rest is described."""
     old = pd.read_csv(daily, parse_dates=["date"]).set_index(["series", "way", "date"])["pinball"]
     ways = {"M-year, adjusted": "chosen every year", "quarterly choice, adjusted": "chosen every quarter", "4 same weekdays": "4 same weekdays"}
-    main, scores, acts, starts, parts = [], [], [], [], {"2018-2022": slice("2018", "2022"), "2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022"), **{str(k): slice(str(k), str(k)) for k in range(2018, 2023)}}
+    main, scores, acts, starts, work, speed, parts = [], [], [], [], [], [], {"2018-2022": slice("2018", "2022"), "2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022"), **{str(k): slice(str(k), str(k)) for k in range(2018, 2023)}}
     for name in ("cta_bus", "cta_rail", "gb_power"):
         y = pd.read_csv(home / "data" / f"{name}.csv", index_col="date", parse_dates=True)["total"]
         scale, runs = 100 / 65.33, {level: read(home / f"{name}-{level}") for level in LEVELS}
@@ -205,10 +237,12 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
                     scores += [{"part": f"{name} {part}", "way": said, "days": 1, "periods": len(made[said].loc[span]), "pinball": made[said].loc[span, "pinball"].mean() * scale} for said in ways.values()]
         for level in LEVELS:
             acts += activity(f"{name}-{level}", runs[level])
+            work.append(workload(f"{name}-{level}", runs[level]))
+            speed += [adaptation(name, level, runs[level], y, CHANGED[name])] if level != "S1" else []
             starts += first_models(f"{name}-{level}", runs[level])
     main = holm(pd.DataFrame(main))
     assert len(main) == 12
-    return {"changed_main": main, "changed_scores": pd.DataFrame(scores), "changed_activity": pd.DataFrame(acts), "changed_first_models": pd.DataFrame(starts)}
+    return {"changed_main": main, "changed_scores": pd.DataFrame(scores), "changed_activity": pd.DataFrame(acts), "changed_workload": pd.DataFrame(work), "changed_adaptation": pd.DataFrame(speed), "changed_first_models": pd.DataFrame(starts)}
 
 
 def platelets(csv: Path) -> pd.Series:
