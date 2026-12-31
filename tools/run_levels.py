@@ -25,7 +25,6 @@ os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 import argparse
 import copy
-import hashlib
 import logging
 import time
 from pathlib import Path
@@ -130,44 +129,66 @@ def private(home: Path, file: Path, levels: list[str]) -> None:
         place(home, level, at(ops, level), {"source": given["source"], "features": features})
 
 
-def lighten() -> None:
-    """Leave out what costs time and changes no forecast: the copy that DVC keeps of the data of each night, and MLflow's list of the
-    packages of each version. The hash of the data is still recorded. A night of such a run cannot be rebuilt from its folder alone."""
-    import mlflow
+def answer(config: str, stop: Exception, answered: list[str]) -> None:
+    """What a person would say in such a replay: an unusual total is what the published file has, a day without a number is unknown."""
+    from bloodcast.ops import entry, policies
 
-    from bloodcast.ops import received
-
-    received.add_version = lambda home, path, sha256, cache=None: {"dvc_md5": hashlib.md5(Path(path).read_bytes()).hexdigest(), "size": Path(path).stat().st_size, "sha256": sha256, "file": "received.csv"}
-    mlflow.utils.environment._infer_requirements = lambda *a, **k: ["mlflow"]
+    if str(stop) in answered:  # the answer changed nothing
+        raise stop
+    answered.append(str(stop))
+    if isinstance(stop, policies.UnusualValue):
+        entry.confirm(config, stop.day, by=BY)
+    else:
+        for day in stop.days:
+            entry.save(config, day.date(), unknown=True, by=BY)
 
 
 def run(folder: Path, until: str | None, light: bool = False) -> None:
     """Every night that is still missing."""
     from bloodcast import flows
-    from bloodcast.ops import entry, policies
-
-    if light:
-        lighten()
+    from bloodcast.ops import policies
 
     logging.getLogger().setLevel(logging.WARNING)
     config, began, answered = str(folder / "ops.yaml"), time.monotonic(), []
+    until = until or read(config)["simulation"]["end"]
+    if light:
+        import mlflow
+
+        mlflow.utils.environment._infer_requirements = lambda *a, **k: ["mlflow"]  # MLflow would list the packages of every version
     if not (folder / "started").exists():
         flows.bootstrap_flow(config=config)
         (folder / "started").touch()
-    while True:
+    if light:
+        in_one_session(config, until, answered)
+    while not light:
         try:
-            flows.nightly_flow(config=config, mode="replay", until=until or read(config)["simulation"]["end"])
+            flows.nightly_flow(config=config, mode="replay", until=until)
             break
         except (policies.UnusualValue, policies.UnknownDays) as stop:
-            if str(stop) in answered:  # the answer changed nothing
-                raise
-            answered.append(str(stop))
-            if isinstance(stop, policies.UnusualValue):
-                entry.confirm(config, stop.day, by=BY)
-            else:
-                for day in stop.days:
-                    entry.save(config, day.date(), unknown=True, by=BY)
+            answer(config, stop, answered)
     print(f"{folder.name}: done, {len(answered)} answers, {time.monotonic() - began:.0f} s", flush=True)
+
+
+def in_one_session(config: str, until: str, answered: list[str]) -> None:
+    """The same nights without reading everything again before each of them: the loop (ops/daily.run_day) with one open context. It uses only
+    days before the night, as tests/test_config_driven.py and tests/test_lifecycle.py show. No copy of the data of each night is kept and MLflow
+    hears of no daily score, so a night of such a run cannot be rebuilt from its folder alone. Forecasts and decisions are the same."""
+    from bloodcast.ops import policies
+    from bloodcast.ops.daily import load_context, run_day
+
+    ctx = load_context(config)
+    ctx.defer_outcomes = True
+    try:
+        last = ctx.store.get_state()["last_run_day"]
+        for T in pd.date_range(ctx.store.get_state()["ops_start"] if last is None else pd.Timestamp(last) + pd.Timedelta(days=1), until):
+            while True:
+                try:
+                    run_day(ctx, T)
+                    break
+                except (policies.UnusualValue, policies.UnknownDays) as stop:
+                    answer(config, stop, answered)
+    finally:
+        ctx.store.close()
 
 
 def main() -> None:
@@ -181,7 +202,7 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("folder", type=Path)
     r.add_argument("--until")
-    r.add_argument("--light", action="store_true", help="for long studies: keep no copy of the data of each night")
+    r.add_argument("--light", action="store_true", help="for long studies: one open session, no copy of the data of each night")
     a = ap.parse_args()
     if a.what == "run":
         run(a.folder.resolve(), a.until, a.light)
