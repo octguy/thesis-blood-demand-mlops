@@ -2660,7 +2660,7 @@ class Horizon:
             if self.trial:
                 want["trial"] = dict(periods=len(self.trial["pairs"]), **{k: self.trial[k] for k in ("model", "version", "since")})
             compare_record(r.R, 23, f"{ts} {name}", period, want)
-        expected = dict(self.active, previous=self.previous, trial=self.trial, issued=self.issued, log=self.log[-60:],
+        expected = dict(self.active, days=n, previous=self.previous, trial=self.trial, issued=self.issued, log=self.log[-60:],
                         decisions=self.decisions[-60:], losses=self.losses[-365:], reference=self.reference, compared=self.compared)
         compare_record(r.R, 23, f"state.horizons_in_use.{name}", self.stored, expected)
 
