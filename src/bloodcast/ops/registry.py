@@ -216,10 +216,13 @@ class Registry:
         datasets=(),
         labels: dict | None = None,
         fitted: tuple | None = None,
+        experiment_id: str | None = None,
+        about: str = "Dự báo nhu cầu của ngày mai. `@champion` là bản đang dùng, `@challenger` là bản đang chạy thử.",
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới.
         `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký.
-        `fitted`: (model đã tinh chỉnh từ bản trước, số giây đã mất), xem ops/policies.py; không có thì học lại từ đầu trên `train`."""
+        `fitted`: (model đã tinh chỉnh từ bản trước, số giây đã mất), xem ops/policies.py; không có thì học lại từ đầu trên `train`.
+        `experiment_id`: thí nghiệm khác thí nghiệm đang mở; `about`: mô tả của registered model."""
         if not FeatureModel.__module__.startswith("bloodcast."):
             # The model is pickled under this name; outside this process nobody could load it.
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
@@ -237,7 +240,7 @@ class Registry:
         given = {DAY: day, **({"compared_with": shown_version(against)} if against else {}),
                  **({"evaluation_run": evaluation} if evaluation else {}), **given}
         with mlflow.start_run(
-            run_name=run_name(day, "", "not registered"),
+            experiment_id=experiment_id, run_name=run_name(day, "", "not registered"),
             nested=mlflow.active_run() is not None,
             tags={**development.tags(), "mlflow.note.content": note, **(labels or {})},
         ) as run:
@@ -305,9 +308,7 @@ class Registry:
         if not self.client.get_registered_model(self.name).description:
             self.client.update_registered_model(
                 self.name,
-                description=(
-                    "Dự báo nhu cầu của ngày mai. `@champion` là bản đang dùng, `@challenger` là bản đang chạy thử."
-                ),
+                description=about,
             )
         # What it was trained on is in the parameters of its run. For public data, ops/records.py says more after the night.
         self.client.update_model_version(self.name, version, description=note)

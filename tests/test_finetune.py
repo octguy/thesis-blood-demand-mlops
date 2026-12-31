@@ -43,7 +43,7 @@ def test_the_old_trees_stay_and_only_the_new_days_are_learned(table):
     loss = lambda m: np.abs(m.predict(new)[:, 1] - new["y"]).mean()  # noqa: E731
     assert loss(tuned) < loss(old)
     assert finetuned(old, new[:39], TREES) is None and finetuned(old, new[:0], TREES) is None  # 20 days in each leaf: nothing to split
-    with pytest.raises(ValueError, match="Only LightGBM"):
+    with pytest.raises(ValueError, match="Only a model of trees"):
         finetuned(make_model(quantile_model_spec({**SPEC, "kind": "quantile_regression", "params": {"alpha": 0.1}}, Q)).fit(table), new, TREES)
 
 
@@ -53,10 +53,10 @@ def config(make, kind="pool", **more):  # noqa: F811
     return {**ops, "policy": {**ops["policy"], **more}}
 
 
-def test_only_lightgbm_can_be_fine_tuned_and_the_trees_are_never_guessed(make):  # noqa: F811
+def test_only_a_model_of_trees_can_be_fine_tuned_and_the_trees_are_never_guessed(make):  # noqa: F811
     ops = config(make, finetune={"lightgbm": 10})
     policies.check(ops)
-    for wrong in ({}, {"xgboost": 10}, {"another": 10}, {"lightgbm": 0}, {"lightgbm": 1.5}, {"lightgbm": True}, {"lightgbm": None}):
+    for wrong in ({}, {"quantile_regression": 10}, {"another": 10}, {"lightgbm": 0}, {"lightgbm": 1.5}, {"lightgbm": True}, {"lightgbm": None}):
         with pytest.raises(ValueError, match="finetune"):
             policies.check({**ops, "policy": {**ops["policy"], "finetune": wrong}})
     with pytest.raises(ValueError, match="unknown"):

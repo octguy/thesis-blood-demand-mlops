@@ -45,7 +45,7 @@ from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame, source_identity
 from ..privacy import check_output_dir, check_store_url, check_tracking_uri, is_private
-from ..reliability import said
+from ..reliability import said, whole_bags
 from ..run_tags import HIDDEN, VERSION
 from ..tracking import (
     FINISHED,
@@ -472,6 +472,10 @@ def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
     decisions.refresh(ctx)
     if aliases_changed:
         publish_aliases(ctx)
+    if ctx.ops.get("horizons"):
+        from . import longer
+
+        longer.publish_aliases(ctx)
     if not ctx.defer_outcomes:
         flush_run_outcomes(ctx)
 
@@ -506,6 +510,10 @@ def load_context(
         from . import policies
 
         policies.check(ops)
+    if ops.get("horizons"):
+        from . import longer
+
+        longer.check(ops)
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
@@ -600,6 +608,9 @@ def load_context(
             )
         except (mlflow.exceptions.MlflowException, OSError):  # each night then reports its missing traces
             logging.getLogger(__name__).warning("Forecast traces have no destination on MLflow", exc_info=True)
+    from . import starting
+
+    starting.recall(ops, store.get_state())
     if sync_aliases:
         publish_aliases(ctx)
         flush_run_outcomes(ctx)
@@ -633,6 +644,7 @@ def _backtest(
         exclude_train=ctx.imputed,
         capture=capture,
         finetune=((ctx.ops.get("policy") or {}).get("finetune") or {}).get((model_cfg or ctx.ops["model"]).get("name")),
+        window=training_window(ctx.ops),
     )
     return out[~out.index.isin(list(ctx.imputed))]
 
@@ -644,12 +656,19 @@ def _coverage(ctx: Context, preds: pd.DataFrame) -> float:
     )
 
 
+def training_window(ops: dict) -> int | None:
+    """How many of the last days a model learns from. None: all of them."""
+    window = (ops.get("policy") or {}).get("training_window", "all")
+    return None if window == "all" else window
+
+
 def _train(ctx: Context, before) -> pd.DataFrame:
-    """Dữ liệu train: mọi ngày trước `before`, có y, không phải ngày được điền."""
-    f = ctx.frame
-    return f[
-        (f.index < pd.Timestamp(before)) & ~f.index.isin(list(ctx.imputed))
-    ].dropna(subset=["y"])
+    """Dữ liệu train: các ngày trước `before` có y, không phải ngày được điền; toàn bộ, hoặc chỉ `policy.training_window` ngày gần nhất."""
+    f, before = ctx.frame, pd.Timestamp(before)
+    keep = (f.index < before) & ~f.index.isin(list(ctx.imputed))
+    if window := training_window(ctx.ops):
+        keep &= f.index >= before - pd.Timedelta(days=window)
+    return f[keep].dropna(subset=["y"])
 
 
 def _abandoned_before(ctx: Context, version: str) -> list[dict]:
@@ -812,6 +831,10 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         policies.check(ctx.ops, start)
     if start > ctx.frame.index[-1]:  # the days right before operation have no number: missing days like any other
         _wait_no_longer(ctx, start)
+    if policy and (policy.get("starting_model") or ctx.ops.get("horizons")):
+        from . import starting
+
+        starting.choose(ctx, start)
     retraining = policy or ctx.ops["retraining"]
     iv = ctx.ops["initial_validation"]
     began = time.perf_counter()
@@ -963,6 +986,10 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             **cal_state,
         }
     )
+    if ctx.ops.get("horizons"):
+        from . import longer
+
+        longer.bootstrap(ctx, start)
     received.remember(ctx.store, received.day_digests(ctx.data), None)
     _commit(ctx, aliases_changed=True)
     return summary
@@ -1394,11 +1421,12 @@ def _run_day(ctx: Context, T) -> dict:
             cal_state["challenger"] = _challenger_calibration(ctx, cand, target_alpha)
         last_train = T
 
+    update_reason = None
     if ctx.ops.get("policy") and not paused:
         now = policies.step(ctx, T, policies.InUse(champion, champion_spec, champion_trained_until, challenger,
                                                    challenger_spec, shadow_start, shadow_scores, cal_state), incidents, target_alpha)
         champion, champion_spec, champion_trained_until = now.champion, now.champion_spec, now.trained_until
-        challenger, challenger_spec = now.challenger, now.challenger_spec
+        challenger, challenger_spec, update_reason = now.challenger, now.challenger_spec, now.update_reason
         shadow_start, shadow_scores, last_train = now.shadow_start, now.shadow_scores, champion_trained_until
 
     # 5. Dự báo cho ngày T
@@ -1458,6 +1486,10 @@ def _run_day(ctx: Context, T) -> dict:
 
     plan = None if ctx.study_protocol else outlook.issue(ctx, T, out["champion"])
     horizon_review = None
+    if ctx.ops.get("horizons") and not ctx.study_protocol:
+        from . import longer
+        champion_day = [out["champion"][k] if out["champion"].get(f"served_{k}") is None else out["champion"][f"served_{k}"] for k in ("lower", "upper")]
+        plan = longer.night(ctx, T, plan, int(whole_bags(out["champion"]["forecast"], *champion_day)[1]), update_reason, champion)
     if plan and ctx.ops.get("multi_horizon") and evidence.public(ctx):
         from . import horizons
         horizon_review = horizons.nightly(ctx, T, plan, st)

@@ -47,7 +47,7 @@ JOB = {"mlflow.user": "nightly job", "mlflow.source.name": "bloodcast.flows", "m
 # The names of the experiments, the same on every server: a server holds one system, so its name says nothing about which.
 TRAINING = "training"
 EXPERIMENTS = {"training": TRAINING, "decisions": "decisions", "nights": "nightly", "evaluations": "evaluations",
-               "comparisons": "comparisons", "inference": "inference", "production": "monitoring"}
+               "comparisons": "comparisons", "inference": "inference", "production": "monitoring", "horizons": "horizons"}
 # What an alert is called wherever people read it: (English, for names, tags and tables; Vietnamese, for sentences). The code
 # of the rule stands only beside its definition.
 RULES = {
@@ -56,6 +56,18 @@ RULES = {
     "error_too_high": ("forecast error too high", "sai số dự báo cao bất thường"),
     "coverage_too_low": ("too few nights inside the range", "quá ít ngày nằm trong khoảng dự báo"),
     "demand_drift": ("demand has shifted", "nhu cầu đã khác dữ liệu học"),
+    # What can change and start an update (ops/change.py): a feature, or a group of them that the errors still depend on.
+    "level_90": ("90-day average", "trung bình 90 ngày"),
+    "dev_roll_mean_7": ("7-day average", "trung bình 7 ngày"),
+    "dev_lag_1": ("demand of the day before", "nhu cầu hôm trước"),
+    "dev_lag_2": ("demand 2 days before", "nhu cầu 2 ngày trước"),
+    "dev_lag_3": ("demand 3 days before", "nhu cầu 3 ngày trước"),
+    "exog_max_temp": ("highest temperature", "nhiệt độ cao nhất"),
+    "exog_min_temp": ("lowest temperature", "nhiệt độ thấp nhất"),
+    "exog_rainy": ("rain", "mưa"),
+    "weekday": ("day of the week", "thứ trong tuần"),
+    "recent_demand": ("recent demand", "nhu cầu gần đây"),
+    "weather": ("weather", "thời tiết"),
 }
 HIDDEN = "mlflow.bloodcast."  # MLflow's pages do not list a tag that begins with "mlflow.": for keys that only the code needs
 NONE = "none"  # the name has no meaning for this record

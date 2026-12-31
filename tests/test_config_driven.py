@@ -1,0 +1,202 @@
+"""The configuration decides and the system does it: the first model, the training window, the way of updating by kind of model, an update
+when a feature changes, and models for longer periods in the same night. Synthetic data only."""
+
+import copy
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from test_policies import FIRST, START, day, empty_mlflow, happened, make, nights  # noqa: F401  (fixtures)
+from test_verify_pool import MODELS, ROOT  # noqa: F401
+
+from bloodcast.models import finetuned, make_model, quantile_model_spec
+from bloodcast.ops import change, design, longer, policies, starting
+from bloodcast.ops.daily import _train, bootstrap, load_context
+from bloodcast.run_tags import rule_words
+
+Q = [0.1, 0.5, 0.9]
+USED = {k: MODELS[k] for k in ("ridge", "quantile_regression", "lightgbm")}
+RULE = {"every_days": 7, "input": {"window_days": 14, "ks": 0.4, "impact": 0.5, "error_ratio": 1.1, "rest_days": 14}, "error": {"window_days": 28, "p": 0.02, "rest_days": 28}}
+NEW = {"starting_model": "auto", "starting_days": 60, "training_window": "all", "update": {"linear": "refit", "trees": "fine-tune", "trees_added": 3}, "retrain_on_change": RULE}
+
+
+def demand(until, *, busy_from=None, seed=1):
+    """A steady level with a weekly pattern. From night `busy_from` on, Mondays and Tuesdays are busier and weekends quieter."""
+    days = pd.date_range(FIRST, day(until))
+    weekly = np.array([4, 0, 2, -2, 0, -3, -1])[days.day_of_week]
+    extra = np.array([14, 14, 0, 0, 0, -14, -14])[days.day_of_week] * (0 if busy_from is None else (days >= day(busy_from)))
+    return pd.Series(np.round(70 + weekly + extra + np.random.default_rng(seed).normal(0, 3, len(days))), days)
+
+
+@pytest.fixture
+def system(make, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(starting, "LEAST", 60)  # these histories are short
+
+    def run(name, until, y=None, horizons=True, start=True, cadence=60, **more):
+        path = make.config("pool", until, name=name, y=demand(until) if y is None else y, models=copy.deepcopy(USED), cadence_days=cadence)
+        ops = yaml.safe_load(open(path))
+        del ops["model"]
+        ops["initial_validation"]["refit_every_days"] = cadence
+        ops["policy"] |= {**copy.deepcopy(NEW), **more}
+        ops["policy"]["models"]["lightgbm"]["params"]["min_child_samples"] = 2
+        ops["policy"] = {k: v for k, v in ops["policy"].items() if v is not None}
+        if horizons:
+            ops["horizons"] = {"week": {"days": 3, "model": "auto"}, "month": {"days": 6, "model": "lightgbm"}}
+        open(path, "w").write(yaml.safe_dump(ops, sort_keys=False))
+        pipe = yaml.safe_load(open(ops["pipeline_config"]))
+        pipe["features"]["weekday_indicators"] = True
+        open(ops["pipeline_config"], "w").write(yaml.safe_dump(pipe))
+        ctx = load_context(path)
+        ctx.defer_outcomes, ctx.data_version = True, {"dvc_md5": "d" * 32, "size": 1, "sha256": "s", "file": "f"}
+        ctx.path = path
+        if start:
+            bootstrap(ctx, START)
+        return ctx
+    return run
+
+
+def test_the_new_configuration_is_the_old_one_and_the_five_choices():
+    old, new = (yaml.safe_load((ROOT / "configs/public" / f"ops_zenodo_{n}2019.yaml").read_text(encoding="utf-8")) for n in ("prod", "auto"))
+    policies.check(copy.deepcopy(new))
+    longer.check({**new, "policy": {**new["policy"]}})
+    assert old.pop("model") == old["policy"]["models"]["quantile_regression"] and "model" not in new
+    assert set(new.pop("horizons")) == {"week", "month"}
+    chosen = {k: new["policy"].pop(k) for k in NEW}
+    assert chosen["starting_model"] == "auto" and chosen["update"] == {"linear": "refit", "trees": "fine-tune", "trees_added": 10}
+    assert new == old
+
+
+def test_the_way_of_updating_follows_the_kind_of_model():
+    ops = {"policy": {"models": copy.deepcopy(MODELS), "update": dict(NEW["update"])}, "model": MODELS["ridge"]}
+    policies.resolve(ops)
+    assert ops["policy"]["finetune"] == dict.fromkeys(("hist_gbdt", "lightgbm", "xgboost"), 3)
+    for wrong in ({"linear": "fine-tune", "trees": "refit"}, {"linear": "refit", "trees": "fine-tune"}, {"linear": "refit", "trees": "refit", "trees_added": 3}, {"trees": "refit"}):
+        with pytest.raises(ValueError, match="policy.update"):
+            policies.resolve({"policy": {"models": MODELS, "update": wrong}, "model": MODELS["ridge"]})
+
+
+@pytest.mark.parametrize("kind", ["lightgbm", "xgboost", "gradient_boosting"])
+def test_every_model_of_trees_keeps_what_it_has_and_learns_the_new_days(kind):
+    rng, days = np.random.default_rng(3), pd.date_range("2018-01-01", periods=240)
+    x = pd.DataFrame({"a": rng.normal(size=240), "b": rng.normal(size=240), "level": 50.0}, days)
+    x = x.assign(y=50 + 5 * x["a"] + rng.normal(size=240) + np.where(days >= days[150], 6.0, 0) * x["b"])
+    count = {"gradient_boosting": {"max_iter": 20}}.get(kind, {"n_estimators": 20})
+    old = make_model(quantile_model_spec({"name": kind, "kind": kind, "params": count, "columns": ["a", "b"], "target_anchor": "level"}, Q)).fit(x[:150])
+    before, new = old.predict(x), x[150:]
+    once = finetuned(old, new, 5)
+    twice = finetuned(once, new, 5)
+    np.testing.assert_array_equal(old.predict(x), before)
+    loss = [np.abs(m.predict(new)[:, 1] - new["y"]).mean() for m in (old, once, twice)]
+    assert loss[2] < loss[1] < loss[0]
+    wrong = x.assign(y=np.where(x.index < x.index[150], 0.0, x["y"]))
+    np.testing.assert_array_equal(finetuned(old, wrong[150:], 5).predict(x), once.predict(x))  # old days are not read again
+
+
+def test_a_window_limits_what_every_fit_learns_from(system):
+    ctx = system("window", 3, training_window=70, horizons=False)
+    assert len(_train(ctx, START)) == 70 and _train(ctx, START).index[0] == START - pd.Timedelta(days=70)
+    trained = ctx.store.get_state()["runs"]["1"]
+    assert trained["train_start"] == str((START - pd.Timedelta(days=70)).date())
+    ops = {**ctx.ops, "policy": {**ctx.ops["policy"], "training_window": 20}}
+    with pytest.raises(ValueError, match="training_window"):
+        policies.check(ops)
+
+
+def test_the_system_chooses_the_first_models_from_the_days_before_it_begins(system):
+    y = demand(5)
+    ctx = system("one", 5, y)
+    made = ctx.store.get_state()["starting_models"]
+    assert set(made) == {"day", "week", "month"} and made["month"] == {"model": "lightgbm", "chosen_by": "configuration"}
+    for name, days in (("day", 1), ("week", 3)):
+        assert made[name]["model"] == min(made[name]["scores"], key=made[name]["scores"].get) and set(made[name]["scores"]) == set(USED)
+        assert made[name]["last_day"] == str(day(-1).date()), days
+    assert ctx.store.get_state()["champion_spec"]["name"] == made["day"]["model"] == happened(ctx, "train")[0][2]["model"]
+    later = y.copy()
+    later[later.index >= START] = 500.0
+    other = system("two", 5, later)
+    assert other.store.get_state()["starting_models"] == made  # what comes later cannot change the choice
+    again = load_context(ctx.path)
+    assert again.ops["model"]["name"] == made["day"]["model"] and again.ops["horizons"]["week"]["model"] == made["week"]["model"]
+    again.store.close()
+
+
+def test_a_named_first_model_is_used_as_it_is(system):
+    ctx = system("named", 2, starting_model="lightgbm", starting_days=None, horizons=False)
+    assert ctx.store.get_state()["starting_models"] == {"day": {"model": "lightgbm", "chosen_by": "configuration"}}
+    assert ctx.store.get_state()["champion_spec"]["name"] == "lightgbm"
+
+
+def test_a_changed_week_is_found_named_and_learned_by_all_three_models(system):
+    until = 75
+    ctx = system("change", until, demand(until, busy_from=20), cadence=200)  # the calendar would not come before the end
+    nights(ctx, until)
+    found = happened(ctx, "feature_change")
+    assert found and found[0][2]["feature"] == "weekday" and 34 <= found[0][1] <= 62
+    night = found[0][1]
+    trained = [(n, d) for _, n, d in happened(ctx, "train") if n == night]
+    assert [d["reason"] for _, d in trained] == ["change:weekday"]
+    lanes = ctx.store.get_state()["horizons_in_use"]
+    for lane in lanes.values():
+        assert [e["reason"] for e in lane["log"]][:2] == ["initial", "change:weekday"] and lane["log"][1]["date"] == str(day(night).date())
+    assert lanes["month"]["log"][1]["update"] == "fine-tuned"  # trees go on, the linear model of the week is solved again
+    assert lanes["week"]["model"] == "lightgbm" or lanes["week"]["log"][1]["update"] == "fitted again"
+    plan = json.loads(ctx.store.query("SELECT outlook FROM night_details WHERE forecast_date = ?", (str(day(night).date()),))[0]["outlook"])
+    assert [m["days"] for m in plan["models"]] == [1, 3, 6] and {m["reason"] for m in plan["models"]} == {"change:weekday"}
+    assert rule_words("weekday", 1) == "thứ trong tuần"
+
+
+def test_a_steady_demand_starts_no_update_by_itself(system):
+    ctx = system("steady", 60, cadence=200)
+    nights(ctx, 60)
+    assert not happened(ctx, "feature_change") and not any(d["reason"].startswith("change") for _, _, d in happened(ctx, "train"))
+    assert len(ctx.store.get_state()["change_checks"]) == 9 and not any(c["update"] for c in ctx.store.get_state()["change_checks"])
+
+
+def test_the_three_forecasts_agree_and_use_no_later_day(system):
+    y = demand(30)
+    ctx = system("first", 30, y, cadence=15)
+    nights(ctx, 12)
+    plan = json.loads(ctx.store.query("SELECT outlook FROM night_details ORDER BY forecast_date DESC LIMIT 1")[0]["outlook"])
+    totals = [plan["periods"][str(d)]["total"] for d in (3, 6)]
+    assert plan["daily"][0] <= totals[0] <= totals[1] and [sum(plan["daily"][:3]), sum(plan["daily"][:6])] == totals
+    assert all(plan["periods"][str(d)]["lower"] <= plan["periods"][str(d)]["total"] <= plan["periods"][str(d)]["upper"] for d in (3, 6))
+    later = y.copy()
+    later[later.index >= day(11)] = 150.0  # the last night has not seen its own day
+    other = system("second", 30, later, cadence=15)
+    nights(other, 12)
+    same = json.loads(other.store.query("SELECT outlook FROM night_details ORDER BY forecast_date DESC LIMIT 1")[0]["outlook"])
+    assert same == plan
+
+
+def test_the_models_for_longer_periods_go_on_after_a_restart_and_have_their_own_versions(system):
+    ctx = system("restart", 20, cadence=15)
+    nights(ctx, 10)
+    again = load_context(ctx.path)
+    again.defer_outcomes, again.data_version = True, ctx.data_version
+    nights(again, 20, since=10)
+    lanes = again.store.get_state()["horizons_in_use"]
+    assert [e["reason"] for e in lanes["month"]["log"]] == ["initial", "calendar"]
+    client = again.registry.client
+    for name, days in (("week", 3), ("month", 6)):
+        registered = f"{again.registry.name}-{days}d"
+        assert str(client.get_model_version_by_alias(registered, "champion").version) == lanes[name]["version"] == "2"
+        assert client.get_run(client.get_model_version(registered, "2").run_id).data.params["horizon_days"] == str(days)
+    again.store.close()
+
+
+def test_a_history_goes_on_only_with_the_same_choices(system):
+    ctx = system("design", 2)
+    state, ops = ctx.store.get_state(), yaml.safe_load(open(ctx.path))
+    assert design.differences(state, ops) == []
+    for key, value, said in (("training_window", 70, "learns from"), ("retrain_on_change", {**RULE, "every_days": 14}, "changed feature"), ("update", {"linear": "refit", "trees": "refit"}, "fine-tunes")):
+        assert any(said in d for d in design.differences(state, {**ops, "policy": {**ops["policy"], key: value}}))
+    assert any("longer periods" in d for d in design.differences(state, {k: v for k, v in ops.items() if k != "horizons"}))
+
+
+def test_no_number_of_the_change_rule_is_guessed():
+    change.check(copy.deepcopy(RULE))
+    for wrong in ({}, {**RULE, "every_days": 0}, {**RULE, "error": {"window_days": 28, "p": 0.02}}, {**RULE, "error": {**RULE["error"], "window_days": 30}}, {**RULE, "more": 1}):
+        with pytest.raises(ValueError, match="retrain_on_change"):
+            change.check(wrong)

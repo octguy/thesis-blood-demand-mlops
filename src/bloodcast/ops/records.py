@@ -24,6 +24,7 @@ from ..tracking import (
 from ..run_tags import (  # noqa: F401 - names for the callers
     DAY, HIDDEN, IN_SERVICE, JOB, ON_TRIAL, REJECTED, REPLACED, SHORT, TRACE_BASE, UNKNOWN, common, experiment_name, labelled, release, run_name, source_name,
     version as shown_version, why,
+    rule_words,
 )
 from ..reliability import said, whole_bags
 from . import received
@@ -115,6 +116,7 @@ ABOUT = {  # one line an experiment: what one entry is. When the model changes i
     "nights": "Mỗi lượt là một đêm: dữ liệu và phiên bản đã dùng, dự báo đã đưa ra.",
     "comparisons": "Mỗi lượt là một mô hình trong một lần so sánh do cảnh báo.",
     "inference": "Mỗi trace là một dự báo.",
+    "horizons": "Mỗi lượt là một lần huấn luyện mô hình dự báo tổng nhiều ngày tới.",
     "production": "Mỗi lượt là điểm từng ngày của một phiên bản trong một thời gian dùng.",
 }
 
@@ -338,7 +340,7 @@ def _params(client, run_id: str) -> dict:
 
 def trigger(reason: str) -> str:
     kind = reason.partition(":")[0]
-    return {"calendar": "schedule", "schedule": "schedule", "alert": "alert", "initial": "initial"}.get(kind, "manual")
+    return {"calendar": "schedule", "schedule": "schedule", "alert": "alert", "initial": "initial", "change": "feature change"}.get(kind, "manual")
 
 
 def _why(ops: dict, reason: str) -> str:
@@ -346,6 +348,7 @@ def _why(ops: dict, reason: str) -> str:
     every = policy.get("cadence_days") if policy else ops["retraining"].get("schedule_days")
     return {
         "initial": "Bản đầu tiên", "schedule": f"{'Cập nhật' if (policy or {}).get('finetune') else 'Huấn luyện lại'} theo lịch {every} ngày", "manual": "Người vận hành đề xuất",
+        "feature change": f"Cập nhật vì {rule_words(reason.partition(':')[2], 1)} thay đổi",
         "alert": "Được đề xuất sau cảnh báo" + (
             f": {ops['monitoring']['rules']['upper_misses']} trong {ops['monitoring']['window_days']} ngày vượt mức cao" if reason == "alert:upper_misses" else ""),
     }[trigger(reason)]

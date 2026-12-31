@@ -30,12 +30,12 @@ def starts(events: list[dict]) -> dict[int, int]:
         d = json.loads(e["details"] or "{}")
         start = row
         if name == "train":
-            if before and before["event"] in ("gate_pass", "comparison") and before["date"] == e["date"] and d.get("reason") not in ("calendar", "initial"):
+            if before and before["event"] in ("gate_pass", "comparison", "feature_change") and before["date"] == e["date"] and d.get("reason") not in ("calendar", "initial"):
                 start = found[before["rowid"]]
             elif d.get("reason") == "calendar" and "challenger" in d.get("role", "") and proposed is not None and version not in refused:
                 start = proposed
             by_version[version] = start
-        elif name not in ("gate_pass", "gate_fail", "comparison", *MANUAL):
+        elif name not in ("gate_pass", "gate_fail", "comparison", "feature_change", *MANUAL):
             start = by_version.get(version, row)
             if name == "proposal":
                 proposed = start
@@ -112,10 +112,12 @@ def _why(first: str, d: dict, follows: str | None) -> str:
         return f"alert: {rule_words('upper_misses')} since {d['alert_since']} ({d['misses']:g} nights, limit {d['alert_level']:g})"
     if first in MANUAL:
         return " · ".join(filter(None, ("manual", d.get("operator"), d.get("reason"))))
+    if first == "feature_change":
+        return f"feature change: {rule_words(','.join(d['features']))}"
     kind, _, rule = str(d.get("reason", "")).partition(":")
     if kind == "alert":
         return f"alert: {rule_words(rule)}" + (f", tried again after the decision of {follows}" if d.get("retry") and follows else "")
-    return {"calendar": "schedule", "schedule": "schedule", "initial": "first model", "": "not recorded"}.get(kind, f"manual · {d.get('reason')}")
+    return {"calendar": "schedule", "schedule": "schedule", "initial": "first model", "": "not recorded", "change": f"feature change: {rule_words(rule)}"}.get(kind, f"manual · {d.get('reason')}")
 
 
 def _simple(average, active) -> tuple[float | None, str]:
@@ -199,7 +201,7 @@ def build(store) -> list[dict]:
         head, trains = details[first], [e for e in events if e["event"] == "train"]
         versions = [e["model_version"] for e in trains]
         lead = trains[0]["d"] if trains else {}
-        initial, manual, calendar = lead.get("reason") == "initial", first in MANUAL, lead.get("reason") == "calendar"
+        initial, manual, calendar = lead.get("reason") == "initial", first in MANUAL, lead.get("reason") == "calendar" or first == "feature_change"
         against = head.get("champion_version") or (events[0]["model_version"] if first == "comparison" else None) or lead.get("replaced") or lead.get("kept") or (
             head.get("replaced") if manual else None)
         used = [n for n in ("refit_invalid", "refit_blocked") if n in details and len(versions) <= 1]
@@ -246,8 +248,8 @@ def build(store) -> list[dict]:
         known = lead.get("data_dvc_md5") or head.get("data_dvc_md5") or data.get(day, (None, None))[0]
         out.append({
             "id": decisions.id[start], "started": day, "versions": versions, "kind": _name(lead) or _name(head) if not manual else "", "why": _why(first if first != "train" else "train", head, gates[-1] if gates else None),
-            "trigger": "manual" if manual else {"alert": "alert", "schedule": "schedule", "calendar": "schedule", "initial": "initial"}.get(
-                "alert" if first == "comparison" else str(head.get("reason", "")).partition(":")[0], "manual"),
+            "trigger": "manual" if manual else {"alert": "alert", "schedule": "schedule", "calendar": "schedule", "initial": "initial", "change": "feature change"}.get(
+                "alert" if first == "comparison" else "change" if first == "feature_change" else str(head.get("reason", "")).partition(":")[0], "manual"),
             "compared_with": against, "check": check, "trial": trial, "status": status, "outcome": outcome, "on": on, "service": service,
             "dataset": known, "through": data.get(day, (None, None))[1], "manual": manual, "initial": initial,
             "first": first, "rule": "upper_misses" if first == "comparison" else str(head.get("reason", "")).partition(":")[2] if str(head.get("reason", "")).startswith("alert:") else "",

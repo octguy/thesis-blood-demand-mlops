@@ -29,9 +29,11 @@ def _rolling_predictions(
     evaluation_dates=None,
     capture=None,
     finetune=None,
+    window=None,
 ):
-    """Fit on the expanding history, keeping the evaluation calendar separate from training. `finetune`: after the first fit,
-    LightGBM keeps its trees and adds this many, learned from the days since the fit before (`finetuned`; ops/policies.py)."""
+    """Fit on the history before each origin, all of it or its last `window` days, apart from the evaluation calendar.
+    `finetune`: after the first fit, a model of trees keeps them and adds this many, learned from the days since the fit before
+    (`finetuned`; ops/policies.py)."""
     if not frame.index.is_unique or not frame.index.is_monotonic_increasing:
         raise ValueError("Backtest dates must be unique and chronological")
     if refit_every_days <= 0:
@@ -66,6 +68,8 @@ def _rolling_predictions(
             continue
         model = make_model(model_spec)
         keep = frame.index < origin
+        if window:
+            keep &= frame.index >= origin - pd.Timedelta(days=window)
         if not isinstance(model, StatsModel):
             keep &= observed
         if not keep.any():
@@ -130,6 +134,7 @@ def rolling_origin_quantiles(
     evaluation_dates: pd.DatetimeIndex | None = None,
     capture=None,
     finetune: int | None = None,
+    window: int | None = None,
 ) -> pd.DataFrame:
     """Return quantiles and y_true by date. Explicit dates anchor refits to test_start,
     even across gaps, without removing other observations from subsequent training.
@@ -145,6 +150,7 @@ def rolling_origin_quantiles(
         evaluation_dates,
         capture,
         finetune,
+        window,
     ):
         part = pd.DataFrame(preds, index=test.index, columns=model_spec["quantiles"])
         part["y_true"] = test["y"].to_numpy()

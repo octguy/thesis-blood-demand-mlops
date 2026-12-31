@@ -32,7 +32,7 @@ def issue(ctx, first: pd.Timestamp, champion: dict) -> dict | None:
         # Index the total by the FIRST day. A gap or an unfinished window leaves NaN.
         actual = history.rolling(n).sum().shift(1 - n).dropna()
         errors = [abs(y - plan["periods"][str(n)]["total"]) for day, y in actual.items()
-                  if (plan := issued.get(str(day.date())))]
+                  if (plan := issued.get(str(day.date()))) and str(n) in plan["periods"]]
         total = sum(daily[:n])
         period = {"through": str(dates[n - 1].date()), "total": total, "completed": len(errors)}
         if len(errors) >= MIN_ERRORS:

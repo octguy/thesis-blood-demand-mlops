@@ -1,0 +1,16 @@
+model,trees_added,pinball
+hist_gbdt,0,3.711069
+hist_gbdt,5,3.772678
+hist_gbdt,10,3.771446
+hist_gbdt,20,3.769305
+hist_gbdt,50,3.803786
+lightgbm,0,3.722105
+lightgbm,5,3.729855
+lightgbm,10,3.722785
+lightgbm,20,3.737925
+lightgbm,50,3.851733
+xgboost,0,3.725388
+xgboost,5,3.753530
+xgboost,10,3.757619
+xgboost,20,3.766600
+xgboost,50,3.796566

@@ -10,6 +10,11 @@ The `policy` block of the operations configuration switches this on, and replace
 With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the copy before it only if both forecast the
 `window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
+`starting_model` (optional, instead of `model`) is a name in `models`, or `auto`: the system compares them first (ops/starting.py).
+With `training_window` (optional) every fit learns from that many of the last days; `all`, or nothing, is the whole history.
+With `update` (optional) the way of updating follows the kind of the model: `linear` and `trees` are each `refit` or `fine-tune`, and
+`trees_added` says how many trees fine-tuning adds. `resolve` turns it into `finetune`.
+With `retrain_on_change` (optional) a feature that changed starts an update by itself, between those of the calendar (ops/change.py).
 With `finetune` (optional; {model: trees}) an update of that model does not fit it again from nothing: it keeps the trees it has and
 adds this many, learned from the days since the fit before. A held-back update is not built on. It is fitted again from nothing, like
 every other model, at the first fit of the warm-up and of operation, when the new days do not give all the trees
@@ -47,7 +52,7 @@ import pandas as pd
 from mlflow.entities import Metric, Param
 
 from .. import development
-from ..models import finetuned, make_model
+from ..models import TREE_KINDS, finetuned, make_model
 from ..policy import ROUNDING, beyond_rounding, lowest
 from ..run_tags import HIDDEN
 from ..tracking import FINISHED
@@ -75,8 +80,32 @@ INFORMATION = {*LEVELS["error"], *LEVELS["coverage"], *SHIFT, "lower_misses"}
 RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
+def resolve(ops: dict) -> None:
+    """Fill `model` from `policy.starting_model`, and `policy.finetune` from `policy.update`, the rule by kind of model.
+    A configuration without them stays as it is."""
+    policy = ops.get("policy") or {}
+    if (first := policy.get("starting_model")) is not None and "model" not in ops:
+        if first != "auto" and first not in (policy.get("models") or {}):
+            raise ValueError("policy.starting_model is `auto` or a name in policy.models")
+        # With `auto` this is only a place holder until ops/starting.py has compared them, or has read what it chose.
+        ops["model"] = policy["models"][next(iter(policy["models"])) if first == "auto" else first]
+    if (way := policy.get("update")) is None:
+        return
+    if set(way) - {"trees_added"} != {"linear", "trees"} or way["linear"] != "refit" or way["trees"] not in ("refit", "fine-tune"):
+        raise ValueError("policy.update needs `linear: refit` (a linear model is solved again each time) and `trees: refit` or `trees: fine-tune`")
+    if (way["trees"] == "fine-tune") != (type(way.get("trees_added")) is int and way["trees_added"] > 0):
+        raise ValueError("policy.update: `trees_added`, a whole number above 0, belongs to `trees: fine-tune`")
+    models = policy.get("models") or {ops["model"].get("name"): ops["model"]}
+    chosen = {name: way["trees_added"] for name, spec in models.items() if spec.get("kind") in TREE_KINDS} if way["trees"] == "fine-tune" else {}
+    if policy.get("finetune") not in (None, chosen):
+        raise ValueError("policy: give `update` or `finetune`, not both")
+    if chosen:
+        policy["finetune"] = chosen
+
+
 def check(ops: dict, start=None) -> None:
     """Refuse a configuration that leaves a number of the policy to be guessed, or says two different things."""
+    resolve(ops)
     policy, warm_up, begins = ops["policy"], ops["initial_validation"], pd.Timestamp(ops["simulation"]["start"])
     if policy.get("kind") not in NUMBERS:
         raise ValueError(f"policy.kind must be one of {sorted(NUMBERS)}")
@@ -88,8 +117,25 @@ def check(ops: dict, start=None) -> None:
     if policy["kind"] not in FIXED and (trees := policy.get("finetune")) is not None:  # optional
         given.remove("finetune")
         models = policy.get("models") or {ops["model"].get("name"): ops["model"]}
-        if not trees or any((models.get(name) or {}).get("kind") != "lightgbm" or type(n) is not int or n <= 0 for name, n in trees.items()):
-            raise ValueError("policy.finetune names LightGBM models of this policy, each with a whole number of trees above 0")
+        if not trees or any((models.get(name) or {}).get("kind") not in TREE_KINDS or type(n) is not int or n <= 0 for name, n in trees.items()):
+            raise ValueError("policy.finetune names models of trees of this policy, each with a whole number of trees above 0")
+    if policy["kind"] not in FIXED:  # optional
+        given -= {"update"}
+        if "starting_model" in given:
+            given.remove("starting_model")
+            given.discard("starting_days")
+            if policy["kind"] != "pool" or (policy["starting_model"] == "auto") != (type(policy.get("starting_days")) is int and policy["starting_days"] >= 28):
+                raise ValueError("policy.starting_days, a whole number of at least 28 days, belongs to `starting_model: auto` of a pool")
+        if "training_window" in given:
+            given.remove("training_window")
+            window = policy["training_window"]
+            if window != "all" and not (type(window) is int and window >= policy["cadence_days"]):
+                raise ValueError("policy.training_window is `all` or a whole number of days, no shorter than cadence_days")
+        if "retrain_on_change" in given:
+            from . import change
+
+            given.remove("retrain_on_change")
+            change.check(policy["retrain_on_change"])
     if wanted != given:
         raise ValueError(f"policy: missing {sorted(wanted - given)}, unknown {sorted(given - wanted)}")
     if not 0 < policy.get("extreme_value_ratio", 1) < math.inf:
@@ -284,7 +330,8 @@ def first_fit(ctx, version: str, warm_up_seconds: float) -> dict:
     warm_up = ctx.ops["initial_validation"]
     fits = pd.date_range(warm_up["start"], warm_up["end"], freq=pd.Timedelta(days=warm_up["refit_every_days"]))
     return {"model": ctx.ops["model"]["name"], "fits": 1, "fit_seconds": ctx.registry.fit_seconds[version],
-            "warm_up_fits": len(fits), "warm_up_seconds": warm_up_seconds, **_data_tag(ctx)}
+            "warm_up_fits": len(fits), "warm_up_seconds": warm_up_seconds, **_data_tag(ctx),
+            **({"starting_model": made["day"]} if (made := ctx.store.get_state().get("starting_models")) else {})}
 
 
 @dataclass
@@ -299,6 +346,7 @@ class InUse:
     shadow_start: pd.Timestamp | None
     shadow_scores: list
     cal_state: dict
+    update_reason: str | None = None  # why the models are updated tonight, if they are
 
 
 def _as_of(ctx, version: str) -> pd.Timestamp:
@@ -419,7 +467,7 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
         how = dict(made.last_update)
     elif n and replaces:
         since, began = _as_of(ctx, replaces), time.perf_counter()
-        if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(train[train.index < since]):
+        if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(_train(ctx, since)):
             how["because"] = "a day it had learned was corrected"
         elif (model := _continued(ctx, spec, (ctx.registry.model(replaces), since), as_of)) is None:
             how["because"] = FEW
@@ -525,14 +573,14 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
         s.cal_state["challenger"] = (None, [])
 
 
-def _refit(ctx, T, s: InUse) -> None:
-    """Fit the model in use, and one in shadow, on every scored day before T. Each goes on with the copy it has if the new one
+def _refit(ctx, T, s: InUse, reason: str = "calendar") -> None:
+    """Update the model in use, and one in shadow, with the days before T. Each goes on with the copy it has if the new one
     is not to be used. No shadow for these."""
     if s.trained_until < T:
-        if version := _register(ctx, T, s.champion_spec, T, "calendar", "champion", s.champion):
+        if version := _register(ctx, T, s.champion_spec, T, reason, "champion", s.champion):
             s.champion, s.trained_until = version, T
     if s.challenger and _as_of(ctx, s.challenger) < T:
-        s.challenger = _register(ctx, T, s.challenger_spec, T, "calendar", "challenger (shadow)", s.challenger) or s.challenger
+        s.challenger = _register(ctx, T, s.challenger_spec, T, reason, "challenger (shadow)", s.challenger) or s.challenger
 
 
 def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
@@ -544,8 +592,15 @@ def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
         alert = next((a for a in incidents if a["rule"] == ALERT), None)
         if alert and not s.challenger:
             _compare(ctx, T, s, alert, target_alpha)
-    if policy["kind"] not in FIXED and refit_day(ctx.ops, T) == T:
-        _refit(ctx, T, s)
+    if policy["kind"] in FIXED:
+        return s
+    s.update_reason = "calendar" if refit_day(ctx.ops, T) == T else None
+    if policy.get("retrain_on_change"):
+        from . import change
+
+        s.update_reason = change.look(ctx, T, s, due=s.update_reason is not None) or s.update_reason
+    if s.update_reason:
+        _refit(ctx, T, s, s.update_reason)
     return s
 
 

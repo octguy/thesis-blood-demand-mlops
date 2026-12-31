@@ -1,0 +1,147 @@
+# Thiết kế theo yêu cầu ngày 31/12/2026: người dùng quyết định qua cấu hình, hệ thống làm theo.
+#
+# Khác ops_zenodo_prod2019.yaml ở năm khối, mọi thứ còn lại giống hệt (tests/test_config_driven.py kiểm tra):
+# - policy.starting_model: mô hình đầu tiên, do người dùng ghi tên hoặc để hệ thống tự chọn chỉ bằng dữ liệu có trước ngày vận hành.
+# - policy.training_window: học từ toàn bộ lịch sử hay chỉ N ngày gần nhất.
+# - policy.update: mô hình tuyến tính thì học lại từ đầu, mô hình cây thì tinh chỉnh. Hệ thống tự chọn theo loại mô hình.
+# - policy.retrain_on_change: tự phát hiện đặc trưng thay đổi, ghi tên và cập nhật mô hình ngay, không đợi lịch 90 ngày.
+# - horizons: mô hình riêng cho 7 và 30 ngày tới, chạy mỗi đêm trong cùng quy trình với mô hình của ngày mai.
+#
+# Lịch sử của thiết kế khác không nối tiếp được bằng tệp này (src/bloodcast/ops/design.py): phải bắt đầu từ kho trống.
+# Số cây tinh chỉnh và cách tính khoảng cho 7, 30 ngày: tools/run_horizon_choice.py, reports/thesis_study/config_driven/.
+
+pipeline_config: configs/public/zenodo_operations.yaml   # nguồn, biến đầu vào (có thời tiết và mức nền 90 ngày), lịch lễ
+# Mỗi đêm chỉ nhận các ngày trước đêm đó vào tệp dữ liệu riêng của kho, rồi lưu một phiên bản DVC (ops/received.py).
+daily_feed: true
+source_nrows: 1461   # 01/01/2016–31/12/2019: đúng toàn bộ tệp; chỉ cấu hình Production được nạp 2019
+target_series: platelet_total   # Zenodo chỉ có tiểu cầu; tổng = cấp cứu (D1) + thường (D2)
+# Chỉ dùng để hiển thị, không ảnh hưởng model hay quyết định.
+display:
+  series_label: "tiểu cầu (tổng cấp cứu + thường)"
+  unit: "túi"
+  data_source: "Dữ liệu thật công khai Zenodo 14651033 (CC BY 4.0): một bệnh viện ở Nam Ninh, Trung Quốc, 2016–2019, Production chạy từng đêm năm 2019. Không phải dữ liệu của bệnh viện trong khóa luận."
+quantiles: [0.1, 0.5, 0.9]   # thesis_study.yaml: quantiles
+
+# Cách vận hành (ops/policies.py). Mỗi đêm hệ thống xem dữ liệu trước và dừng lại để hỏi người khi thiếu số hoặc số bất thường.
+# Mô hình đang dùng được huấn luyện lại theo lịch. Khi cảnh báo upper_misses mở, bảy mô hình được so trên những ngày gần nhất;
+# mô hình tốt nhất, nếu tốt hơn mô hình đang dùng, chạy thử song song rồi mới thay nếu vẫn tốt hơn.
+policy:
+  kind: pool
+  # auto: trước đêm đầu tiên, hệ thống so các mô hình trên starting_days ngày trước đó rồi tự chọn. Hoặc ghi tên một mô hình ở `models`.
+  starting_model: auto
+  starting_days: 365
+  training_window: all   # all, hoặc số ngày gần nhất dùng để học, ví dụ 365
+  update: {linear: refit, trees: fine-tune, trees_added: 10}   # trees_2017.csv: 10 cây là mức thấp nhất trong các mức tinh chỉnh
+  # Mỗi 7 ngày xem một lần; phải thấy hai lần liên tiếp mới cập nhật. input: đặc trưng lệch khỏi cùng kỳ năm trước (ks), làm dự báo đổi
+  # (impact, túi) và sai số đã tăng (error_ratio). error: sai số còn phụ thuộc vào một nhóm đặc trưng (p). rest_days: nghỉ sau lần cập nhật trước.
+  retrain_on_change:
+    every_days: 7
+    input: {window_days: 28, ks: 0.4, impact: 0.5, error_ratio: 1.1, rest_days: 28}
+    error: {window_days: 84, p: 0.02, rest_days: 84}
+  cadence_days: 90   # 3_selected_cadence.yaml: chosen_cadence_days
+  extreme_value_ratio: 5   # basis/verdicts.yaml: extreme_value_ratio.chosen
+  comparison_days: 28   # 4_selected_thresholds.yaml: monitor_days
+  recheck_days: 28   # 4_selected_thresholds.yaml: recheck_days
+  shadow_days: 28   # 4_selected_thresholds.yaml: shadow_days
+  margin_percent: 0   # 4_selected_thresholds.yaml: minimum_margin_percent; phải thấp hơn hẳn, hòa thì giữ mô hình cũ
+  # Bản huấn luyện lại chỉ được dùng nếu dự báo của nó cho 28 ngày gần nhất không lệch bản trước quá mức này (túi).
+  refit_gate: {tolerance: 2.595800950768448, window_days: 28}   # method_review/II/result.yaml: gate.tolerance.G2; method_review.yaml: part_II.window_days
+  # 2_selected_models.yaml: pool (biến và thông số của từng mô hình). Thứ tự được giữ: hai mô hình bằng điểm thì lấy mô hình đứng trước.
+  models:
+    ridge:
+      name: ridge
+      kind: ridge_resq
+      params: {n_alphas: 1, alpha_min: 300.0, alpha_max: 300.0, cv_splits: 2}
+      columns: [dev_lag_1, dev_roll_mean_7, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, dev_lag_2, dev_lag_3, exog_max_temp, exog_min_temp, exog_rainy]
+      lookback_days: null
+      target_anchor: level_90
+    lasso:
+      name: lasso
+      kind: lasso_resq
+      params: {n_alphas: 1, alpha_min: 0.5, alpha_max: 0.5, cv_splits: 2}
+      columns: [dev_lag_1, dev_roll_mean_7, dev_lag_2, dev_lag_3, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, exog_max_temp, exog_min_temp, exog_rainy]
+      lookback_days: null
+      target_anchor: level_90
+    elasticnet:
+      name: elasticnet
+      kind: elasticnet_resq
+      params: {l1_ratio: 0.2, n_alphas: 1, alpha_min: 1.0, alpha_max: 1.0, cv_splits: 2}
+      columns: [dev_lag_1, dev_roll_mean_7, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, dev_lag_2, dev_lag_3, exog_max_temp, exog_min_temp, exog_rainy]
+      lookback_days: null
+      target_anchor: level_90
+    quantile_regression:
+      kind: quantile_regression
+      params: {alpha: 0.015}
+      name: quantile_regression
+      columns: [dev_lag_1, dev_roll_mean_7, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, exog_max_temp, exog_min_temp, exog_rainy, holiday, holiday_x_weekday, dev_lag_2, dev_lag_3, week_before_holiday, week_after_holiday]
+      target_anchor: level_90
+    hist_gbdt:
+      kind: gradient_boosting
+      params: {max_iter: 300, learning_rate: 0.02, max_leaf_nodes: 3, min_samples_leaf: 10, l2_regularization: 5.0, random_state: 42}
+      name: hist_gbdt
+      columns: [dev_lag_1, dev_roll_mean_7, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, holiday, holiday_x_weekday, exog_max_temp, exog_min_temp, exog_rainy, dev_lag_2, dev_lag_3, week_before_holiday, week_after_holiday]
+      target_anchor: level_90
+    lightgbm:
+      kind: lightgbm
+      params: {n_estimators: 150, learning_rate: 0.02, num_leaves: 7, min_child_samples: 10, reg_lambda: 5.0, random_state: 42, n_jobs: 1}
+      name: lightgbm
+      columns: [dev_lag_1, dev_roll_mean_7, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, holiday, holiday_x_weekday, week_before_holiday, week_after_holiday]
+      target_anchor: level_90
+    xgboost:
+      kind: xgboost
+      params: {n_estimators: 300, learning_rate: 0.02, max_leaves: 7, min_child_weight: 5, reg_lambda: 5.0, tree_method: hist, grow_policy: lossguide, random_state: 42, n_jobs: 1}
+      name: xgboost
+      columns: [dev_lag_1, dev_roll_mean_7, holiday, holiday_x_weekday, dev_lag_2, dev_lag_3, weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday, week_before_holiday, week_after_holiday]
+      target_anchor: level_90
+# Dự báo tổng 7 và 30 ngày tới. model: auto, hoặc tên một mô hình ở policy.models.
+horizons:
+  week: {days: 7, model: auto}
+  month: {days: 30, model: auto}
+
+# Khởi động: threshold_study.yaml, warm_up dài 112 ngày, ngay trước ngày vận hành đầu tiên. Đo mức tham chiếu của cảnh báo và mồi
+# phép chỉnh khoảng dự báo. Huấn luyện lại cùng nhịp với khi vận hành.
+initial_validation:
+  start: "2018-09-11"
+  end: "2018-12-31"
+  refit_every_days: 90
+simulation:   # năm Production
+  start: "2019-01-01"
+  end: "2019-12-31"
+  # Ngày 01/03/2019 thật sự không có trong tệp nguồn. Đêm 02/03 dừng lại và hỏi, rồi câu trả lời dưới đây được ghi qua đúng nhật ký nhập
+  # số liệu, dưới đúng tên này (docs/giao-thuc-2019-v2.md, thay đổi 11 và 12). Chỉ dùng khi phát lại một năm đã qua: chạy thật thì người trả lời.
+  answers:
+    - {day: "2019-03-01", unknown: true, by: scripted-operator}
+calibration:   # mỗi đêm chỉnh khoảng dự báo; model, cổng chặn, so sánh và chạy thử vẫn dùng phân vị gốc
+  window_days: 56   # 4_selected_thresholds.yaml: calibration_window_days
+  gamma: 0.0   # policy_study.yaml: calibration_gamma
+
+monitoring:
+  window_days: 28   # 4_selected_thresholds.yaml: monitor_days
+  psi_window_days: 56
+  psi_bins: 5
+  psi_reference_days: 365
+  psi_every_days: 7
+  rules:
+    # Cảnh báo duy nhất làm hệ thống hành động: mở thì so bảy mô hình. 4_selected_thresholds.yaml: alert_level.
+    upper_misses: 7
+    # Các cảnh báo còn lại CHỈ BÁO NGƯỜI: không bao giờ mở, chặn hay đổi một lần so sánh, huấn luyện lại, chạy thử hay thay mô hình.
+    # Chúng tả những tuần vừa qua, không báo trước: trong nghiên cứu, những ngày sau khi chúng mở không được dự báo tệ hơn rõ ràng,
+    # còn PSI 0,25 mở quá ít lần để kết luận (reports/thesis_study/basis/extra_alerts.csv).
+    lower_misses: 6
+    # Sai số và độ phủ có MỘT mức: vượt mọi cửa sổ 28 ngày của giai đoạn khởi động ở trên ("validation_max", đo lúc bootstrap). Mức đặt tay
+    # 1,5 lần và 15 điểm phần trăm của thiết kế trước đã bỏ: chúng nằm ngoài mức đo được nên không bao giờ hiện ra.
+    score_ratio_critical: validation_max
+    coverage_drop_critical: validation_max
+    psi_warning: 0.10
+    psi_critical: 0.25
+
+experiment: training              # cùng tên ở mọi hệ thống: mỗi hệ thống có máy chủ MLflow riêng (src/bloodcast/run_tags.py)
+tracking_role: production   # ghi điểm từng ngày, quyết định và chạy thử vào thí nghiệm Production
+tracing:   # mỗi dự báo có một trace đọc lại được, và không bao giờ bị xóa
+  inference_sample_rate: 1.0
+  retention_days: null
+registered_model: platelet-demand  # mô hình dự báo gì, không nói nguồn, năm hay môi trường
+store_dir: data/ops
+store_name: prod_zenodo_2019
+output_dir: reports/ops-public-zenodo-prod
+mlflow_tracking_uri: sqlite:///mlflow-prod.db   # trong Docker lấy MLFLOW_TRACKING_URI

@@ -9,6 +9,7 @@ A change of a number inside one design is not decided here: that is a release (f
 from __future__ import annotations
 
 import contextlib
+import copy
 import json
 
 from . import database, store as stores
@@ -35,6 +36,10 @@ def differences(state: dict, ops: dict) -> list[str]:
     """What sets the two apart, one phrase each. An empty state is of every design."""
     if not state:
         return []
+    from .policies import resolve
+
+    ops = copy.deepcopy(ops)
+    resolve(ops)
     ours, found = ops.get("policy") or {}, []
     if (theirs := state.get("policy")) is not None and (theirs.get("kind"), sorted(theirs.get("models") or {})) != (ours.get("kind"), sorted(ours.get("models") or {})):
         found.append(f"the history has {_words(theirs)}, the configuration {_words(ours)}")
@@ -42,6 +47,12 @@ def differences(state: dict, ops: dict) -> list[str]:
         said = lambda p: ", ".join(p.get("finetune") or {}) or "no model"  # noqa: E731
         found.append(f"the history fine-tunes {said(theirs)}, the configuration {said(ours)}" if set(theirs.get("finetune") or {}) != set(ours.get("finetune") or {})
                      else "the two add another number of trees when they fine-tune")
+    if theirs is not None and (old := theirs.get("training_window", "all")) != (new := ours.get("training_window", "all")):
+        found.append(f"the history learns from {old} days, the configuration from {new}")
+    if theirs is not None and (theirs.get("retrain_on_change") or {}) != (ours.get("retrain_on_change") or {}):
+        found.append("the two start an update after a changed feature by other rules")
+    if (old := {k: v["model"] for k, v in (state.get("horizons_in_use") or {}).items()}) != (new := {k: old.get(k) if v["model"] == "auto" else v["model"] for k, v in (ops.get("horizons") or {}).items()}):
+        found.append(f"the history has these models for longer periods: {old or 'none'}, the configuration {new or 'none'}")
     if (name := state.get("registered_model")) and name != ops["registered_model"]:
         found.append(f"its model is registered as {name!r}, not {ops['registered_model']!r}")
     return found
@@ -55,6 +66,6 @@ def check(place, ops: dict, what: str = "This history") -> None:
     with contextlib.closing(database.connect(place, stores.BUSY_TIMEOUT_SECONDS)) as conn:
         if not stores.has_table(conn, "state"):
             return
-        state = {r["key"]: json.loads(r["value"]) for r in database.query(conn, "SELECT key, value FROM state WHERE key IN ('policy', 'registered_model')")}
+        state = {r["key"]: json.loads(r["value"]) for r in database.query(conn, "SELECT key, value FROM state WHERE key IN ('policy', 'registered_model', 'horizons_in_use')")}
     if found := differences(state, ops):
         raise OtherDesign(f"{what} was made by another design: {'; '.join(found)}. {WHAT_TO_DO}.")
