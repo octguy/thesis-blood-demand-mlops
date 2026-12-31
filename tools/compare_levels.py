@@ -155,7 +155,10 @@ def adaptation(name: str, level: str, h: dict, y: pd.Series, since: str) -> dict
     over = error.loc[begins:] > h["state"]["error_limit"]
     high = over.index[over.to_numpy()]
     calm = error.loc[high[0]:].index[~over.loc[high[0]:].to_numpy()] if len(high) else []
-    return {"series": name, "level": level, "change": since, "first alert": after([d for d, rules in h["nights"].items() if rules]), "first action": after(acted), "new version in use": after(used),
+    return {"series": name, "level": level, "change": since, "first alert": after([d for d, rules in h["nights"].items() if rules]), "first action": after(acted),
+            # Added after the scores were seen: an update by the calendar fell on the sixth day by chance.
+            "first action by a signal": after([pd.Timestamp(e["date"]) for e in h["events"] if e["event"] in ("signal", "comparison")]),
+            "model replaced": after([pd.Timestamp(e["date"]) for e in h["events"] if e["event"] == "promote" and "challenger_pinball" in e]), "new version in use": after(used),
             "error high": after(high), "error no longer high": after(calm), "highest error against the limit": float(error.loc[begins:begins + 365 * DAY].max() / h["state"]["error_limit"])}
 
 
@@ -212,7 +215,7 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
     """The 12 main comparisons on demand that changed: level C against four others on three series, tomorrow only. The rest is described."""
     old = pd.read_csv(daily, parse_dates=["date"]).set_index(["series", "way", "date"])["pinball"]
     ways = {"M-year, adjusted": "chosen every year", "quarterly choice, adjusted": "chosen every quarter", "4 same weekdays": "4 same weekdays"}
-    main, scores, acts, starts, work, speed, parts = [], [], [], [], [], [], {"2018-2022": slice("2018", "2022"), "2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022"), **{str(k): slice(str(k), str(k)) for k in range(2018, 2023)}}
+    main, scores, acts, starts, work, speed, months, parts = [], [], [], [], [], [], [], {"2018-2022": slice("2018", "2022"), "2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022"), **{str(k): slice(str(k), str(k)) for k in range(2018, 2023)}}
     for name in ("cta_bus", "cta_rail", "gb_power"):
         y = pd.read_csv(home / "data" / f"{name}.csv", index_col="date", parse_dates=True)["total"]
         scale, runs = 100 / 65.33, {level: read(home / f"{name}-{level}") for level in LEVELS}
@@ -229,6 +232,7 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
                 assert len(common) == 1826
                 for way, said in ways.items():
                     made[said] = pd.DataFrame({"pinball": old[name, way]})
+                months.append(pd.DataFrame({way: t["pinball"] * scale for way, t in made.items()}).loc["2020":"2021"].groupby(pd.Grouper(freq="MS")).mean().rename_axis("month").reset_index().assign(series=name))
                 again = (old[name, "S2"] - made["S2"]["pinball"]).abs().max()
                 for other in ("B", *ways.values()):
                     gain = (made[other]["pinball"] - made["C"]["pinball"]).loc[common] * scale
@@ -242,7 +246,7 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
             starts += first_models(f"{name}-{level}", runs[level])
     main = holm(pd.DataFrame(main))
     assert len(main) == 12
-    return {"changed_main": main, "changed_scores": pd.DataFrame(scores), "changed_activity": pd.DataFrame(acts), "changed_workload": pd.DataFrame(work), "changed_adaptation": pd.DataFrame(speed), "changed_first_models": pd.DataFrame(starts)}
+    return {"changed_main": main, "changed_scores": pd.DataFrame(scores), "changed_activity": pd.DataFrame(acts), "changed_workload": pd.DataFrame(work), "changed_adaptation": pd.DataFrame(speed), "changed_months": pd.concat(months), "changed_first_models": pd.DataFrame(starts)}
 
 
 def platelets(csv: Path) -> pd.Series:

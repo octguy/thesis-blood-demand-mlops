@@ -1,0 +1,110 @@
+run,days,what,times
+cta_bus-S1,1,asked a person,2
+cta_bus-S2,1,asked a person,2
+cta_bus-B,1,asked a person,2
+cta_bus-B,1,update refused (calendar),3
+cta_bus-B,1,update used (calendar),17
+cta_bus-B,7,update refused (calendar),7
+cta_bus-B,7,update used (calendar),13
+cta_bus-B,30,update refused (calendar),10
+cta_bus-B,30,update used (calendar),10
+cta_bus-C,1,acted on error_rise,14
+cta_bus-C,1,acted on level,6
+cta_bus-C,1,acted on upper_misses,4
+cta_bus-C,1,acted on weekday,12
+cta_bus-C,1,asked a person,2
+cta_bus-C,1,comparison (cannot_judge),2
+cta_bus-C,1,comparison (still_wrong),12
+cta_bus-C,1,comparison (update_refused),9
+cta_bus-C,1,kept after a trial,3
+cta_bus-C,1,replaced,8
+cta_bus-C,1,update refused (calendar),6
+cta_bus-C,1,update refused (signal),9
+cta_bus-C,1,update used (calendar),7
+cta_bus-C,1,update used (signal),17
+cta_bus-C,7,comparison (still_wrong),5
+cta_bus-C,7,comparison (update_refused),6
+cta_bus-C,7,kept after a trial,4
+cta_bus-C,7,replaced,4
+cta_bus-C,7,update refused (calendar),4
+cta_bus-C,7,update refused (signal),6
+cta_bus-C,7,update used (calendar),4
+cta_bus-C,7,update used (signal),20
+cta_bus-C,30,comparison (still_wrong),7
+cta_bus-C,30,comparison (update_refused),7
+cta_bus-C,30,kept after a trial,3
+cta_bus-C,30,replaced,5
+cta_bus-C,30,update refused (calendar),6
+cta_bus-C,30,update refused (signal),7
+cta_bus-C,30,update used (signal),11
+cta_rail-S1,1,asked a person,28
+cta_rail-S2,1,asked a person,28
+cta_rail-B,1,asked a person,28
+cta_rail-B,1,update refused (calendar),2
+cta_rail-B,1,update used (calendar),18
+cta_rail-B,7,update refused (calendar),9
+cta_rail-B,7,update used (calendar),11
+cta_rail-B,30,update refused (calendar),13
+cta_rail-B,30,update used (calendar),7
+cta_rail-C,1,acted on error_rise,8
+cta_rail-C,1,acted on level,4
+cta_rail-C,1,acted on upper_misses,5
+cta_rail-C,1,acted on weekday,12
+cta_rail-C,1,asked a person,28
+cta_rail-C,1,comparison (cannot_judge),1
+cta_rail-C,1,comparison (still_wrong),11
+cta_rail-C,1,comparison (update_refused),6
+cta_rail-C,1,kept after a trial,2
+cta_rail-C,1,replaced,8
+cta_rail-C,1,update refused (calendar),2
+cta_rail-C,1,update refused (signal),6
+cta_rail-C,1,update used (calendar),9
+cta_rail-C,1,update used (signal),16
+cta_rail-C,7,comparison (still_wrong),6
+cta_rail-C,7,comparison (update_refused),9
+cta_rail-C,7,kept after a trial,5
+cta_rail-C,7,replaced,7
+cta_rail-C,7,update refused (calendar),6
+cta_rail-C,7,update refused (signal),9
+cta_rail-C,7,update used (calendar),4
+cta_rail-C,7,update used (signal),12
+cta_rail-C,30,comparison (still_wrong),5
+cta_rail-C,30,comparison (update_refused),7
+cta_rail-C,30,kept after a trial,4
+cta_rail-C,30,replaced,3
+cta_rail-C,30,update refused (calendar),6
+cta_rail-C,30,update refused (signal),7
+cta_rail-C,30,update used (calendar),1
+cta_rail-C,30,update used (signal),12
+gb_power-B,1,update refused (calendar),4
+gb_power-B,1,update used (calendar),16
+gb_power-B,7,update refused (calendar),10
+gb_power-B,7,update used (calendar),10
+gb_power-B,30,update refused (calendar),6
+gb_power-B,30,update used (calendar),14
+gb_power-C,1,acted on level,1
+gb_power-C,1,acted on recent_demand,2
+gb_power-C,1,acted on upper_misses,8
+gb_power-C,1,acted on weekday,6
+gb_power-C,1,comparison (cannot_judge),3
+gb_power-C,1,comparison (still_wrong),1
+gb_power-C,1,comparison (update_refused),4
+gb_power-C,1,kept after a trial,4
+gb_power-C,1,update refused (calendar),11
+gb_power-C,1,update refused (signal),4
+gb_power-C,1,update used (calendar),8
+gb_power-C,1,update used (signal),9
+gb_power-C,7,comparison (update_refused),8
+gb_power-C,7,replaced,4
+gb_power-C,7,update refused (calendar),10
+gb_power-C,7,update refused (signal),8
+gb_power-C,7,update used (calendar),7
+gb_power-C,7,update used (signal),6
+gb_power-C,30,comparison (still_wrong),1
+gb_power-C,30,comparison (update_refused),8
+gb_power-C,30,kept after a trial,3
+gb_power-C,30,replaced,2
+gb_power-C,30,update refused (calendar),7
+gb_power-C,30,update refused (signal),8
+gb_power-C,30,update used (calendar),6
+gb_power-C,30,update used (signal),6
