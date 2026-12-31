@@ -12,6 +12,7 @@ import os
 from datetime import UTC, datetime
 
 import httpx
+import pandas as pd
 
 from ..run_tags import rule_words
 
@@ -31,6 +32,10 @@ WORK = {
 def text(kind: str, day, name: str, detail: str = "") -> str:
     who, what = WORK[kind]
     return f"[{name}] {day}: {detail + '. ' if detail else ''}Người xử lý: {who}. {what}"
+
+
+def days(which) -> str:
+    return "ngày " + ", ".join(f"{pd.Timestamp(d):%d/%m/%Y}" for d in list(which)[:5])
 
 
 def send(ctx, kind: str, day, detail: str = "", *, mode: str | None = None) -> bool:
@@ -62,5 +67,5 @@ def after_night(ctx, day, alerts: list[dict], *, mode: str | None = None) -> Non
 def stopped(ctx, day, stop: Exception, *, mode: str | None = None) -> None:
     """The night gave no forecast."""
     kind = {"UnknownDays": "missing_day", "UnusualValue": "unusual_value"}.get(type(stop).__name__, "night_failed")
-    days = getattr(stop, "days", None) or ([stop.day] if hasattr(stop, "day") else [])
-    send(ctx, kind, day, "ngày " + ", ".join(f"{d:%d/%m/%Y}" for d in days[:5]) if days else type(stop).__name__, mode=mode)
+    which = getattr(stop, "days", None) or ([stop.day] if hasattr(stop, "day") else [])
+    send(ctx, kind, day, days(which) if which else type(stop).__name__, mode=mode)

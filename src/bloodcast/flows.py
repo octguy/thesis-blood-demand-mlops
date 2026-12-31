@@ -445,7 +445,7 @@ def _look_at_source(ctx, config: str, day: pd.Timestamp) -> None:
         ctx.store.set_state({"source_differs": found})
         ctx.store.commit()
     if found:
-        notify.send(ctx, "source_differs", day.date(), "ngày " + ", ".join(f"{pd.Timestamp(d):%d/%m/%Y}" for d in found[:5]))
+        notify.send(ctx, "source_differs", day.date(), notify.days(found))
 
 
 def _fed_night(config: str, place, day: pd.Timestamp, arrived: pd.Timestamp | None) -> tuple:
