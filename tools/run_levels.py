@@ -1,11 +1,11 @@
 """The five levels of automation on one series, night by night, with the system itself and not a copy of its rules.
 
-    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source platelets --file CSV --levels S2 B C
-    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source changed --file RAW --levels S2 B C
+    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source platelets --file CSV
+    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source changed --file RAW
     PYTHONPATH=src:tools python tools/run_levels.py run HOME/2019-C
 
-Everything comes from configs/public/ops_zenodo_auto2019.yaml: a level changes `policy.level` and nothing else. S1 needs no run of
-its own, because it makes the forecasts of S2 and shows them before the interval is adjusted; with data that is right, A equals S1.
+Everything comes from configs/public/ops_zenodo_auto2019.yaml: a level changes `policy.level` and nothing else. A is not
+run: with data that is right it makes the forecasts of S1. tools/compare_levels.py reads what these runs leave.
 `platelets` (Zenodo 14651033) runs 2018 and 2019, each from an empty store. `changed` runs 2018 to 2022 in one go on the bus and rail
 trips of Chicago and the electricity demand of Great Britain, prepared as in tools/run_changed_pattern_study.py, without weather.
 `run` goes on where it was stopped. What a person would be asked in such a replay is answered as in every replay of this project: an
@@ -131,7 +131,7 @@ def main() -> None:
     p.add_argument("home", type=Path)
     p.add_argument("--source", choices=("platelets", "changed"), required=True)
     p.add_argument("--file", type=Path, required=True)
-    p.add_argument("--levels", nargs="+", default=["S2", "B", "C"], choices=("A", "S1", "S2", "B", "C"))
+    p.add_argument("--levels", nargs="+", default=["S1", "S2", "B", "C"], choices=("A", "S1", "S2", "B", "C"))
     r = sub.add_parser("run")
     r.add_argument("folder", type=Path)
     r.add_argument("--until")

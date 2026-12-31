@@ -1,0 +1,44 @@
+"""The comparisons between levels: what a method without a model may know, blocks that stay inside a run, and what counts as clear."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from compare_levels import compare, holm, mean_of, means, same_weekdays, scored
+
+
+@pytest.mark.parametrize("days", [1, 7, 30])
+def test_the_simple_method_knows_nothing_of_the_period_it_forecasts(days):
+    index = pd.date_range("2017-01-01", periods=700)
+    y = pd.Series(50 + 10 * (index.day_of_week == 0) + np.random.default_rng(0).normal(0, 3, 700), index)
+    made = same_weekdays(y, days, 8)
+    T = index[600]
+    later = y.copy()
+    later[later.index >= T] = 900.0
+    pd.testing.assert_series_equal(same_weekdays(later, days, 8).loc[T], made.loc[T])
+    want = np.mean([y[y.index < T][lambda s, d=d: s.index.day_of_week == d.day_of_week].tail(8).mean() for d in pd.date_range(T, periods=days)])
+    assert made.loc[T, "middle"] == pytest.approx(want)
+    known = [mean_of(y, days)[t] - made.loc[t, "middle"] for t in pd.date_range(end=T - pd.Timedelta(days=days), periods=365)]
+    assert made.loc[T, "high"] - made.loc[T, "middle"] == pytest.approx(np.quantile(known, 0.9))
+
+
+def test_a_period_that_is_not_over_or_has_a_gap_is_not_scored():
+    y = pd.Series(10.0, pd.date_range("2018-01-01", periods=20))
+    y.iloc[8] = np.nan
+    shown = pd.DataFrame({"low": 8.0, "middle": 9.0, "high": 11.0}, y.index)
+    got = scored(mean_of(y, 7), shown)
+    assert list(got.index) == [*y.index[:2], *y.index[9:14]] and got["pinball"].iloc[0] == pytest.approx((0.1 * 2 + 0.5 * 1 + 0.1 * 1) / 3)
+
+
+def test_blocks_stay_inside_their_run():
+    first, second = np.zeros(100), np.ones(300)
+    assert means([first, second], 14) == pytest.approx(np.full(10_000, 0.75))  # joined, some draws would hold more of one run
+
+
+def test_clear_needs_the_interval_and_the_corrected_p_value():
+    rng = np.random.default_rng(1)
+    runs = [[pd.Series(rng.normal(m, 1, 365)) for _ in range(2)] for m in (1.0, 0.0, 0.09)]
+    table = holm(pd.DataFrame([compare(r, 14) for r in runs]))
+    assert table["clear"].tolist()[:2] == [True, False] and (table["p_holm"] >= table["p"]).all()
+    same = holm(pd.DataFrame([compare([pd.Series(np.zeros(100))], 14)]))
+    assert same.loc[0, "p"] == 1 and not same.loc[0, "clear"]
