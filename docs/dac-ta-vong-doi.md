@@ -132,6 +132,28 @@ Chạy lại mức B và C trên xe buýt, tàu, điện và mức C trên tiể
 Báo cáo cho cả bốn chuỗi, kể cả khi bất lợi: pinball ngày mai trong 2018–2019 và 2020–2022, số ngày đến khi tốt lại như trước, và C nhớ 365 ngày so với C nhớ tất cả kèm khoảng 95 %. Đây là thăm dò: không vào nhóm phép
 chính, không dùng chữ "rõ", và không đổi cấu hình của hệ thống.
 
+### 3.6 Lựa chọn có căn cứ ở mỗi bước
+
+**Yêu cầu của người dùng, 31/12/2026:** ở mỗi bước có huấn luyện, hệ thống thử các cách, đo, rồi dùng cách tốt hơn cho bước đó. Không chọn sẵn, không đoán. Luật dưới đây viết trước khi có điểm nào của nó,
+nhưng **sau khi** đã thấy kết quả ở 3.1–3.4 và kết quả của mô hình nhỏ, nên là thăm dò.
+
+`policy.training_window: [all, 365]`: hai độ dài trí nhớ cùng được thử. Ghi một giá trị thì hệ thống chỉ dùng giá trị đó, như trước.
+
+| Bước | Các cách được thử | Đo trên | Dùng cách nào |
+|---|---|---|---|
+| Chọn mô hình khởi đầu | Mỗi mô hình với mỗi trí nhớ | 365 ngày trước ngày vận hành, đi từng đêm | Pinball thấp nhất |
+| Cập nhật mô hình tuyến tính | Học lại với mỗi trí nhớ | 28 kỳ gần nhất, không cách nào đã học | Thấp nhất, và phải thấp hơn hẳn bản đang dùng; không thì giữ |
+| Cập nhật mô hình cây | Tinh chỉnh; học lại với mỗi trí nhớ | như trên | như trên |
+| So bảy mô hình | Sáu mô hình kia, mỗi mô hình với mỗi trí nhớ | 28 kỳ gần nhất, khoảng người dùng thấy | Thấp nhất, và phải thấp hơn hẳn bản đang dùng; rồi chạy song song 28 kỳ như cũ |
+
+- Bằng điểm thì theo thứ tự ghi trong cấu hình: trí nhớ dài trước; tinh chỉnh trước học lại.
+- Áp dụng cho cả ba tầm. Mọi luật khác của mục 1 giữ nguyên. Mỗi lần chọn ghi lại điểm của **mọi** cách đã thử.
+- Mỗi trí nhớ ngắn phải có ít nhất 180 ngày cộng độ dài kỳ, để không học từ quá ít.
+- **Cái giá đã biết trước:** nhiều cách hơn thì dễ có một cách thắng do may. Vì vậy phải chạy lại 24 năm giả lập không có thay đổi và báo cáo số lần hành động thừa bên cạnh số cũ.
+
+**So sánh, báo cáo đủ kể cả khi bất lợi:** C thử cả hai so với C nhớ tất cả, pinball ngày mai trên tiểu cầu (gộp hai năm), xe buýt, tàu, điện, kèm khoảng 95 %, tách 2018–2019 và 2020–2022; hai tầm dài chỉ mô tả;
+số ngày đến khi tốt lại như trước; mỗi trí nhớ được chọn bao nhiêu lần. Không dùng chữ "rõ". Kết quả chính ở 3.1–3.4 không đổi.
+
 ## 4. Danh sách nghiệm thu
 
 1. Mỗi lượt so ghi đúng một lý do (a), (b) hoặc (c). Không lượt nào do lịch.
