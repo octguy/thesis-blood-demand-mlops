@@ -25,6 +25,7 @@ os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 import argparse
 import copy
+import hashlib
 import logging
 import time
 from pathlib import Path
@@ -129,10 +130,24 @@ def private(home: Path, file: Path, levels: list[str]) -> None:
         place(home, level, at(ops, level), {"source": given["source"], "features": features})
 
 
-def run(folder: Path, until: str | None) -> None:
+def lighten() -> None:
+    """Leave out what costs time and changes no forecast: the copy that DVC keeps of the data of each night, and MLflow's list of the
+    packages of each version. The hash of the data is still recorded. A night of such a run cannot be rebuilt from its folder alone."""
+    import mlflow
+
+    from bloodcast.ops import received
+
+    received.add_version = lambda home, path, sha256, cache=None: {"dvc_md5": hashlib.md5(Path(path).read_bytes()).hexdigest(), "size": Path(path).stat().st_size, "sha256": sha256, "file": "received.csv"}
+    mlflow.utils.environment._infer_requirements = lambda *a, **k: ["mlflow"]
+
+
+def run(folder: Path, until: str | None, light: bool = False) -> None:
     """Every night that is still missing."""
     from bloodcast import flows
     from bloodcast.ops import entry, policies
+
+    if light:
+        lighten()
 
     logging.getLogger().setLevel(logging.WARNING)
     config, began, answered = str(folder / "ops.yaml"), time.monotonic(), []
@@ -166,9 +181,10 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("folder", type=Path)
     r.add_argument("--until")
+    r.add_argument("--light", action="store_true", help="for long studies: keep no copy of the data of each night")
     a = ap.parse_args()
     if a.what == "run":
-        run(a.folder.resolve(), a.until)
+        run(a.folder.resolve(), a.until, a.light)
     else:
         {"platelets": platelets, "changed": changed, "private": private}[a.source](a.home.resolve(), a.file, a.levels)
 
