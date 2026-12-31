@@ -4,12 +4,14 @@ Dành cho người tự làm bằng tay: chép từng lệnh, đọc xem kết q
 
 | Bạn muốn | Làm | Thời gian |
 |---|---|---|
+| **Tự đi từ số liệu đến kết luận**, không dùng hệ thống | [notebooks/18_from_data_to_conclusions.ipynb](../notebooks/18_from_data_to_conclusions.ipynb), chín bước, đáp án được giấu | 45 phút |
+| Hiểu vì sao làm từng bước như vậy, và chỗ nào còn yếu | [METHOD.md](METHOD.md) | 15 phút |
 | Hiểu các con số được tính thế nào | Mở [notebooks/17_four_levels.ipynb](../notebooks/17_four_levels.ipynb), đọc ngay trên GitHub | 20 phút đọc |
 | Tự tính lại điểm số từ dự báo đã lưu | Chạy notebook đó ([cách mở](#mở-notebook-trên-máy)) | 5 phút |
 | Kiểm tra hệ thống chạy ra đúng dự báo như khóa luận | Bước 1 đến 4 | 15 phút |
 | Chạy lại toàn bộ kết quả của Chương 7 | Bước 1 đến 8 | khoảng nửa ngày, máy tự chạy |
 
-Các tệp khác: [dữ liệu](DATASETS.md) · [lịch sử lượt chạy](levels/runs.csv) · [mọi thí nghiệm của đề tài](#mọi-thí-nghiệm-của-đề-tài).
+Các tệp khác: [lập luận](METHOD.md) · [dữ liệu](DATASETS.md) · [lịch sử lượt chạy](levels/runs.csv) · [mọi thí nghiệm của đề tài](#mọi-thí-nghiệm-của-đề-tài).
 
 ## Cần có
 
@@ -184,9 +186,9 @@ Bản kiểm chứng độc lập chạy bằng `tools/verify_production.py --re
 
 | Câu hỏi | Lệnh | Kết quả | Giải thích | Tình trạng |
 |---|---|---|---|---|
-| Bốn mức trên tiểu cầu | `run_levels.py`, `compare_levels.py platelets` | `config_driven/levels_*` | [đặc tả](../docs/dac-ta-vong-doi.md), [kết quả](../docs/ket-qua-bon-muc.md) | TINH-TRANG |
-| Bốn mức khi quy luật thay đổi | `run_levels.py`, `compare_levels.py changed` | `config_driven/changed_*` | như trên | TINH-TRANG |
-| Báo nhầm khi không có gì đổi | `run_false_alarms.py` | `config_driven/false_alarms.csv` | như trên | TINH-TRANG |
+| Bốn mức trên tiểu cầu | `run_levels.py`, `compare_levels.py platelets` | `config_driven/levels_*` | [đặc tả](../docs/dac-ta-vong-doi.md), [kết quả](../docs/ket-qua-bon-muc.md) | đang chạy lại |
+| Bốn mức khi quy luật thay đổi | `run_levels.py`, `compare_levels.py changed` | `config_driven/changed_*` | như trên | đang chạy lại |
+| Báo nhầm khi không có gì đổi | `run_false_alarms.py` | `config_driven/false_alarms.csv` | như trên | đang chạy lại |
 | Tinh chỉnh bao nhiêu cây, mô hình nào cho 7 và 30 ngày | `run_horizon_choice.py $F --out …` | `config_driven/trees_2017.csv`, `horizon_choice.csv` | [thiết kế](../docs/thiet-ke-theo-cau-hinh.md) | theo tài liệu |
 | Chọn đặc trưng, mô hình, nhịp học lại | `run_thesis_study.py` | `1_*` đến `3_*` | [giao thức](../docs/giao-thuc-so-sanh.md), notebook 13–15 | theo tài liệu |
 | Chọn ngưỡng cảnh báo, chạy song song, cửa sổ chỉnh khoảng | `run_threshold_study.py` | `4_*` | [giao thức](../docs/giao-thuc-nguong.md), notebook 16 | theo tài liệu |
@@ -199,7 +201,7 @@ Bản kiểm chứng độc lập chạy bằng `tools/verify_production.py --re
 | Mức nền có làm thay việc học lại không | `compare_refit_gain.py $F --out …` | `exploratory/updates/refit_gain.csv` | [hai chuỗi](../docs/khac-biet-giua-hai-chuoi.md) | theo tài liệu |
 | Khi nhịp tuần bị đổi | `run_changed_demand_study.py $F --out …` | `exploratory/updates/` | như dòng cửa sổ học | theo tài liệu |
 | Đầu vào dịch chuyển có báo được gì không | `run_feature_drift.py`, `run_relation_drift.py` | `exploratory/updates/` | [dịch chuyển](../docs/dich-chuyen-dac-trung.md) | theo tài liệu |
-| Người chọn lại mô hình theo năm, quý | `run_changed_pattern_study.py` | `exploratory/changed_pattern/` | [giao thức](../docs/giao-thuc-quy-luat-thay-doi.md) | TINH-TRANG |
+| Người chọn lại mô hình theo năm, quý | `run_changed_pattern_study.py` | `exploratory/changed_pattern/` | [giao thức](../docs/giao-thuc-quy-luat-thay-doi.md) | đang chạy lại |
 | Tổng 7 và 30 ngày so với cách đơn giản | `run_horizon_replication.py $F --out …` | `exploratory/updates/horizon_*` | [nhiều kỳ](../docs/du-bao-nhieu-ky.md) | theo tài liệu |
 | Lượt thuê xe đạp | `run_bike_trial.py` | `exploratory/bikes.csv` | [chuỗi khác](../docs/thu-tren-chuoi-khac.md) | theo tài liệu |
 

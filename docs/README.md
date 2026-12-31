@@ -1,6 +1,6 @@
 # Bản đồ tài liệu
 
-Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc.
+Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc. Muốn chạy lại các thí nghiệm thì đọc [experiments/README.md](../experiments/README.md).
 
 ## Tra kết quả trong khóa luận
 

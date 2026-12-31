@@ -1,5 +1,7 @@
 # Tái lập kết quả trên dữ liệu tiểu cầu Zenodo
 
+> Tài liệu này dành cho **các lượt chạy của thiết kế trước** (tháng 12/2026, trước ngày 31). Kết quả hiện hành của Chương 7: [experiments/README.md](../experiments/README.md).
+
 ## Tự tính bảng 4a và 4b cho năm 2018 và 2019
 
 Để xem ngay kết quả, [tải tám tệp CSV của hai năm](https://github.com/octguy/thesis-blood-demand-mlops/releases/download/prod2019-protocol-v2/bloodcast-ket-qua-2018-2019.zip). Chạy lệnh sau trong thư mục vừa tải trước khi giải nén. Gói này chỉ gồm kết quả nghiên cứu và hướng dẫn kiểm tra, không chứa lịch sử Production hay hai dòng “Báo cáo trước” trong bảng 4a.

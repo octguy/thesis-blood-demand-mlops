@@ -50,7 +50,7 @@ def write(path: Path, content) -> None:
 
 def place(home: Path, name: str, ops: dict, pipeline: dict) -> None:
     """One folder per run, with all it needs. An existing one is left alone."""
-    folder = home / name
+    folder = home / (f"{name}-w{WINDOW}" if WINDOW else name)
     if folder.exists():
         print(f"{name}: already there")
         return
@@ -61,9 +61,14 @@ def place(home: Path, name: str, ops: dict, pipeline: dict) -> None:
     print(name)
 
 
+WINDOW = None  # --window: another `policy.training_window`, for the check of docs/ket-qua-bon-muc.md that was added after the scores were seen
+
+
 def at(ops: dict, level: str) -> dict:
     ops = copy.deepcopy(ops)
     ops["policy"]["level"] = level
+    if WINDOW:
+        ops["policy"]["training_window"] = WINDOW
     return ops
 
 
@@ -199,6 +204,7 @@ def main() -> None:
     p.add_argument("--source", choices=("platelets", "changed", "private"), required=True)
     p.add_argument("--file", type=Path, required=True)
     p.add_argument("--levels", nargs="+", default=["S1", "S2", "B", "C"], choices=("A", "S1", "S2", "B", "C"))
+    p.add_argument("--window", type=int, help="learn from this many of the latest days instead of the whole history")
     r = sub.add_parser("run")
     r.add_argument("folder", type=Path)
     r.add_argument("--until")
@@ -207,6 +213,7 @@ def main() -> None:
     if a.what == "run":
         run(a.folder.resolve(), a.until, a.light)
     else:
+        globals()["WINDOW"] = a.window
         {"platelets": platelets, "changed": changed, "private": private}[a.source](a.home.resolve(), a.file, a.levels)
 
 

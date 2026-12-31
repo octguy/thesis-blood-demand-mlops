@@ -122,6 +122,16 @@ phương án được chọn tốt hơn, và mức chênh trung bình theo phầ
 **Việc để lại cho người.** Mỗi năm: số lần hệ thống dừng để hỏi; số cảnh báo mới theo loại; tỷ lệ đêm có ít nhất một cảnh báo đang mở; số lần hệ thống tự cập nhật hoặc đổi mô hình mà người nên xem lại.
 Trên các năm giả lập không có thay đổi (điểm 9), mọi hành động đều là báo nhầm. Không đo được nhân viên phản ứng nhanh hay đúng đến đâu, vì chưa thử với người dùng thật.
 
+### 3.5 Kiểm tra thêm: nhớ 365 ngày thay vì toàn bộ lịch sử
+
+**Đặt ra ngày 31/12/2026, sau khi đã thấy điểm của mọi phép ở trên**, trước khi có điểm của chính phép này. Lý do là một chỗ chưa hợp lý trong lập luận: tín hiệu báo rằng quy luật đã đổi, nhưng bản
+cập nhật lại học từ toàn bộ lịch sử, phần lớn là quy luật cũ. Một mô hình nhỏ không dùng mã của hệ thống (`notebooks/18_from_data_to_conclusions.ipynb`, bước 4) cho thấy sau cú sốc 2020, nhớ 180 đến 365 ngày
+sai khoảng một nửa so với nhớ tất cả, còn khi yên ổn thì ngược lại.
+
+Chạy lại mức B và C trên xe buýt, tàu, điện và mức C trên tiểu cầu với `policy.training_window: 365`, mọi thứ khác giữ nguyên. Giá trị 365 lấy vì đủ một vòng năm; không thử giá trị khác để chọn cái đẹp nhất.
+Báo cáo cho cả bốn chuỗi, kể cả khi bất lợi: pinball ngày mai trong 2018–2019 và 2020–2022, số ngày đến khi tốt lại như trước, và C nhớ 365 ngày so với C nhớ tất cả kèm khoảng 95 %. Đây là thăm dò: không vào nhóm phép
+chính, không dùng chữ "rõ", và không đổi cấu hình của hệ thống.
+
 ## 4. Danh sách nghiệm thu
 
 1. Mỗi lượt so ghi đúng một lý do (a), (b) hoặc (c). Không lượt nào do lịch.

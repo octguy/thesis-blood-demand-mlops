@@ -60,3 +60,8 @@ docs/references/*.pdf
 *.tfvars
 *.tfplan
 *.settings
+
+# --- Chạy lại thí nghiệm theo experiments/README.md ---
+/du-lieu/
+/ket-qua/
+/.nb/

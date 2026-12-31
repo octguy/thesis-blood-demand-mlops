@@ -44,6 +44,10 @@ Bản demo phát lại năm 2019 từ kho trống, mặc định 60 giây một 
 
 Hướng dẫn đầy đủ: [docs/van-hanh.md](docs/van-hanh.md).
 
+## Chạy lại các thí nghiệm
+
+Không cần Docker hay tài khoản nào. [experiments/README.md](experiments/README.md) dẫn từng bước từ tải dữ liệu đến khi ra đúng các bảng của khóa luận, và ghi rõ thấy gì là đúng. Dữ liệu: [experiments/DATASETS.md](experiments/DATASETS.md). Lịch sử các lượt chạy: [experiments/levels/runs.csv](experiments/levels/runs.csv). Muốn hiểu các con số được tính thế nào: [notebook 17](notebooks/17_four_levels.ipynb).
+
 ## Kết quả đến nay
 
 | Câu hỏi | Trả lời |
