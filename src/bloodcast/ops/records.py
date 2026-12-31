@@ -272,7 +272,13 @@ def changes_when(ops: dict) -> str:
             text += ", các mô hình khác học lại từ đầu"
     if gate := policy.get("refit_gate"):
         text += f" (giữ bản trước nếu hai bản dự báo {gate['window_days']} ngày gần nhất khác nhau trung bình quá {number(gate['tolerance'])} {BAGS})"
-    if policy["kind"] == "pool":
+    if policy.get("life_cycle"):
+        n = policy["life_cycle"]["periods"]
+        text += f" (bản mới chỉ được dùng nếu dự báo tốt hơn trên {n} ngày mà cả hai bản chưa học)"
+        if policy["kind"] == "pool":
+            text += (f"; khi nhiều ngày vượt mức cao, sai số cao hoặc sai số còn phụ thuộc vào một nhóm đặc trưng thì cập nhật trước, qua cùng điều kiện đó; nếu cập nhật không đủ thì mới so "
+                     f"{in_words(len(policy['models']))} mô hình, chạy song song {n} ngày rồi mới thay nếu tốt hơn")
+    elif policy["kind"] == "pool":
         margin = f" ít nhất {policy['margin_percent']:g}%" if policy["margin_percent"] else ""
         text += (f"; khi {monitoring['rules']['upper_misses']} trong {monitoring['window_days']} ngày vượt mức cao thì so {in_words(len(policy['models']))} mô hình, "
                  + (f"chạy song song {policy['shadow_days']} ngày rồi mới thay nếu tốt hơn{margin}" if policy["shadow_days"] else "và thay ngay nếu có mô hình tốt hơn"))
@@ -287,7 +293,11 @@ def chosen_because(ops: dict) -> str:
     where = [f"Bảng so sánh: [Thử nghiệm, trang models]({bench}/#/experiments?workflowType=machine_learning)"] if bench.startswith(("http://", "https://")) else []
     where.append("lập luận: [docs/so-can-cu.md](https://github.com/octguy/thesis-blood-demand-mlops/blob/main/docs/so-can-cu.md)")
     kind = algorithm(ops["model"]["kind"], ops["model"].get("name"))
-    if (ops.get("policy") or {}).get("kind") == "pool":
+    if (ops.get("policy") or {}).get("starting_model"):
+        auto = ops["policy"]["starting_model"] == "auto"
+        why_ = f"{model_name(kind)} là mô hình khởi đầu, " + (f"do hệ thống tự chọn: sai số thấp nhất trong {in_words(len(ops['policy']['models']))} mô hình trên {ops['policy']['starting_days']} ngày trước ngày vận hành đầu tiên"
+                                                              if auto else "do người vận hành ghi trong cấu hình")
+    elif (ops.get("policy") or {}).get("kind") == "pool":
         why_ = (f"{model_name(kind)} là mô hình khởi đầu, vì có sai số thấp nhất khi so trên năm 2018, dù chưa phân biệt được với phần lớn các mô hình còn lại. "
                 f"Vì vậy cả {in_words(len(ops['policy']['models']))} loại được giữ để so khi có cảnh báo, và bản đang dùng có thể là một loại khác. Trên năm 2019, một năm đã xem trước, "
                 "cách này sai ít hơn thiết kế trước (chỉ dùng Ridge), nhưng chưa phân biệt được với các cách vận hành đơn giản hơn; báo cáo của nghiên cứu khuyên dùng một cách đơn giản hơn")

@@ -320,3 +320,15 @@ def design_same(ctx):
 def test_every_level_begins_with_the_same_models(system):
     begun = [system(f"same{level}", 1, level=level, kind=None).store.get_state()["starting_models"] for level in ("A", "S2", "C")]
     assert begun[0] == begun[1] == begun[2]
+
+
+def test_the_records_say_what_this_design_does(system):
+    from bloodcast.ops import notes, records
+
+    for level, has, lacks in (("C", ("cập nhật trước", "so ba mô hình"), "ngày vượt mức cao thì so"), ("B", ("bản mới chỉ được dùng nếu",), "so ba"), ("S2", ("không bao giờ",), "cập nhật mỗi")):
+        ctx = system(f"says{level}", 1, level=level, kind=None, horizons=False)
+        said = records.changes_when(ctx.ops)
+        assert all(h in said for h in has) and lacks not in said, said
+        assert "do hệ thống tự chọn" in records.chosen_because(ctx.ops) and "2018" not in records.chosen_because(ctx.ops)
+        told = notes.build(ctx.store.get_state())
+        assert ("asks for an update first" in told["misses"]) == (level == "C") and "comparison of all models" not in told["misses"]

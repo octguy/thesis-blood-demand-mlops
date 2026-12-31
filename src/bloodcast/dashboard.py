@@ -542,7 +542,7 @@ def _models(plan: dict) -> None:
             if trial := period.get("trial"):
                 st.caption(f'Kỳ {days} ngày: {MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["periods"]} kỳ.')
             if period.get("error_ratio", 0) > 1:
-                st.caption(f"Kỳ {days} ngày: sai số gần đây cao hơn mọi giai đoạn trước khi vận hành." + (" Hệ thống đang chờ đủ số kỳ đã kết thúc để xét lại mô hình này." if period.get("waiting") else ""))
+                st.caption(f"Kỳ {days} ngày: sai số gần đây cao hơn mọi giai đoạn trước khi vận hành." + (" Hệ thống đang chờ đủ số kỳ đã kết thúc để xét lại mô hình này." if period.get("waiting") else " Mô hình này được xét lại khi dự báo ngày mai có dấu hiệu bất thường."))
 
 
 def _monthly(snap: dict, target: pd.Timestamp) -> None:

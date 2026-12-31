@@ -378,7 +378,7 @@ def night(ctx, T, plan: dict | None, tomorrow: int, rang: list[str] | None, cham
     life = ctx.store.get_state().get("life") or {}
     seen = (life.get("looks") or [None])[-1]
     return {"first": str(T.date()), "daily": daily, "periods": periods, "models": models,
-            "life": {**({"watch": life["watch"]} if life.get("watch") else {}), **{k: v for k, v in life["now"].items() if k in ("still_open", "alert", "trial", "again") and v},
+            "life": {**({"watch": life["watch"]} if life.get("watch") else {}), **{k: v for k, v in life["now"].items() if k in ("still_open", "alert", "trial", "again") and v and not (k == "again" and ctx.store.get_state().get("automation_paused"))},
                      **({"look": {k: seen[k] for k in ("date", "unexplained", "strongest", "risen") if k in seen}} if seen else {})} if life.get("now") else None}
 
 

@@ -3,8 +3,8 @@
 Tệp `configs/public/ops_zenodo_auto2019.yaml`. Người dùng quyết định trong cấu hình, hệ thống thực hiện và ghi lại lý do. AWS vẫn chạy
 `ops_zenodo_prod2019.yaml`; lịch sử của hai thiết kế không nối tiếp nhau (`ops/design.py`).
 
-**Chưa có kết quả so sánh hai năm của bản này.** Lần phát lại đầu tiên (31/12/2026, commit `61f6fb8`) dùng bản chưa có cổng chất lượng và
-gọi tên đặc trưng theo cách cũ, nên không dùng số của lần đó.
+Luận điểm và kiến trúc ở [kien-truc-khoa-luan.md](kien-truc-khoa-luan.md). Luật chi tiết và giao thức của các phép thử ở
+[dac-ta-vong-doi.md](dac-ta-vong-doi.md). Tệp này nói cấu hình nào điều khiển phần nào.
 
 ## Năm câu hỏi của hội đồng
 
@@ -12,17 +12,21 @@ gọi tên đặc trưng theo cách cũ, nên không dùng số của lần đó
 |---|---|---|
 | Dùng dữ liệu nào để train? | `policy.training_window: all` hoặc số ngày | Mỗi lần train lấy toàn bộ hoặc N ngày gần nhất |
 | Dự báo tuần, tháng? | `horizons` | Mỗi đêm chạy ba mô hình: ngày mai, 7 ngày, 30 ngày. Cùng đầu vào, cùng cách train, cùng registry, cùng cổng chất lượng |
-| Đặc trưng nào làm phải train lại? | `policy.retrain_on_change` | Mỗi tuần xem sai số còn phụ thuộc vào nhóm nào, ghi tên nhóm và đặc trưng rõ nhất, rồi train ngay |
+| Tự động đến mức nào? | `policy.level`: A, S1, S2, B, C | Một chữ quyết định phần nào được bật, cho cả ba tầm dự báo |
+| Đặc trưng nào làm phải train lại? | `policy.life_cycle.signals` | Mỗi tuần xem sai số còn phụ thuộc vào nhóm nào, ghi tên nhóm và đặc trưng rõ nhất, rồi thử cập nhật ngay |
 | Bắt đầu bằng mô hình nào? | `policy.starting_model: auto` hoặc tên | So bảy mô hình trên 365 ngày trước ngày vận hành, không đọc ngày nào sau đó |
 | Retrain hay fine-tune? | `policy.update` | Mô hình tuyến tính học lại từ đầu, mô hình cây giữ cây cũ và thêm cây từ ngày mới |
 
-## Bản mới được dùng khi nào?
+## Khi có dấu hiệu sai
 
-`policy.update_gate`: thử đúng cách cập nhật đó nhưng bỏ 28 ngày cuối, rồi để bản mới và bản đang dùng cùng dự báo 28 ngày ấy. Bản mới chỉ
-được dùng nếu dự báo tốt hơn. Nếu bản đang dùng đã học một phần 28 ngày đó thì không so được, và bản cũ ở lại. Số của cả hai bản được ghi trong
-sự kiện `train` (được dùng) hoặc `update_refused` (không được dùng).
+`policy.life_cycle`, chung cho dự báo ngày mai, 7 ngày và 30 ngày (`src/bloodcast/ops/lifecycle.py`):
 
-Cổng cũ (`refit_gate`) chỉ hỏi hai bản có dự báo giống nhau không. Hai bản cùng sai vẫn qua, còn một bản sửa đúng sau thay đổi lớn lại bị chặn.
+1. **Tín hiệu.** Nhiều ngày vượt cận trên, sai số cao, hoặc sai số còn phụ thuộc vào mức chung, thứ, nhu cầu gần đây hay thời tiết.
+2. **Cập nhật trước.** Thử đúng cách cập nhật đó nhưng bỏ 28 kỳ cuối, rồi để bản mới và bản đang dùng cùng dự báo 28 kỳ ấy. Tốt hơn hẳn thì dùng ngay.
+3. **Đổi mô hình khi cập nhật không đủ.** Bản cập nhật không tốt hơn, đã dùng mà vẫn sai, hoặc bản đang dùng còn quá mới để thử cập nhật: khi đó mới so
+   bảy mô hình. Mô hình tốt nhất chạy song song 28 kỳ rồi mới được thay.
+
+Lịch 90 ngày qua cùng một cổng và không bao giờ mở lượt so. Lỗi trong vòng đời được ghi lại, còn bản đang dùng vẫn dự báo đêm đó.
 
 ## Vì sao gọi tên đặc trưng theo sai số?
 
@@ -30,21 +34,15 @@ Bản đầu so từng đặc trưng với cùng kỳ năm trước. Trung bình
 gần nhất cũng cho kết quả như vậy, vì đường trung bình này lúc nào cũng dịch chuyển. Cái tên đó không nói gì về mô hình.
 
 Bản hiện tại hỏi: sai số của 84 ngày gần nhất còn phụ thuộc vào **mức nhu cầu chung, thứ trong tuần, nhu cầu gần đây hay thời tiết** không?
-Thử trên sai số xáo trộn của 2017 và 2018 (80 năm giả lập mỗi loại):
 
-| Giả lập | Có báo động | Báo đúng nhóm |
-|---|---:|---:|
-| Nhu cầu theo thứ đổi 10 % | 90 % số năm | 88 % |
-| Mức nhu cầu chung đổi 10 % | 100 % | 100 % |
-| Không đổi gì | 50 % | báo nhầm |
-
-Khoảng hai năm có một lần báo nhầm. Vì vậy báo động chỉ khởi động việc train; bản mới vẫn phải qua cổng chất lượng.
+Tín hiệu nào cũng có thể báo nhầm, nên không tín hiệu nào được tự thay mô hình. Số lần báo nhầm trên các năm giả lập không có thay đổi:
+`tools/run_false_alarms.py`, `reports/thesis_study/config_driven/false_alarms.csv`.
 
 ## Mô hình 7 và 30 ngày
 
 - Học mức trung bình mỗi ngày của kỳ, nên dùng được thông số của mô hình ngày mai. Nhãn chỉ có khi kỳ đã kết thúc.
 - Tổng 30 ngày không nhỏ hơn tổng 7 ngày, tổng 7 ngày không nhỏ hơn số của ngày mai, và từng ngày cộng lại đúng bằng tổng.
-- `horizon_rules`: sai số tăng quá `error_ratio` lần thì so lại bảy mô hình; mô hình tốt nhất chạy thử song song rồi mới được thay.
+- Nghe tín hiệu của dự báo ngày mai, vì sai số của ngày mai biết sớm nhất. Sau đó mỗi mô hình tự qua cổng, tự so và tự chạy thử, đếm theo kỳ đã kết thúc.
 - Quay lui: `python -m bloodcast.flows rollback --horizon week --reason "..." --by TÊN`.
 - Mô hình này lỗi thì dự báo ngày mai vẫn ra; tổng tạm tính từ trung bình cùng thứ và trang nói rõ.
 - **Giới hạn:** khoảng dự báo 30 ngày chứa đúng 74–79 % số kỳ trên 2017 và 2018, thấp hơn mục tiêu 80 %. Nới theo số kỳ độc lập thì lên 86–93 %
