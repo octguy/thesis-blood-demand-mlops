@@ -50,7 +50,7 @@ def check(ops: dict) -> None:
         raise ValueError(f"policy.training_window: {window} days leave fewer than 60 finished periods of {days[-1]} days to learn from")
     if (rule := ops.get("horizon_rules")) is not None and (set(rule) != set(RULES) or any(type(rule[k]) not in (int, float) or rule[k] <= 0 for k in rule) or any(type(rule[k]) is not int for k in RULES[1:])):
         raise ValueError(f"horizon_rules needs exactly {', '.join(RULES)}, each a number above 0")
-    if not ops.get("calibration"):
+    if not ops.get("calibration") and (ops.get("policy") or {}).get("level") not in ("A", "S1"):  # these two show the raw interval
         raise ValueError("horizons need `calibration`: their intervals are moved by their own latest errors")
 
 
@@ -158,7 +158,7 @@ def _issue(ctx, name: str, T, made: dict) -> dict:
     low, middle, high = (float(v) for v in _registry(ctx, name).predict(made["version"], ctx.frame.loc[[T]])[0])
     if not (np.isfinite([low, middle, high]).all() and low <= middle <= high):
         raise ValueError(f"Version {made['version']} for {name} has no forecast for {T.date()}")
-    shown = calibration.serve(low, middle, high, calibration.conformal_q(made["scores"], ctx.quantiles[0] + 1 - ctx.quantiles[-1]))
+    shown = (low, high) if not ctx.ops.get("calibration") else calibration.serve(low, middle, high, calibration.conformal_q(made["scores"], ctx.quantiles[0] + 1 - ctx.quantiles[-1]))
     return {"first": str(T.date()), "raw": [low, middle, high], "shown": [shown[0], middle, shown[1]]}
 
 

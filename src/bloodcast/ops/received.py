@@ -32,7 +32,8 @@ from ..validate import DataValidationError
 from . import database
 from .store import Store, _now, ensure_entry_schema
 
-TOTALS = "hospital_daily"  # the source with one dated line and one number per day (sources.load_hospital_daily)
+PUBLIC_TOTALS = "public_totals"
+TOTALS = ("hospital_daily", PUBLIC_TOTALS)  # the sources with one dated line and one number per day (sources.py)
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
 
 
@@ -189,7 +190,8 @@ def allowed_gaps(ops: dict, pcfg: dict) -> int | None:
 
 def asks(ops: dict) -> bool:
     """Do the nights of this configuration stop to ask a person about their data (ops/policies.py)?"""
-    return (ops.get("policy") or {}).get("kind") in ("checked", "adjusted", "scheduled", "pool")
+    policy = ops.get("policy") or {}
+    return policy.get("kind") in ("checked", "adjusted", "scheduled", "pool") or policy.get("level") in ("S1", "S2", "B", "C")
 
 
 def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
@@ -238,10 +240,10 @@ def refuse_later(source: dict, last, store_path=None) -> None:
 def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:
     """The header and {day: line} of the upstream file with the entered days in place. The upstream file is only read.
     The last entry of a day stands, also when the upstream file has another value for it."""
-    if source["name"] not in ("zenodo_platelet", TOTALS):
-        raise ValueError(f"daily_feed needs a source with one line per day (zenodo_platelet, {TOTALS})")
+    if source["name"] not in ("zenodo_platelet", *TOTALS):
+        raise ValueError(f"daily_feed needs a source with one line per day (zenodo_platelet, {', '.join(TOTALS)})")
     header, *lines = Path(source["path"]).read_bytes().splitlines(keepends=True)
-    if source["name"] == TOTALS:
+    if source["name"] in TOTALS:
         return header, _merged_totals(source, header, lines, entries)
     rows = dict(zip(sources.load(source).exog.index, lines))  # one entry per line, in file order
     names = header.decode("utf-8-sig").strip().split(",")
@@ -276,16 +278,22 @@ def _merged_totals(source: dict, header: bytes, lines: list[bytes], entries: dic
         if emergency:
             raise NotAccepted("Ở đây chỉ ghi tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
         cells = rows[day].rstrip(b"\r\n").decode().split(",") if day in rows else [""] * len(names)
-        cells[names.index("date")], cells[names.index(hospital.daily_column(source))] = str(day.date()), str(total)
+        cells[names.index("date")], cells[names.index(total_column(source))] = str(day.date()), str(total)
         rows[day] = ",".join(cells).encode() + end
     return dict(sorted(rows.items()))
+
+
+def total_column(source: dict) -> str:
+    """The column of the file that holds the total of the day."""
+    return source["column"] if source["name"] == PUBLIC_TOTALS else hospital.daily_column(source)
 
 
 def both_numbers(source: dict, demand: pd.DataFrame) -> pd.DataFrame:
     """The two numbers of an entry, as the columns `emergency` and `regular`, for every day of the source."""
     units = demand.pivot(index="date", columns="series", values="y")
-    if source["name"] == TOTALS:
-        return pd.DataFrame({"emergency": units[f"{source['product']}_ALL"] * 0, "regular": units[f"{source['product']}_ALL"]})
+    if source["name"] in TOTALS:
+        total = units[source["column"] if source["name"] == PUBLIC_TOTALS else f"{source['product']}_ALL"]
+        return pd.DataFrame({"emergency": total * 0, "regular": total})
     return units[["platelet_emergency", "platelet_regular"]].set_axis(["emergency", "regular"], axis=1)
 
 
@@ -302,7 +310,7 @@ def _read_back(source: dict, content: bytes, days: list[pd.Timestamp], entries: 
     if (most := source.get("nrows")) and len(days) > most:
         raise NotAccepted(f"Hệ thống chỉ được đặt để đọc {most} ngày, nên chưa nhận thêm ngày mới. Hãy báo người phụ trách hệ thống.")  # source_nrows
     before = [pd.Timestamp(source["start_date"]) - pd.Timedelta(days=1), *days]
-    if source["name"] != TOTALS and (gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None)):
+    if source["name"] not in TOTALS and (gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None)):
         first, last = (d.strftime("%d/%m/%Y") for d in (gap[0] + pd.Timedelta(days=1), gap[1] - pd.Timedelta(days=1)))
         raise NotAccepted(f"Chưa có số từ {first} đến {last}. Thiếu từ 7 ngày liền thì hệ thống không biết chắc các số sau đó là của ngày nào. "
                           "Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")

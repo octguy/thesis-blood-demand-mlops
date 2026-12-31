@@ -1,0 +1,146 @@
+"""The five levels of automation on one series, night by night, with the system itself and not a copy of its rules.
+
+    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source platelets --file CSV --levels S2 B C
+    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source changed --file RAW --levels S2 B C
+    PYTHONPATH=src:tools python tools/run_levels.py run HOME/2019-C
+
+Everything comes from configs/public/ops_zenodo_auto2019.yaml: a level changes `policy.level` and nothing else. S1 needs no run of
+its own, because it makes the forecasts of S2 and shows them before the interval is adjusted; with data that is right, A equals S1.
+`platelets` (Zenodo 14651033) runs 2018 and 2019, each from an empty store. `changed` runs 2018 to 2022 in one go on the bus and rail
+trips of Chicago and the electricity demand of Great Britain, prepared as in tools/run_changed_pattern_study.py, without weather.
+`run` goes on where it was stopped. What a person would be asked in such a replay is answered as in every replay of this project: an
+unusual total is what the published file says, so it is confirmed. A day without a number is unknown.
+"""
+
+from __future__ import annotations
+
+import os
+
+for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ[_name] = "1"
+os.environ.setdefault("BLOODCAST_DIRECT", "1")  # no Prefect server
+os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+
+import argparse
+import copy
+import logging
+import time
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG, REHEARSAL = ROOT / "configs/public/ops_zenodo_auto2019.yaml", ROOT / "configs/public/ops_zenodo_rehearsal2018.yaml"
+PUBLISHED = {"cta_bus": "https://data.cityofchicago.org/d/6iiy-9s97", "cta_rail": "https://data.cityofchicago.org/d/6iiy-9s97",
+             "gb_power": "https://www.neso.energy/data-portal/historic-demand-data"}
+NAMES = {"cta_bus": "lượt đi xe buýt, Chicago", "cta_rail": "lượt đi tàu, Chicago", "gb_power": "nhu cầu điện, nước Anh"}
+BY = "scripted-operator"
+
+
+def read(path) -> dict:
+    return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+def write(path: Path, content) -> None:
+    path.write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding="utf-8")
+
+
+def place(home: Path, name: str, ops: dict, pipeline: dict) -> None:
+    """One folder per run, with all it needs. An existing one is left alone."""
+    folder = home / name
+    if folder.exists():
+        print(f"{name}: already there")
+        return
+    folder.mkdir(parents=True)
+    ops |= {"store_dir": str(folder), "output_dir": str(folder), "mlflow_tracking_uri": f"sqlite:///{folder}/m.db", "pipeline_config": str(folder / "pipe.yaml")}
+    write(folder / "pipe.yaml", pipeline)
+    write(folder / "ops.yaml", ops)
+    print(name)
+
+
+def at(ops: dict, level: str) -> dict:
+    ops = copy.deepcopy(ops)
+    ops["policy"]["level"] = level
+    return ops
+
+
+def platelets(home: Path, file: Path, levels: list[str]) -> None:
+    ops, earlier = read(CONFIG), read(REHEARSAL)
+    pipeline = read(ROOT / ops["pipeline_config"])
+    pipeline["source"]["path"] = str(file.resolve())
+    pipeline["features"]["holidays_file"] = str(ROOT / pipeline["features"]["holidays_file"])
+    for year in (2018, 2019):
+        mine = copy.deepcopy(ops)
+        if year == 2018:
+            mine |= {k: earlier[k] for k in ("initial_validation", "simulation", "source_nrows", "store_name")}
+        for level in levels:
+            place(home, f"{year}-{level}", at(mine, level), copy.deepcopy(pipeline))
+
+
+def changed(home: Path, raw: Path, levels: list[str]) -> None:
+    import run_changed_pattern_study as study
+
+    ops, pipeline, data = read(CONFIG), read(ROOT / read(CONFIG)["pipeline_config"]), home / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    for spec in ops["policy"]["models"].values():
+        spec["columns"] = [c for c in spec["columns"] if not c.startswith("exog_")]
+    del ops["source_nrows"], ops["simulation"]
+    for name, (y, holidays) in study.series(raw).items():
+        y.rename("total").rename_axis("date").to_csv(data / f"{name}.csv")
+        write(data / f"{name}-holidays.yaml", {"holidays": [{"name": "holiday", "start": str(d.date()), "end": str(d.date())} for d in holidays]})
+        mine = {**copy.deepcopy(ops), "target_series": "total", "registered_model": name.replace("_", "-"), "store_name": name,
+                "simulation": {"start": str(study.START.date()), "end": str(study.END.date())},
+                "initial_validation": {"start": str((study.START - study.WARM * study.DAY).date()), "end": str((study.START - study.DAY).date()), "refit_every_days": study.CADENCE},
+                "display": {"series_label": NAMES[name], "unit": "đơn vị", "counts": "Nhân với một hằng số để trung bình 2013-2016 bằng 65,33.", "data_source": PUBLISHED[name]}}
+        source = {"name": "public_totals", "path": str((data / f"{name}.csv").resolve()), "column": "total", "start_date": str(study.FIRST.date()), "published_at": PUBLISHED[name]}
+        features = {**pipeline["features"], "exogenous": [], "holidays_file": str((data / f"{name}-holidays.yaml").resolve())}
+        for level in levels:
+            place(home, f"{name}-{level}", at(mine, level), {"source": source, "features": features})
+
+
+def run(folder: Path, until: str | None) -> None:
+    """Every night that is still missing."""
+    from bloodcast import flows
+    from bloodcast.ops import entry, policies
+
+    logging.getLogger().setLevel(logging.WARNING)
+    config, began, answered = str(folder / "ops.yaml"), time.monotonic(), []
+    if not (folder / "started").exists():
+        flows.bootstrap_flow(config=config)
+        (folder / "started").touch()
+    while True:
+        try:
+            flows.nightly_flow(config=config, mode="replay", until=until or read(config)["simulation"]["end"])
+            break
+        except (policies.UnusualValue, policies.UnknownDays) as stop:
+            if str(stop) in answered:  # the answer changed nothing
+                raise
+            answered.append(str(stop))
+            if isinstance(stop, policies.UnusualValue):
+                entry.confirm(config, stop.day, by=BY)
+            else:
+                for day in stop.days:
+                    entry.save(config, day.date(), unknown=True, by=BY)
+    print(f"{folder.name}: done, {len(answered)} answers, {time.monotonic() - began:.0f} s", flush=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="what", required=True)
+    p = sub.add_parser("prepare")
+    p.add_argument("home", type=Path)
+    p.add_argument("--source", choices=("platelets", "changed"), required=True)
+    p.add_argument("--file", type=Path, required=True)
+    p.add_argument("--levels", nargs="+", default=["S2", "B", "C"], choices=("A", "S1", "S2", "B", "C"))
+    r = sub.add_parser("run")
+    r.add_argument("folder", type=Path)
+    r.add_argument("--until")
+    a = ap.parse_args()
+    if a.what == "run":
+        run(a.folder.resolve(), a.until)
+    else:
+        {"platelets": platelets, "changed": changed}[a.source](a.home.resolve(), a.file, a.levels)
+
+
+if __name__ == "__main__":
+    main()

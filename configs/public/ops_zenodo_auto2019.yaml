@@ -1,6 +1,7 @@
 # Thiết kế theo yêu cầu ngày 31/12/2026: người dùng quyết định qua cấu hình, hệ thống làm theo.
 #
 # Khác ops_zenodo_prod2019.yaml ở các khối sau, mọi thứ còn lại giống hệt (tests/test_config_driven.py kiểm tra):
+# - policy.level: mức tự động hóa, một chữ thay cho việc bật tắt từng phần.
 # - policy.starting_model: mô hình đầu tiên, do người dùng ghi tên hoặc để hệ thống tự chọn chỉ bằng dữ liệu có trước ngày vận hành.
 # - policy.training_window: học từ toàn bộ lịch sử hay chỉ N ngày gần nhất.
 # - policy.update: mô hình tuyến tính thì học lại từ đầu, mô hình cây thì tinh chỉnh. Hệ thống tự chọn theo loại mô hình.
@@ -28,7 +29,10 @@ quantiles: [0.1, 0.5, 0.9]   # thesis_study.yaml: quantiles
 # Mô hình đang dùng được huấn luyện lại theo lịch. Khi cảnh báo upper_misses mở, bảy mô hình được so trên những ngày gần nhất;
 # mô hình tốt nhất, nếu tốt hơn mô hình đang dùng, chạy thử song song rồi mới thay nếu vẫn tốt hơn.
 policy:
-  kind: pool
+  # Hệ thống tự động đến đâu, cho cả ba tầm dự báo. Mỗi mức có mọi thứ của mức trước (src/bloodcast/ops/policies.py, _at_level):
+  # A: mô hình cố định, không kiểm tra số liệu. S1: kiểm tra số liệu mỗi tối. S2: chỉnh khoảng dự báo. B: cập nhật theo lịch.
+  # C: tự phát hiện, cập nhật và đổi mô hình. Phần cấu hình của mức cao hơn được để nguyên trong tệp này nhưng không dùng tới.
+  level: C
   # auto: trước đêm đầu tiên, hệ thống so các mô hình trên starting_days ngày trước đó rồi tự chọn. Hoặc ghi tên một mô hình ở `models`.
   starting_model: auto
   starting_days: 365

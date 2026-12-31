@@ -7,6 +7,7 @@ The `policy` block of the operations configuration switches this on, and replace
 - `scheduled` (B): the model in use is fitted again every `cadence_days`, counted from the first day of operation.
 - `pool` (C):      as B, and an open `upper_misses` alert makes the loop compare every model of `models`. The best one,
                    if better than the one in use, runs next to it for `shadow_days` and then replaces it if it won.
+Instead of `kind`, `level` (A, S1, S2, B or C) takes the configuration of the full system and leaves out what that level does not do.
 With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the copy before it only if both forecast the
 `window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
@@ -73,6 +74,7 @@ NUMBERS = {
     "scheduled": {"cadence_days", "extreme_value_ratio"},
     "pool": {"cadence_days", "extreme_value_ratio", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "models"},
 }
+AUTOMATION = {"A": "once", "S1": "checked", "S2": "adjusted", "B": "scheduled", "C": "pool"}  # `policy.level`: how much is automatic
 FIXED, RAW = ("once", "checked", "adjusted"), ("once", "checked")  # kinds that never fit again, and that serve the raw interval
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
@@ -85,10 +87,32 @@ LEAST_HELD_OUT = 14  # days a version must have been in use before a new one can
 RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
+def _at_level(ops: dict) -> None:
+    """`policy.level` in place of `policy.kind`: one configuration describes the full system, and the level says how much of it is on.
+    What a lower level does not do is taken out here, so that nothing further on can act on it. The pool, the calendar and the way of
+    updating stay at every level: the first model is chosen with them, in the same way, whatever the level."""
+    policy = ops["policy"]
+    if (level := policy["level"]) not in AUTOMATION:
+        raise ValueError(f"policy.level is one of {', '.join(AUTOMATION)}")
+    kind = AUTOMATION[level]
+    if policy.get("kind", kind) != kind:
+        raise ValueError("policy: give `level` or `kind`, not both")
+    policy["kind"] = kind
+    if kind != "pool":
+        for key in ("retrain_on_change", "compare_on", *(("update_gate",) if kind in FIXED else ()), *(("extreme_value_ratio",) if kind == "once" else ())):
+            policy.pop(key, None)
+        ops.pop("horizon_rules", None)
+        ops["monitoring"]["rules"].pop(ALERT, None)
+    if kind in RAW:
+        ops["calibration"] = None
+
+
 def resolve(ops: dict) -> None:
     """Fill `model` from `policy.starting_model`, and `policy.finetune` from `policy.update`, the rule by kind of model.
     A configuration without them stays as it is."""
     policy = ops.get("policy") or {}
+    if policy.get("level") is not None:
+        _at_level(ops)
     if (first := policy.get("starting_model")) is not None and "model" not in ops:
         if first != "auto" and first not in (policy.get("models") or {}):
             raise ValueError("policy.starting_model is `auto` or a name in policy.models")
@@ -115,21 +139,24 @@ def check(ops: dict, start=None) -> None:
     if policy.get("kind") not in NUMBERS:
         raise ValueError(f"policy.kind must be one of {sorted(NUMBERS)}")
     wanted, given = {"kind"} | NUMBERS[policy["kind"]], {k for k, v in policy.items() if v is not None}
+    by_level = policy.get("level") is not None
+    if by_level:  # these stay in the configuration at every level, see `_at_level`
+        given -= {"level", *(NUMBERS["pool"] - NUMBERS[policy["kind"]])}
     if policy["kind"] not in FIXED and (gate := policy.get("refit_gate")) is not None:  # optional
         given.remove("refit_gate")
         if set(gate) != {"tolerance", "window_days"} or not (gate["tolerance"] >= 0 and math.isfinite(gate["tolerance"])) or not (isinstance(gate["window_days"], int) and gate["window_days"] > 0):
             raise ValueError("policy.refit_gate needs a tolerance of at least 0 and a whole number of window_days, and nothing else")
-    if policy["kind"] not in FIXED and (trees := policy.get("finetune")) is not None:  # optional
+    if (policy["kind"] not in FIXED or by_level) and (trees := policy.get("finetune")) is not None:  # optional
         given.remove("finetune")
         models = policy.get("models") or {ops["model"].get("name"): ops["model"]}
         if not trees or any((models.get(name) or {}).get("kind") not in TREE_KINDS or type(n) is not int or n <= 0 for name, n in trees.items()):
             raise ValueError("policy.finetune names models of trees of this policy, each with a whole number of trees above 0")
-    if policy["kind"] not in FIXED:  # optional
+    if policy["kind"] not in FIXED or by_level:  # optional
         given -= {"update"}
         if "starting_model" in given:
             given.remove("starting_model")
             given.discard("starting_days")
-            if policy["kind"] != "pool" or (policy["starting_model"] == "auto") != (type(policy.get("starting_days")) is int and policy["starting_days"] >= 28):
+            if not (policy["kind"] == "pool" or by_level) or (policy["starting_model"] == "auto") != (type(policy.get("starting_days")) is int and policy["starting_days"] >= 28):
                 raise ValueError("policy.starting_days, a whole number of at least 28 days, belongs to `starting_model: auto` of a pool")
         if "training_window" in given:
             given.remove("training_window")

@@ -66,6 +66,7 @@ def test_the_new_configuration_is_the_old_one_and_the_new_choices():
     assert old.pop("model") == old["policy"]["models"]["quantile_regression"] and "model" not in new
     assert set(new.pop("horizons")) == {"week", "month"} and set(new.pop("horizon_rules")) == set(WATCH)
     old["policy"].pop("refit_gate")  # update_gate stands in its place
+    assert new["policy"].pop("level") == "C" and old["policy"].pop("kind") == "pool"  # the full system, said in one word
     assert "túi" in new["display"].pop("counts")  # says on the page what the number counts
     chosen = {k: new["policy"].pop(k) for k in NEW}
     assert chosen["starting_model"] == "auto" and chosen["update"] == {"linear": "refit", "trees": "fine-tune", "trees_added": 10}
@@ -313,3 +314,30 @@ def test_a_risen_error_makes_another_model_run_beside_the_one_in_use(system, mon
     assert told[0] == "comparison" and ("promote" in told or "reject" in told or lane["trial"])
     ended = next((d for d in lane["decisions"] if d["event"] in ("promote", "reject")), None)
     assert ended and ended["periods"] == WATCH["trial_periods"] and (ended["event"] == "promote") == (ended["new_loss"] < ended["loss_in_use"])
+
+
+@pytest.mark.parametrize(("level", "kind"), [("A", "once"), ("S1", "checked"), ("S2", "adjusted"), ("B", "scheduled"), ("C", "pool")])
+def test_one_word_in_the_configuration_says_how_much_is_automatic(system, level, kind):
+    ctx = system("level", 20, cadence=15, level=level, kind=None)
+    assert ctx.ops["policy"]["kind"] == kind and set(ctx.store.get_state()["starting_models"]) == {"day", "week", "month"}
+    nights(ctx, 20)
+    lanes, state = ctx.store.get_state()["horizons_in_use"], ctx.store.get_state()
+    updates = [d["reason"] for _, _, d in happened(ctx, "train", "update_refused") if d["reason"] != "initial"]
+    assert bool(updates) == (level in "BC") and all(bool(lane["decisions"]) == (level in "BC") for lane in lanes.values())
+    assert ("change_checks" in state) == (level == "C")
+    shown = [x["raw"][::2] == x["shown"][::2] for x in lanes["month"]["issued"]]
+    assert all(shown) if level in ("A", "S1") else not all(shown)
+    row = ctx.store.query("SELECT lower, served_lower FROM forecasts WHERE role = 'champion' ORDER BY target_date DESC LIMIT 1")[0]
+    assert (row["served_lower"] in (None, row["lower"])) == (level in ("A", "S1"))
+    assert design_same(ctx)
+
+
+def design_same(ctx):
+    ops = yaml.safe_load(open(ctx.path))
+    other = {**ops, "policy": {**ops["policy"], "level": "A" if ops["policy"]["level"] != "A" else "C"}}
+    return design.differences(ctx.store.get_state(), ops) == [] and design.differences(ctx.store.get_state(), other) != []
+
+
+def test_every_level_begins_with_the_same_models(system):
+    begun = [system(f"same{level}", 1, level=level, kind=None).store.get_state()["starting_models"] for level in ("A", "S2", "C")]
+    assert begun[0] == begun[1] == begun[2]
