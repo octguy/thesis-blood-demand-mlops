@@ -83,6 +83,19 @@ Phát lại từng năm từ kho trống, bốn mức S1, S2, B, C (A trùng S1 
 
 Cả hai năm đã được xem khi xây dựng hệ thống, và tầm 30 ngày chỉ có khoảng 12 khối. Khóa luận phải nói cả hai điều này.
 
+**Mức được khuyến nghị cho chuỗi này** là mức cao nhất mà phần thêm vào của chính mức đó đạt:
+
+| Mức | Đạt khi |
+|---|---|
+| S1 | Phép đưa lỗi đã có: ít dự báo bị lệch hơn A ở cả hai năm |
+| S2 | Dự báo ngày mai: độ phủ gần 80 % hơn S1 ở cả hai năm, khoảng 95 % của mức gần thêm trung bình hai năm không chứa 0, và pinball không kém rõ |
+| B, C | Dự báo ngày mai: pinball tốt hơn rõ mức ngay dưới, cùng chiều hai năm |
+
+Xét trên dự báo ngày mai vì `policy.level` là một công tắc cho cả ba tầm và tầm này có nhiều bằng chứng nhất. Mức nào kém rõ mức ngay dưới ở kỳ 7 hoặc 30 ngày thì không đạt.
+S2 xét bằng độ phủ vì việc của nó là làm khoảng đáng tin, còn pinball chỉ để chắc rằng nó không gây hại. Quy tắc này lấy từ khóa luận hiện tại, trừ hai năm dùng để xét S2: trước là 2017 và 2018,
+nay là 2018 và 2019. Khóa luận phải nói rõ điều này: với thiết kế trước, độ phủ hai năm đó đã được biết là tăng từ 76,7 % và 72,3 % lên 79,7 %, nên việc S2 đạt không phải là
+một phát hiện mới.
+
 ### 3.2 Xe buýt, tàu và điện, 2018–2022 (thăm dò)
 
 Chạy bằng chính vòng lặp hằng đêm, liên tục năm năm, mức S1, S2, B, C, ba tầm; chuẩn hóa, ngày lễ và biến như giao thức 30/12/2026. Số thật vượt giới hạn 5 lần được một người giả định xác nhận ngay trong tối, và báo cáo số lần phải hỏi. **12 phép chính, chỉ cho ngày mai**: trên mỗi chuỗi, C so với (1) B; (2) người chọn lại mô hình mỗi năm và (3) mỗi quý, đều có khoảng chỉnh mỗi đêm; (4) trung bình bốn tuần cùng thứ. Ba đối chứng sau giữ định nghĩa cũ. Kỳ 7 và 30 ngày chỉ mô tả, so các mức với trung bình bốn tuần cùng thứ. Khối 28 ngày; muốn viết "rõ" thì khoảng với khối 90 ngày cũng không được chứa 0. Tách 2018–2019 và 2020–2022.
@@ -154,3 +167,4 @@ Ghi ngày 31/12/2026, sau khi đọc code và chạy kiểm thử trên dữ li�
 | Nghỉ đếm theo ngày lịch (1) | Trang phải nêu được một ngày cụ thể |
 | Trường hợp (c) chỉ tính là V gọi (1.1) | K và T chưa được làm gì đêm đó, nên K không phải nghỉ 84 ngày |
 | Yêu cầu của kỳ 7 và 30 ngày: gộp, chờ, bỏ và giữ khi lỗi (1.4) | Bản đầu chưa nói rõ, và một yêu cầu bị mất có thể để mô hình 30 ngày sai đến kỳ lịch sau |
+| Quy tắc chọn mức khuyến nghị (3.1) | Người dùng đồng ý trước khi mở bất kỳ điểm số nào của các lượt chạy. Bản đầu chỉ quy định câu chữ cho từng phép so |

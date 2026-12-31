@@ -72,9 +72,9 @@ def same_weekdays(y: pd.Series, days: int, weeks: int, past: int = 365) -> pd.Da
     return pd.DataFrame({"low": middle + known.quantile(0.1), "middle": middle, "high": middle + known.quantile(0.9)}).assign(low=lambda t: t[["low", "middle"]].min(axis=1), high=lambda t: t[["high", "middle"]].max(axis=1))
 
 
-def means(parts: list[np.ndarray], block: int) -> np.ndarray:
+def means(parts: list[np.ndarray], block: int, seed: int = SEED) -> np.ndarray:
     """Bootstrap means over runs that stay apart: blocks are drawn inside each run, around its end."""
-    rng, total = np.random.default_rng(SEED), np.zeros(DRAWS)
+    rng, total = np.random.default_rng(seed), np.zeros(DRAWS)
     for v in parts:
         n = len(v)
         starts = rng.integers(0, n, (DRAWS, -(-n // block)))
@@ -104,6 +104,35 @@ def holm(table: pd.DataFrame) -> pd.DataFrame:
     outside = [(table[c] > 0) == (table[c.replace("low", "high")] > 0) for c in table if c.startswith("low")]
     zero = [(table[c] != 0) for c in table if c.startswith("low")]
     table["clear"] = np.logical_and.reduce([*outside, *zero]) & (table["p_holm"] < 0.05)
+    return table
+
+
+def closer(runs: list[tuple[pd.Series, pd.Series]], block: int, target: float = 0.8) -> dict:
+    """How much nearer the coverage of the first is to the target than that of the second, as the mean over the runs. The same days are drawn for both."""
+    gaps, drawn = [], np.zeros(DRAWS)
+    for k, (new, old) in enumerate(runs):
+        gaps.append(abs(old.mean() - target) - abs(new.mean() - target))
+        a, b = (means([x.to_numpy(dtype=float)], block, SEED + k) for x in (new, old))
+        drawn += (np.abs(b - target) - np.abs(a - target)) / len(runs)
+    return {"closer_by": float(np.mean(gaps)), "low": np.quantile(drawn, 0.025), "high": np.quantile(drawn, 0.975), "in_every_run": min(gaps) > 0}
+
+
+def recommended(main: pd.DataFrame, yearly: pd.DataFrame, coverage: dict) -> pd.DataFrame:
+    """The rule of part 3.1, agreed on before any score was opened: the highest level whose own step passes. S1 passes by the study of wrong
+    numbers (228 to 0 and 304 to 90 forecasts), which these runs do not repeat."""
+    step = lambda new, old, days: main[(main["new"] == new) & (main["old"] == old) & (main["days"] == days)].iloc[0]  # noqa: E731
+    rows = [{"level": "S1", "passes": True, "why": "study of wrong numbers"}]
+    for new, old in STEPS[:3]:
+        harm = [d for d in DAYS if step(new, old, d)["clear"] and step(new, old, d)["gain"] < 0]
+        if new == "S2":
+            good, why = coverage["in_every_run"] and coverage["low"] > 0, f"coverage closer to 80 % by {100 * coverage['closer_by']:.1f} points [{100 * coverage['low']:.1f}; {100 * coverage['high']:.1f}]"
+        else:
+            each = yearly[(yearly["new"] == new) & (yearly["old"] == old) & (yearly["days"] == 1)]["gain"]
+            r = step(new, old, 1)
+            good, why = bool(r["clear"] and r["gain"] > 0 and (each > 0).all()), f"pinball better by {r['gain']:.3f} [{r['low']:.3f}; {r['high']:.3f}], Holm p {r['p_holm']:.3f}"
+        rows.append({"level": new, "passes": bool(good and not harm), "why": why + (f"; clearly worse for {harm} days" if harm else "")})
+    table = pd.DataFrame(rows)
+    table["recommended"] = table.index == table.index[table["passes"]].max()
     return table
 
 
@@ -141,7 +170,7 @@ def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, 
     """The 14 main comparisons of one product: four steps for each horizon, and the own model against the same weekdays for 7 and 30 days.
     `folders`: name of a run -> level -> its folder. `spans`: name of a run -> its first and last day."""
     runs = {(year, level): read(path) for year, at in folders.items() for level, path in at.items()}
-    gains, scores, acts, starts, yearly = {}, [], [], [], []
+    gains, scores, acts, starts, yearly, inside = {}, [], [], [], [], []
     for year, (first, last) in spans.items():
         real = y.loc[:last]  # a period that ends after the run is not over
         for days in DAYS:
@@ -152,6 +181,8 @@ def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, 
             common = sorted(set.intersection(*(set(t.index) for t in made.values())))
             for way, t in made.items():
                 described(scores, str(year), way, days, t.loc[common])
+            if days == 1:
+                inside.append((made["S2"].loc[common, "inside"], made["S1"].loc[common, "inside"]))
             for new, old in (*STEPS, *((("S2", "same weekdays"),) if days > 1 else ())):
                 gain = made[old].loc[common, "pinball"] - made[new].loc[common, "pinball"]
                 gains.setdefault((days, new, old), []).append(gain)
@@ -161,7 +192,7 @@ def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, 
             starts += first_models(f"{year}-{level}", runs[year, level])
     main = holm(pd.DataFrame([{"days": d, "new": new, "old": old, **compare(parts, BLOCKS[d])} for (d, new, old), parts in gains.items()]))
     assert len(main) == 14
-    return {"levels_main": main, "levels_by_year": pd.DataFrame(yearly), "levels_scores": pd.DataFrame(scores), "levels_activity": pd.DataFrame(acts), "levels_first_models": pd.DataFrame(starts)}
+    return {"levels_main": main, "levels_recommended": recommended(main, pd.DataFrame(yearly), closer(inside, BLOCKS[1])), "levels_by_year": pd.DataFrame(yearly), "levels_scores": pd.DataFrame(scores), "levels_activity": pd.DataFrame(acts), "levels_first_models": pd.DataFrame(starts)}
 
 
 def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:

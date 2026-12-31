@@ -9,7 +9,7 @@ Chỗ nào code khác với thiết kế ở đây thì sửa code.
 > nhất đến mức đầy đủ trong cùng một quy trình, và khóa luận đo xem mức nào đáng dùng với loại nhu cầu nào.
 
 Luận điểm này gỡ được chỗ khó giải thích nhất của bản hiện tại: khóa luận khuyến nghị cách S1 nhưng AWS lại chạy cách C. Theo cách nhìn mới,
-S1 và C là hai cấu hình của cùng một hệ thống. S1 là mức khuyến nghị cho chuỗi tiểu cầu này, C là mức dùng để trình bày đủ khả năng.
+các mức là những cấu hình của cùng một hệ thống. Mức khuyến nghị cho chuỗi tiểu cầu được chọn theo quy tắc đặt trước ở [dac-ta-vong-doi.md](dac-ta-vong-doi.md), mục 3.1. C là mức dùng để trình bày đủ khả năng.
 
 Ba câu hỏi nghiên cứu đi theo luận điểm:
 
