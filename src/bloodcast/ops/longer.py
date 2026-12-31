@@ -128,6 +128,25 @@ def _whole(total: float) -> int:
     return int(np.floor(max(total, 0.0) + 0.5))
 
 
+def _forecast(ctx, name: str, T, lane: dict, reason: str | None) -> tuple[dict, tuple, int]:
+    """One model tonight: score the periods that are over, update it if it is time, forecast. Everything per day of the period."""
+    days, waiting = ctx.ops["horizons"][name]["days"], []
+    rows = table(ctx, days)
+    for first, low, high in lane["issued"]:
+        if pd.Timestamp(first) > T - days * DAY:
+            waiting.append([first, low, high])
+        elif np.isfinite(real := rows["y"].get(pd.Timestamp(first), np.nan)):
+            lane["scores"] = [*lane["scores"], _score(low, high, float(real))][-PAST:]
+    if reason and pd.Timestamp(lane["trained"]) < T:
+        lane |= _put_in_use(ctx, name, T, reason, rows, lane)
+    low, middle, high = (float(v) for v in _registry(ctx, name).predict(lane["version"], ctx.frame.loc[[T]])[0])
+    if not np.isfinite([low, middle, high]).all():
+        raise ValueError(f"The model for {days} days has no forecast for {T.date()}")
+    lane["issued"] = [*waiting, [str(T.date()), low, high]]
+    shown = calibration.serve(low, middle, high, calibration.conformal_q(lane["scores"], ctx.quantiles[0] + 1 - ctx.quantiles[-1]))
+    return lane, (shown[0], middle, shown[1]), len(lane["scores"])
+
+
 def night(ctx, T, plan: dict | None, tomorrow: int, reason: str | None, champion: str) -> dict:
     """The forecasts of the longer periods that begin on T, as a plan for the page. `reason`: why models are updated tonight, if they are.
     `plan`: the days by the weekdays of the last weeks (ops/outlook.py); only its shape is used, to spread the totals over the days.
@@ -137,32 +156,21 @@ def night(ctx, T, plan: dict | None, tomorrow: int, reason: str | None, champion
     shape = np.asarray((plan or {}).get("daily") or [1] * longest, dtype=float)[:longest]
     daily, periods = [tomorrow], {}
     for name, h in ctx.ops["horizons"].items():
-        lane, days, rows = dict(lanes[name]), h["days"], table(ctx, h["days"])
-        waiting = []
-        for first, low, high in lane["issued"]:  # which periods are over by now?
-            if pd.Timestamp(first) > T - days * DAY:
-                waiting.append([first, low, high])
-            elif np.isfinite(real := rows["y"].get(pd.Timestamp(first), np.nan)):
-                lane["scores"] = [*lane["scores"], _score(low, high, float(real))][-PAST:]
-        if reason and pd.Timestamp(lane["trained"]) < T:
-            lane |= _put_in_use(ctx, name, T, reason, rows, lane)
-        low, middle, high = (float(v) for v in _registry(ctx, name).predict(lane["version"], ctx.frame.loc[[T]])[0])
-        if not np.isfinite([low, middle, high]).all():
-            raise ValueError(f"The model for {days} days has no forecast for {T.date()}")
-        lane["issued"] = [*waiting, [str(T.date()), low, high]]
-        moved = calibration.conformal_q(lane["scores"], ctx.quantiles[0] + 1 - ctx.quantiles[-1])
-        shown = calibration.serve(low, middle, high, moved)
-        had = sum(daily)
+        days, had = h["days"], sum(daily)
+        try:
+            lane, (low, middle, high), completed = _forecast(ctx, name, T, dict(lanes[name]), reason)
+            lanes[name], period = lane, {"completed": completed, "model": h["model"], "version": lane["version"], "trained": lane["trained"]}
+        except Exception as exc:  # the forecast for tomorrow never waits for a longer one
+            LOG.exception("%s: the model for %s days failed. Its total comes from the same weekdays of the last weeks", T.date(), days)
+            low = high = None
+            middle, period = (had + shape[len(daily):days].sum()) / days, {"completed": 0, "model": None, "version": None, "failed": type(exc).__name__}
         total = max(_whole(days * middle), had)
         weights = shape[len(daily):days]
         weights = weights if weights.sum() else np.ones(len(weights))
         edges = np.rint((total - had) * weights.cumsum() / weights.sum()).astype(int)
         daily += np.diff(edges, prepend=0).tolist()
-        periods[str(days)] = {
-            "through": str((T + (days - 1) * DAY).date()), "total": total, "completed": len(lane["scores"]),
-            "lower": min(_whole(days * shown[0]), total), "upper": max(_whole(days * shown[1]), total),
-            "model": h["model"], "version": lane["version"], "trained": lane["trained"], "last_update": lane["log"][-1]}
-        lanes[name] = lane
+        bounds = {} if low is None else {"lower": min(_whole(days * low), total), "upper": max(_whole(days * high), total)}
+        periods[str(days)] = {"through": str((T + (days - 1) * DAY).date()), "total": total, **bounds, **period}
     ctx.store.set_state({"horizons_in_use": lanes})
     trained = ctx.store.query("SELECT date, details FROM model_events WHERE event = 'train' AND model_version = ? ORDER BY rowid LIMIT 1", (champion,))[0]
     how = json.loads(trained["details"])

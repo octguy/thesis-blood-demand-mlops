@@ -355,7 +355,7 @@ Staging là một bản riêng (project, image, cổng, volume), chạy `configs
 ./demo staging reset       # xóa bản diễn tập, Production không đổi
 ```
 
-Chỉ hai cấu hình Production (`ops_zenodo_prod2019.yaml`, `ops_zenodo_finetune2019.yaml`) có `source_nrows` đủ cho 2019. `tests/test_operations.py` kiểm tra điều này, và `tools/init_demo_env.py` từ chối cấu hình Dev không giới hạn số dòng.
+Chỉ ba cấu hình Production (`ops_zenodo_prod2019.yaml`, `ops_zenodo_finetune2019.yaml`, `ops_zenodo_auto2019.yaml`) có `source_nrows` đủ cho 2019. `tests/test_operations.py` kiểm tra điều này, và `tools/init_demo_env.py` từ chối cấu hình Dev không giới hạn số dòng.
 
 ## Dữ liệu nguồn
 

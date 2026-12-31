@@ -142,7 +142,7 @@ def test_only_production_configurations_may_reach_2019_rows():
         ops = _load(path)
         rows = ops.get("source_nrows")
         last = None if rows is None else start + pd.Timedelta(days=rows - 1)
-        if path in (PROD, PROD.with_name("ops_zenodo_finetune2019.yaml"), ROOT / "configs/public/ops_zenodo_daily.yaml"):
+        if path in (PROD, PROD.with_name("ops_zenodo_finetune2019.yaml"), PROD.with_name("ops_zenodo_auto2019.yaml"), ROOT / "configs/public/ops_zenodo_daily.yaml"):
             continue
         assert last is not None and last <= pd.Timestamp("2018-12-31"), f"{path.name} could read 2019 rows"
         assert last <= pd.Timestamp(ops["simulation"]["end"])

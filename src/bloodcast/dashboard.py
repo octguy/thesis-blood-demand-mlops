@@ -462,7 +462,9 @@ def _longer(plan: dict, first: pd.Timestamp, days: int, recent: float | None) ->
     """The total of the next 7 or 30 days, by the model made for that period."""
     period = plan["periods"][str(days)]
     beside = "" if recent is None else f"<small>{days} ngày vừa qua đã dùng {_bags(recent)}</small>"
-    bounds = f'{_bags(period["lower"])} – {_bags(period["upper"])}'
+    bounds = f'{_bags(period["lower"])} – {_bags(period["upper"])}' if "lower" in period else "Chưa có"
+    if period.get("failed"):
+        st.warning("Mô hình của kỳ này gặp lỗi. Tổng dưới đây tạm tính từ trung bình cùng thứ của các tuần gần đây.")
     st.html(f"""<div class="bo" style="{_colours(_mode())}"><section><b>Tổng dự kiến dùng</b><small>{first:%d/%m/%Y} – {pd.Timestamp(period["through"]):%d/%m/%Y}</small>
 <strong>{_bags(period["total"])}</strong>{beside}</section><section><b>Có thể thấp đến – cao đến</b><small>Mục tiêu: 8 trong 10 kỳ nằm trong mức này</small>
 <strong>{bounds}</strong><small>Tính từ sai số của {period["completed"]} kỳ đã qua</small></section></div>""")

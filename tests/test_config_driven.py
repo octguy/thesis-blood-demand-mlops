@@ -200,3 +200,24 @@ def test_no_number_of_the_change_rule_is_guessed():
     for wrong in ({}, {**RULE, "every_days": 0}, {**RULE, "error": {"window_days": 28, "p": 0.02}}, {**RULE, "error": {**RULE["error"], "window_days": 30}}, {**RULE, "more": 1}):
         with pytest.raises(ValueError, match="retrain_on_change"):
             change.check(wrong)
+
+
+def test_a_failing_longer_model_never_takes_the_forecast_for_tomorrow_with_it(system, monkeypatch):
+    ctx = system("fails", 6, cadence=60)
+    nights(ctx, 4)
+    kept, real = ctx.store.get_state()["horizons_in_use"]["month"], longer._forecast
+
+    def broken(ctx, name, *rest):
+        if name == "month":
+            raise RuntimeError("no model")
+        return real(ctx, name, *rest)
+    monkeypatch.setattr(longer, "_forecast", broken)
+    nights(ctx, 5, since=4)
+    row = ctx.store.query("SELECT outlook FROM night_details WHERE forecast_date = ?", (str(day(4).date()),))[0]
+    periods = json.loads(row["outlook"])["periods"]
+    assert periods["6"]["failed"] == "RuntimeError" and "lower" not in periods["6"] and periods["6"]["total"] >= periods["3"]["total"] > 0
+    assert ctx.store.query("SELECT COUNT(*) AS n FROM forecasts WHERE role = 'champion'")[0]["n"] == 5
+    assert ctx.store.get_state()["horizons_in_use"]["month"] == kept  # it goes on with what it had
+    monkeypatch.setattr(longer, "_forecast", real)
+    nights(ctx, 6, since=5)
+    assert "failed" not in json.loads(ctx.store.query("SELECT outlook FROM night_details WHERE forecast_date = ?", (str(day(5).date()),))[0]["outlook"])["periods"]["6"]
