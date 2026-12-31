@@ -16,6 +16,8 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 import argparse
 import json
 import logging
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +35,7 @@ def outcome(kind: str, new: np.ndarray, old: np.ndarray) -> dict:
 
 
 def judged(folder: Path) -> list[dict]:
+    logging.disable(logging.WARNING)
     from bloodcast.models import finetuned, make_model
     from bloodcast.ops import policies
     from bloodcast.ops.daily import _train, load_context, model_spec
@@ -76,8 +79,8 @@ def main() -> None:
     ap.add_argument("folder", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    logging.disable(logging.WARNING)
-    table = pd.DataFrame([row for folder in a.folder for row in judged(folder.resolve())])
+    with ProcessPoolExecutor(2, mp_context=get_context("spawn"), max_tasks_per_child=1) as ex:  # MLflow keeps the registry of the first run it opened
+        table = pd.DataFrame([row for rows in ex.map(judged, [f.resolve() for f in a.folder]) for row in rows])
     a.out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(a.out, index=False, float_format="%.6f")
     print(table.groupby(["run", "kind", "asked_by"]).agg(decisions=("days", "size"), chosen_was_better=("chosen_was_better", "sum"), mean_better_percent=("better_percent", "mean")).round(2).to_string())

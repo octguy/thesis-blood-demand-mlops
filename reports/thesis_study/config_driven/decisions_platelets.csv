@@ -1,0 +1,22 @@
+run,date,model,asked_by,kind,days,loss_chosen,loss_given_up,better_percent,chosen_was_better
+2018-B,2018-04-01,elasticnet,calendar,update refused,28,4.763756,4.763030,-0.015237,False
+2018-B,2018-06-30,elasticnet,calendar,update refused,28,3.835082,3.903385,1.749847,True
+2018-B,2018-09-28,elasticnet,calendar,update used,28,3.768765,3.762736,-0.160239,False
+2018-C,2018-02-26,elasticnet,signal,update refused,28,3.806045,3.826420,0.532491,True
+2018-C,2018-03-26,hist_gbdt,signal,model replaced,28,4.287024,4.347753,1.396804,True
+2018-C,2018-04-09,hist_gbdt,calendar,update used,28,4.374212,4.488371,2.543452,True
+2018-C,2018-06-30,hist_gbdt,calendar,update refused,28,4.256639,4.112135,-3.514085,False
+2018-C,2018-09-28,hist_gbdt,calendar,update used,28,3.916953,3.859118,-1.498662,False
+2019-B,2019-04-01,quantile_regression,calendar,update refused,28,3.451227,3.429953,-0.620242,False
+2019-B,2019-06-30,quantile_regression,calendar,update refused,28,2.620271,2.640351,0.760507,True
+2019-B,2019-09-28,quantile_regression,calendar,update refused,28,4.383346,4.418744,0.801087,True
+2019-C,2019-02-12,quantile_regression,signal,update used,28,5.890066,5.719335,-2.985165,False
+2019-C,2019-04-10,lightgbm,signal,model replaced,28,3.611533,3.542427,-1.950804,False
+2019-C,2019-06-30,lightgbm,calendar,update used,28,2.503451,2.480368,-0.930634,False
+2019-C,2019-08-23,lightgbm,signal,update refused,28,3.287747,3.317391,0.893612,True
+2019-C,2019-09-28,lightgbm,calendar,update refused,28,4.247910,4.331992,1.940963,True
+2019-C,2019-10-01,lightgbm,signal,update refused,28,4.315416,4.368379,1.212428,True
+2019-C,2019-10-29,xgboost,signal,model kept,28,4.533283,4.529903,-0.074600,False
+2019-C,2019-11-17,lightgbm,signal,update refused,28,7.738425,7.725089,-0.172624,False
+2019-C,2019-12-15,ridge,signal,model kept,17,7.525168,7.900912,4.755706,True
+2019-C,2019-12-16,lightgbm,signal,update used,16,5.233010,5.177639,-1.069428,False

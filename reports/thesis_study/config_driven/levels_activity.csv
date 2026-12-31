@@ -1,0 +1,58 @@
+run,days,what,times
+2018-S1,1,asked a person,2
+2018-S2,1,asked a person,2
+2018-B,1,asked a person,2
+2018-B,1,update refused (calendar),3
+2018-B,1,update used (calendar),1
+2018-B,7,update refused (calendar),3
+2018-B,7,update used (calendar),1
+2018-B,30,update refused (calendar),1
+2018-B,30,update used (calendar),3
+2018-C,1,acted on error_rise,1
+2018-C,1,acted on upper_misses,1
+2018-C,1,asked a person,2
+2018-C,1,comparison (update_refused),2
+2018-C,1,replaced,1
+2018-C,1,update refused (calendar),1
+2018-C,1,update refused (signal),2
+2018-C,1,update used (calendar),2
+2018-C,7,comparison (update_refused),1
+2018-C,7,replaced,1
+2018-C,7,update refused (calendar),2
+2018-C,7,update refused (signal),1
+2018-C,7,update used (signal),1
+2018-C,30,comparison (still_wrong),1
+2018-C,30,update refused (calendar),1
+2018-C,30,update used (calendar),2
+2018-C,30,update used (signal),2
+2019-S1,1,asked a person,4
+2019-S2,1,asked a person,4
+2019-B,1,asked a person,4
+2019-B,1,update refused (calendar),4
+2019-B,7,update refused (calendar),2
+2019-B,7,update used (calendar),2
+2019-B,30,update refused (calendar),3
+2019-B,30,update used (calendar),1
+2019-C,1,acted on error_rise,1
+2019-C,1,acted on upper_misses,3
+2019-C,1,acted on weekday,1
+2019-C,1,asked a person,4
+2019-C,1,comparison (still_wrong),1
+2019-C,1,comparison (update_refused),3
+2019-C,1,kept after a trial,2
+2019-C,1,replaced,1
+2019-C,1,update refused (calendar),1
+2019-C,1,update refused (signal),3
+2019-C,1,update used (calendar),1
+2019-C,1,update used (signal),2
+2019-C,7,comparison (update_refused),4
+2019-C,7,kept after a trial,1
+2019-C,7,replaced,2
+2019-C,7,update refused (calendar),2
+2019-C,7,update refused (signal),4
+2019-C,7,update used (calendar),1
+2019-C,30,comparison (update_refused),1
+2019-C,30,kept after a trial,1
+2019-C,30,update refused (signal),1
+2019-C,30,update used (calendar),1
+2019-C,30,update used (signal),2
