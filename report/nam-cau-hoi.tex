@@ -68,7 +68,7 @@
 {\hinhs{.77}{nam-cau-hoi-1}
 {\small Bản đầu năm 2019: \nam{1/hoc/1/n} ngày, \nam{1/hoc/1/dau}--\nam{1/hoc/1/cuoi}. So với 365 ngày: chưa rõ.\par}}
 {Trung bình hồi quy phân vị và LightGBM, \nam{1/full/n} ngày của 2018--2019. Pinball là điểm phạt, càng thấp càng tốt.}
-{Dữ liệu là nhu cầu tiểu cầu công khai trên Zenodo. Sáu mô hình học lại từ đầu trên mọi ngày có số thật trước ngày học. Riêng LightGBM được tinh chỉnh, chỉ học thêm từ những ngày mới, em sẽ nói ở câu 5. Nhóm thử chỉ giữ 90, 180 hoặc 365 ngày gần nhất. Với 90 và 180 ngày, dự báo kém đi rõ. Với 365 ngày thì nghiêng về toàn bộ lịch sử nhưng chưa rõ, $p$ Holm là \nam{1/365/holm}. Kết quả này đúng khi quy luật nhu cầu ổn định. Nếu quy luật đổi, 365 ngày gần nhất có thể tốt hơn.}
+{Dữ liệu là nhu cầu tiểu cầu công khai trên Zenodo. Mặc định, cả bảy mô hình học lại từ đầu trên mọi ngày có số thật trước ngày học. Đây là cửa sổ mở rộng: mỗi lần học có thêm ngày mới và không bỏ ngày cũ. Tinh chỉnh LightGBM là chế độ tùy chọn, em sẽ nói ở câu 5. Để so với cửa sổ trượt, nhóm thử chỉ giữ 90, 180 hoặc 365 ngày gần nhất. Với 90 và 180 ngày, dự báo kém đi rõ. Với 365 ngày thì nghiêng về toàn bộ lịch sử nhưng chưa rõ, $p$ Holm là \nam{1/365/holm}. Kết quả này đúng khi quy luật nhu cầu ổn định. Nếu quy luật đổi, 365 ngày gần nhất có thể tốt hơn.}
 
 \cau{2. Người dùng xem được tuần tới, tháng tới không?}
 {Có trên trang tại máy nhóm, chưa có trên AWS. Giữ cách tính hiện tại.}
@@ -146,7 +146,7 @@ Không đổi (báo nhầm, cả ba nhóm) & \nam{3/0/any}\% & --\\}
 {Chưa khác nhau rõ không có nghĩa là bằng nhau. Trên tiểu cầu thật, bản thân việc học lại cũng chưa đem lại lợi ích rõ, nên phép thử này chưa cho biết cách nào tốt khi cần cập nhật. Vì vậy nhóm làm thêm phép thử ở slide sau.}
 
 \cau{Phụ lục 6. Khi giả lập nhịp tuần thay đổi}
-{Hồi quy phân vị nên học lại. LightGBM hợp với tinh chỉnh hơn.}
+{Trong 8 ca này, hồi quy phân vị hợp với học lại, LightGBM hợp với tinh chỉnh hơn.}
 {{\renewcommand{\small}{\footnotesize}\bangs{6}}}
 {Tệp \texttt{changed\_demand.csv}. Mức giảm pinball so với giữ nguyên (túi), \nam{6/ca} ca dùng chung ngày.}
 {Một lần học lại LightGBM mất \nam{5/giay/retrain} giây, tinh chỉnh mất \nam{5/giay/finetune} giây. Thời gian không phải lý do để chọn. Tinh chỉnh nhiều lần có thể làm mô hình quên nhịp cũ, nhóm chưa đo.}
