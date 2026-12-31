@@ -1,0 +1,92 @@
+year,design,days,date,version,model,reason,update,role
+2018,new,1,2018-01-01,1,elasticnet,initial,fitted again,champion
+2018,new,1,2018-02-19,2,elasticnet,change:level_90,fitted again,champion
+2018,new,1,2018-04-01,3,elasticnet,calendar,fitted again,champion
+2018,new,1,2018-04-11,4,quantile_regression,alert:upper_misses,fitted again,challenger (shadow)
+2018,new,1,2018-04-30,5,elasticnet,change:level_90,fitted again,champion
+2018,new,1,2018-04-30,6,quantile_regression,change:level_90,fitted again,challenger (shadow)
+2018,new,1,2018-06-04,7,quantile_regression,change:level_90,fitted again,champion
+2018,new,1,2018-06-30,8,quantile_regression,calendar,fitted again,champion
+2018,new,1,2018-07-30,9,quantile_regression,change:level_90,fitted again,champion
+2018,new,1,2018-09-24,10,quantile_regression,change:level_90,fitted again,champion
+2018,new,1,2018-09-28,11,quantile_regression,calendar,fitted again,champion
+2018,new,1,2018-10-29,12,quantile_regression,change:level_90,fitted again,champion
+2018,new,1,2018-12-17,13,quantile_regression,change:level_90,fitted again,champion
+2018,new,1,2018-12-21,14,lasso,alert:upper_misses,fitted again,challenger (shadow)
+2018,new,1,2018-12-27,15,quantile_regression,calendar,fitted again,champion
+2018,new,1,2018-12-27,16,lasso,calendar,fitted again,challenger (shadow)
+2018,new,7,2018-01-01,1,elasticnet,initial,fitted again,champion
+2018,new,7,2018-02-19,2,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-04-01,3,elasticnet,calendar,fitted again,champion
+2018,new,7,2018-04-30,4,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-06-04,5,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-06-30,6,elasticnet,calendar,fitted again,champion
+2018,new,7,2018-07-30,7,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-09-24,8,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-09-28,9,elasticnet,calendar,fitted again,champion
+2018,new,7,2018-10-29,10,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-12-17,11,elasticnet,change:level_90,fitted again,champion
+2018,new,7,2018-12-27,12,elasticnet,calendar,fitted again,champion
+2018,new,30,2018-01-01,1,lasso,initial,fitted again,champion
+2018,new,30,2018-02-19,2,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-04-01,3,lasso,calendar,fitted again,champion
+2018,new,30,2018-04-30,4,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-06-04,5,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-06-30,6,lasso,calendar,fitted again,champion
+2018,new,30,2018-07-30,7,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-09-24,8,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-09-28,9,lasso,calendar,fitted again,champion
+2018,new,30,2018-10-29,10,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-12-17,11,lasso,change:level_90,fitted again,champion
+2018,new,30,2018-12-27,12,lasso,calendar,fitted again,champion
+2018,old,1,2018-01-01,1,quantile_regression,initial,fitted again,champion
+2018,old,1,2018-04-01,2,quantile_regression,calendar,fitted again,champion
+2018,old,1,2018-06-30,3,quantile_regression,calendar,fitted again,champion
+2018,old,1,2018-09-28,4,quantile_regression,calendar,fitted again,champion
+2018,old,1,2018-12-21,5,lasso,alert:upper_misses,fitted again,challenger (shadow)
+2018,old,1,2018-12-27,6,quantile_regression,calendar,fitted again,champion
+2018,old,1,2018-12-27,7,lasso,calendar,fitted again,challenger (shadow)
+2019,new,1,2019-01-01,1,quantile_regression,initial,fitted again,champion
+2019,new,1,2019-02-05,2,quantile_regression,change:level_90,fitted again,champion
+2019,new,1,2019-03-05,3,quantile_regression,change:level_90,fitted again,champion
+2019,new,1,2019-04-01,4,quantile_regression,calendar,fitted again,champion
+2019,new,1,2019-06-30,5,quantile_regression,calendar,fitted again,champion
+2019,new,1,2019-08-23,6,lightgbm,alert:upper_misses,fine-tuned,challenger (shadow)
+2019,new,1,2019-09-03,7,quantile_regression,change:weekday,fitted again,champion
+2019,new,1,2019-09-03,8,lightgbm,change:weekday,fine-tuned,challenger (shadow)
+2019,new,1,2019-09-28,9,lightgbm,calendar,fine-tuned,champion
+2019,new,1,2019-10-29,10,lightgbm,change:level_90,fine-tuned,champion
+2019,new,1,2019-11-01,11,ridge,alert:upper_misses,fitted again,challenger (shadow)
+2019,new,1,2019-11-26,12,lightgbm,change:level_90,fine-tuned,champion
+2019,new,1,2019-11-26,13,ridge,change:level_90,fitted again,challenger (shadow)
+2019,new,1,2019-12-24,14,ridge,change:level_90,fitted again,champion
+2019,new,1,2019-12-27,15,ridge,calendar,fitted again,champion
+2019,new,7,2019-01-01,1,quantile_regression,initial,fitted again,champion
+2019,new,7,2019-02-05,2,quantile_regression,change:level_90,fitted again,champion
+2019,new,7,2019-03-05,3,quantile_regression,change:level_90,fitted again,champion
+2019,new,7,2019-04-01,4,quantile_regression,calendar,fitted again,champion
+2019,new,7,2019-06-30,5,quantile_regression,calendar,fitted again,champion
+2019,new,7,2019-09-03,6,quantile_regression,change:weekday,fitted again,champion
+2019,new,7,2019-09-28,7,quantile_regression,calendar,fitted again,champion
+2019,new,7,2019-10-29,8,quantile_regression,change:level_90,fitted again,champion
+2019,new,7,2019-11-26,9,quantile_regression,change:level_90,fitted again,champion
+2019,new,7,2019-12-24,10,quantile_regression,change:level_90,fitted again,champion
+2019,new,7,2019-12-27,11,quantile_regression,calendar,fitted again,champion
+2019,new,30,2019-01-01,1,quantile_regression,initial,fitted again,champion
+2019,new,30,2019-02-05,2,quantile_regression,change:level_90,fitted again,champion
+2019,new,30,2019-03-05,3,quantile_regression,change:level_90,fitted again,champion
+2019,new,30,2019-04-01,4,quantile_regression,calendar,fitted again,champion
+2019,new,30,2019-06-30,5,quantile_regression,calendar,fitted again,champion
+2019,new,30,2019-09-03,6,quantile_regression,change:weekday,fitted again,champion
+2019,new,30,2019-09-28,7,quantile_regression,calendar,fitted again,champion
+2019,new,30,2019-10-29,8,quantile_regression,change:level_90,fitted again,champion
+2019,new,30,2019-11-26,9,quantile_regression,change:level_90,fitted again,champion
+2019,new,30,2019-12-24,10,quantile_regression,change:level_90,fitted again,champion
+2019,new,30,2019-12-27,11,quantile_regression,calendar,fitted again,champion
+2019,old,1,2019-01-01,1,quantile_regression,initial,fitted again,champion
+2019,old,1,2019-04-01,2,quantile_regression,calendar,fitted again,champion
+2019,old,1,2019-06-30,3,quantile_regression,calendar,fitted again,champion
+2019,old,1,2019-08-23,4,lasso,alert:upper_misses,fitted again,challenger (shadow)
+2019,old,1,2019-09-28,5,lasso,calendar,fitted again,champion
+2019,old,1,2019-11-21,6,ridge,alert:upper_misses,fitted again,challenger (shadow)
+2019,old,1,2019-12-27,7,ridge,calendar,fitted again,champion
