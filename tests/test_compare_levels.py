@@ -47,8 +47,8 @@ def test_clear_needs_the_interval_and_the_corrected_p_value():
 def test_the_recommended_level_is_the_highest_whose_own_step_passes():
     def asked(S2=0.0, B=0.0, C=0.0, clear=(), near=0.05, low=0.01, every=True, worse=None, years=1):
         gain = {"S2": S2, "B": B, "C": C}
-        steps = [("S2", "S1"), ("B", "S2"), ("C", "B")]
-        main = pd.DataFrame([{"new": n, "old": o, "days": d, "gain": -1.0 if (n, d) == worse else gain[n], "low": 0.0, "high": 1.0, "p_holm": 0.01, "clear": (n in clear and d == 1) or (n, d) == worse} for n, o in steps for d in (1, 7, 30)])
+        steps = [("S2", "S1"), ("B", "S2"), ("C", "B"), ("C", "S1")]
+        main = pd.DataFrame([{"new": n, "old": o, "days": d, "gain": -1.0 if worse in ((n, d), (n, o, d)) else gain[n], "low": 0.0, "high": 1.0, "p_holm": 0.01, "clear": (n in clear and d == 1) or worse in ((n, d), (n, o, d))} for n, o in steps for d in (1, 7, 30)])
         yearly = pd.DataFrame([{"new": n, "old": o, "days": 1, "gain": gain[n] * k} for n, o in steps for k in (1, years)])
         table = recommended(main, yearly, {"closer_by": near, "low": low, "high": 0.1, "in_every_run": every})
         return table.loc[table["recommended"], "level"].item()
@@ -56,6 +56,8 @@ def test_the_recommended_level_is_the_highest_whose_own_step_passes():
     assert asked(S2=-0.1, clear=("S2",)) == "S1"  # nearer to 80 %, but clearly a worse forecast
     assert asked(C=0.1, clear=("C",)) == "C" and asked(C=0.1, clear=("C",), years=-1) == "S2" and asked(C=0.1) == "S2"
     assert asked(B=0.1, clear=("B",), worse=("B", 30)) == "S2"
+    for days in (1, 7, 30):  # better than B, which was worse than the levels below it
+        assert asked(C=0.1, clear=("C",), worse=("C", "S1", days)) == "S2"
 
 
 def test_coverage_is_held_against_the_target_in_each_run():

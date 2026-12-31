@@ -93,7 +93,7 @@ Cả hai năm đã được xem khi xây dựng hệ thống, và tầm 30 ngày
 
 Mức gần thêm của một năm là |độ phủ S1 − 80 %| − |độ phủ S2 − 80 %|; lấy trung bình cộng của hai năm, khoảng 95 % theo khối 14 ngày. Khoảng này không qua Holm nên không viết "rõ" cho độ phủ. "Rõ" của pinball theo đúng định nghĩa ở đầu mục 3.
 
-Xét trên dự báo ngày mai vì `policy.level` là một công tắc cho cả ba tầm và tầm này có nhiều bằng chứng nhất. Mức nào kém rõ mức ngay dưới ở kỳ 7 hoặc 30 ngày thì không đạt.
+Xét trên dự báo ngày mai vì `policy.level` là một công tắc cho cả ba tầm và tầm này có nhiều bằng chứng nhất. Mức nào kém rõ mức ngay dưới ở kỳ 7 hoặc 30 ngày thì không đạt. Mức C cũng không đạt nếu kém rõ S1 ở bất kỳ tầm nào.
 S2 xét bằng độ phủ vì việc của nó là làm khoảng đáng tin, còn pinball chỉ để chắc rằng nó không gây hại. Quy tắc này lấy từ khóa luận hiện tại, trừ hai năm dùng để xét S2: trước là 2017 và 2018,
 nay là 2018 và 2019. Với hai năm trước, S2 đã không đạt. Khóa luận phải nói rõ điều này: với thiết kế trước, độ phủ hai năm đó đã được biết là tăng từ 76,7 % và 72,3 % lên 79,7 %, nên việc S2 đạt không phải là
 một phát hiện mới.

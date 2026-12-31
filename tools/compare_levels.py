@@ -123,14 +123,14 @@ def recommended(main: pd.DataFrame, yearly: pd.DataFrame, coverage: dict) -> pd.
     step = lambda new, old, days: main[(main["new"] == new) & (main["old"] == old) & (main["days"] == days)].iloc[0]  # noqa: E731
     rows = [{"level": "S1", "passes": True, "why": "study of wrong numbers"}]
     for new, old in STEPS[:3]:
-        harm = [d for d in DAYS if step(new, old, d)["clear"] and step(new, old, d)["gain"] < 0]
+        harm = [f"{d} days against {under}" for under in ((old, "S1") if new == "C" else (old,)) for d in DAYS if step(new, under, d)["clear"] and step(new, under, d)["gain"] < 0]
         if new == "S2":
             good, why = coverage["in_every_run"] and coverage["low"] > 0, f"coverage closer to 80 % by {100 * coverage['closer_by']:.1f} points [{100 * coverage['low']:.1f}; {100 * coverage['high']:.1f}]"
         else:
             each = yearly[(yearly["new"] == new) & (yearly["old"] == old) & (yearly["days"] == 1)]["gain"]
             r = step(new, old, 1)
             good, why = bool(r["clear"] and r["gain"] > 0 and (each > 0).all()), f"pinball better by {r['gain']:.3f} [{r['low']:.3f}; {r['high']:.3f}], Holm p {r['p_holm']:.3f}"
-        rows.append({"level": new, "passes": bool(good and not harm), "why": why + (f"; clearly worse for {harm} days" if harm else "")})
+        rows.append({"level": new, "passes": bool(good and not harm), "why": why + (f"; clearly worse: {', '.join(harm)}" if harm else "")})
     table = pd.DataFrame(rows)
     table["recommended"] = table.index == table.index[table["passes"]].max()
     return table
