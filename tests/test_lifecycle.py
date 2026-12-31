@@ -318,3 +318,60 @@ def test_a_warm_up_with_too_few_periods_is_refused():
     assert lifecycle.limit(pd.Series([1.0, 3.0, 5.0]), 2) == 4.0
     with pytest.raises(ValueError, match="warm-up"):
         lifecycle.limit(pd.Series([1.0, np.nan, 5.0]), 2)
+
+
+def test_a_corrected_day_changes_the_signals_and_makes_trees_learn_again(play, monkeypatch):  # (20)
+    from bloodcast.models import TREE_KINDS
+
+    ctx = play(16, V=[], y=demand(26), starting_model="lightgbm", starting_days=None)
+    before, issued = lifecycle.issued_days(ctx, day(16)), ctx.store.query("SELECT * FROM forecasts ORDER BY target_date, role")
+    ctx.total[day(12)] += 60  # what a person corrected: the night reads it from the received file
+    ctx.frame = ctx.frame.assign(y=ctx.total.reindex(ctx.frame.index))
+    after = lifecycle.issued_days(ctx, day(16))
+    assert ctx.store.query("SELECT * FROM forecasts ORDER BY target_date, role") == issued  # what was said stays as it was
+    assert after.loc[day(12), "loss"] > before.loc[day(12), "loss"] and after["y"].drop(day(12)).equals(before["y"].drop(day(12)))
+    assert ctx.ops["policy"]["models"]["lightgbm"]["kind"] in TREE_KINDS
+    asked = []
+    monkeypatch.setattr(lifecycle, "judge", lambda rule, learn, T, lag, old, spec, since, trees, levels: asked.append(trees) or (False, {"why": "asked"}))
+    s = policies.InUse(ctx.store.get_state()["champion"], ctx.ops["policy"]["models"]["lightgbm"], START, None, None, None, [], {})
+    lifecycle.Tomorrow(ctx, day(16), s, 0.2).update("calendar")  # the wrong day was not learned yet: the trees may stay
+    ctx.total[day(-5)] += 60
+    ctx.frame = ctx.frame.assign(y=ctx.total.reindex(ctx.frame.index))
+    lifecycle.Tomorrow(ctx, day(16), s, 0.2).update("calendar")  # now a day that they did learn
+    assert asked == [3, None]
+
+
+@pytest.mark.parametrize("where", ["_adopt", "event"])
+def test_a_night_killed_while_a_model_is_replaced_gives_the_same_when_it_runs_again(play, monkeypatch, where):  # (21)
+    whole = play(24, V=[12], better=True, trial=True)
+
+    class Killed(BaseException):
+        """The process is gone: nothing may catch this."""
+    cut = play(22, V=[12], better=True, trial=True, y=demand(24))
+    real, broken = getattr(policies if where == "_adopt" else type(cut.store), where), []
+
+    def dies(*args, **details):
+        out = real(*args, **details)
+        if where == "_adopt" or "promote" in args:
+            broken.append(1)
+            raise Killed
+        return out
+    with monkeypatch.context() as during:
+        during.setattr(policies if where == "_adopt" else type(cut.store), where, dies)
+        with pytest.raises(Killed):
+            nights(cut, 23, since=22)
+    assert broken and cut.store.get_state()["champion"] == "1"  # nothing of that night is kept
+    nights(cut, 24, since=22)
+    said = lambda c: [[(r["target_date"], r["role"], round(r["forecast"], 9), round(r["served_upper"], 9)) for r in c.store.query("SELECT * FROM forecasts ORDER BY target_date, role")], told(c)]  # noqa: E731
+    assert said(cut) == said(whole) and [e for e, _ in told(cut, "promote")].count("promote") == 2  # the first model and this one
+
+
+def test_one_line_tells_why_a_model_was_replaced_with_both_scores_and_days(play):  # (18)
+    from bloodcast.ops import lineage
+
+    ctx = play(24, V=[12], better=True, trial=True)
+    found = next(d for d in lineage.build(ctx.store) if d["first"] == "comparison")
+    line = lineage.shown(found)
+    assert "nights above" in line["why"].lower() or "upper" in line["why"].lower() or "above" in line["why"].lower(), line["why"]
+    assert "too new" in line["why"] and "models compared" in line["quality check"] and "(in service)" in line["quality check"]
+    assert "10 of 10 nights" in line["shadow trial"] and line["outcome"] == f"promoted on {day(22).date()}" and str(day(22).date()) in line["in service"]
