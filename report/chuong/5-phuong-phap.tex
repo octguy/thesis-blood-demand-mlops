@@ -6,7 +6,7 @@
 Chương này trình bày cách lựa chọn mô hình, cửa sổ huấn luyện và tầm dự báo, quy tắc cập nhật mô hình, và cách so sánh giữa hai chuỗi chế phẩm. Kết quả tương ứng được báo cáo ở Chương~\ref{ch:ketqua}.
 
 \section{Lựa chọn và so sánh mô hình}\label{sec:chonmohinh}
-Hệ thống duy trì bảy mô hình đã giới thiệu ở Mục~\ref{sec:mohinh}. Mỗi mô hình được thử \so{nc/mo-hinh/cau-hinh} bộ siêu tham số trên năm 2017 với bộ đặc trưng đã chọn, và bộ có pinball thấp nhất được giữ lại. Số lượt thử bằng nhau giúp tránh thiên vị một mô hình, tuy không bảo đảm mức bao phủ như nhau trên các không gian siêu tham số khác nhau. Sau đó bảy mô hình được chấm trên năm 2018, và mô hình có pinball thấp nhất trở thành mô hình khởi đầu.
+Hệ thống duy trì bảy mô hình đã giới thiệu ở Mục~\ref{sec:mohinh}. Mỗi mô hình được thử \so{nc/mo-hinh/cau-hinh} bộ siêu tham số trên năm 2017 với bộ đặc trưng đã chọn, và bộ có pinball thấp nhất được giữ lại. Số lượt thử bằng nhau giúp tránh thiên vị một mô hình, tuy không bảo đảm mức bao phủ như nhau trên các không gian siêu tham số khác nhau. Mô hình khởi đầu của mỗi tầm dự báo do hệ thống tự chọn: trước đêm vận hành đầu tiên, bảy mô hình được so trên 365 ngày liền trước, mô hình có pinball thấp nhất được dùng. Không ngày nào sau thời điểm bắt đầu tham gia vào lựa chọn này. Người vận hành cũng có thể ghi sẵn tên một mô hình trong cấu hình.
 
 Bảng~\ref{tab:sieuthamso} ghi bộ siêu tham số được chọn. Điểm chung của các bộ này là mức điều chuẩn cao: cây nông, tốc độ học nhỏ và mức phạt lớn, phù hợp với lượng dữ liệu hạn chế.
 
@@ -32,42 +32,61 @@ Hệ thống sử dụng bốn cửa sổ dữ liệu với mục đích khác n
 \begin{table}[!htb]\caption{Các cửa sổ dữ liệu trong hệ thống}\label{tab:cuaso}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3.4cm} P{3.2cm} P{2.7cm} Y@{}}\toprule
 Thành phần & Cửa sổ & Cập nhật & Lý do\\\midrule
-Trọng số mô hình & Mở rộng, từ 30/01/2016 & Mỗi \so{nc/nhip} ngày & Giữ các dịp hiếm như Tết\\
+Trọng số mô hình & Mở rộng, từ 30/01/2016 & Mỗi \so{nc/nhip} ngày và khi có tín hiệu & Giữ các dịp hiếm như Tết\\
 Mức nền & Trượt, 90 ngày & Mỗi đêm & Theo kịp mức nhu cầu chung\\
-Hiệu chỉnh khoảng & Trượt, \so{nc/chinh} ngày & Mỗi đêm & Theo kịp sai số gần đây\\
-Cảnh báo, so mô hình & Trượt, 28 ngày & Mỗi đêm & Đủ bốn tuần trọn\\\bottomrule
+Hiệu chỉnh khoảng & Trượt, \so{nc/chinh} ngày; tối đa 365 kỳ với tầm dài & Mỗi đêm & Theo kịp sai số gần đây\\
+Kiểm tra bản mới, so mô hình & Trượt, 28 kỳ & Khi cần & Đủ bốn tuần trọn\\
+Tìm nguyên nhân sai số & Trượt, 84 ngày & Mỗi 7 ngày & Mỗi thứ có 12 ngày\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
 Để kiểm tra lựa chọn cửa sổ mở rộng, khóa luận so với phương án chỉ giữ 90, 180 và 365 ngày gần nhất, với cùng lịch học lại và cùng mức nền (Mục~\ref{sec:updates}).
 
-Đối với tầm dự báo dài hơn, trang thông tin tại máy hiển thị tổng nhu cầu của 7 và 30 ngày tới. Ngày đầu tiên lấy từ mô hình; các ngày còn lại lấy trung bình của cùng thứ trong tám tuần gần nhất. Khoảng dự báo của tổng được tính từ sai số của các tổng trong quá khứ, không cộng các cận theo ngày. Phương án này được so với trung bình 7 ngày, trung bình 90 ngày và một mô hình riêng cho tổng $S_{t,h}$ ở Công thức~\eqref{eq:tong}. Mô hình riêng học độ lệch tương đối so với mức nền, $S_{t,h}/(h\,m_t)-1$, rồi quy đổi dự báo về tổng số túi. Chỉ những kỳ đã kết thúc trước ngày dự báo và có đủ số liệu thật mới được dùng làm nhãn.
+Độ dài cửa sổ học là một giá trị cấu hình: người vận hành có thể giữ toàn bộ lịch sử hoặc chỉ một số ngày gần nhất.
+
+Đối với tầm dự báo dài hơn, mỗi kỳ 7 ngày và 30 ngày có một mô hình riêng. Mô hình học mức trung bình mỗi ngày của kỳ, nhờ đó dùng được cùng đặc trưng, cùng bộ siêu tham số và cùng mức nền với mô hình của ngày mai. Nếu tổng nhu cầu của kỳ bắt đầu từ ngày $t$ là $S_{t,h}$ (Công thức~\eqref{eq:tong}) thì nhãn là $S_{t,h}/h$. Chỉ những kỳ đã kết thúc trước ngày dự báo và có đủ số liệu thật mới được dùng làm nhãn. Ba dự báo được giữ nhất quán: tổng của kỳ dài không nhỏ hơn tổng của kỳ ngắn nằm trong nó, và số của từng ngày cộng lại đúng bằng tổng. Các mô hình này được so với cách không học, lấy trung bình của cùng thứ trong tám tuần gần nhất.
 
 \section{Quy tắc cập nhật mô hình}\label{sec:capnhat}
 \subsection{Học lại theo lịch}\label{sec:nhip}
 Nhịp học lại được chọn trên năm 2018 trong các nhịp từ mỗi ngày đến mỗi 90 ngày. Quy tắc đặt trước là lấy nhịp thưa nhất không kém nhịp tốt nhất theo khoảng tin cậy riêng, bởi nhịp thưa cần ít tính toán hơn. Kết quả là \so{nc/nhip} ngày. Chênh lệch pinball giữa nhịp này và phương án không học lại chỉ là \so{nc/nhip/loi}, khoảng tin cậy chứa 0. Do đó con số 90 ngày trả lời câu hỏi nên học lại thưa đến mức nào, còn câu hỏi có nên học lại hay không được trả lời bằng thực nghiệm ở Mục~\ref{sec:kq2019}.
 
-\subsection{Cảnh báo, so mô hình và chạy song song}\label{sec:nguong}
-Cảnh báo mở khi có ít nhất \so{nc/canh-bao} trong 28 ngày gần nhất vượt cận trên. Nếu mỗi ngày có 10\% khả năng vượt cận trên, trung bình 28 ngày chỉ có 2.8 ngày vượt, nên bảy ngày là dấu hiệu bất thường. Khi cảnh báo đang mở, hệ thống so cả bảy mô hình nếu đã có đủ 28 ngày được chấm điểm kể từ lần so trước và không có mô hình nào đang chạy song song. Dự báo của bảy mô hình trên 28 ngày đó được dựng lại với số liệu đã sửa tính đến lúc so, và mô hình có pinball thấp nhất được chọn. Nếu mô hình đó tốt hơn mô hình đang dùng, nó chạy song song cho đến khi có \so{nc/song-song} ngày được chấm điểm và chỉ được thay vào khi pinball vẫn thấp hơn; nếu bằng nhau, hệ thống giữ mô hình cũ. Các con số này được chọn trên năm 2018 bằng cách lặp lại phép thử với bảy mô hình khởi đầu khác nhau. Sau hiệu chỉnh Holm, không ngưỡng cảnh báo nào hơn rõ phương án tắt cảnh báo; ngưỡng 7 có $p=0.285$. Khóa luận giữ ngưỡng này theo quy tắc đã đặt trước và xem đây là một giá trị hợp lý, không phải giá trị tối ưu.
+\subsection{Ba tín hiệu}\label{sec:nguong}
+Giữa hai lần cập nhật theo lịch, hệ thống tự theo dõi sai số của những dự báo ngày mai đã phát hành. Có ba tín hiệu.
+\begin{itemize}
+\item \emph{Nhiều ngày vượt cận trên}: ít nhất \so{nc/canh-bao} trong 28 ngày gần nhất. Nếu mỗi ngày có 10\% khả năng vượt cận trên, trung bình 28 ngày chỉ có 2.8 ngày vượt. Tín hiệu này được xem mỗi đêm và không cần xác nhận lần hai vì thiếu máu là phía tốn kém.
+\item \emph{Sai số cao}: pinball trung bình 28 ngày, tính theo tỷ lệ của mức nền, cao hơn mọi đoạn 28 ngày liên tiếp của giai đoạn khởi động dài 112 ngày. So theo tỷ lệ vì nhu cầu lớn hơn thì sai số tính bằng túi cũng lớn hơn.
+\item \emph{Sai số còn phụ thuộc}: sai số 84 ngày gần nhất vẫn liên quan đến mức chung, thứ trong tuần, nhu cầu gần đây hoặc thời tiết. Phép kiểm hoán vị cho giá trị $p$ của từng nhóm, với ngưỡng 0.02. Hệ thống ghi tên nhóm và đặc trưng liên quan nhất.
+\end{itemize}
+Hai tín hiệu sau được xem mỗi bảy ngày và phải thấy hai lần liên tiếp. Hệ thống không dùng sự dịch chuyển của chính các đặc trưng làm tín hiệu, vì mức nền và các giá trị gần đây luôn dịch chuyển ngay cả khi mô hình vẫn đúng. Tín hiệu nào cũng có thể nhầm, nên không tín hiệu nào được trực tiếp thay mô hình.
 
-Thời gian chạy song song được kiểm tra bằng các bản mô hình bị cố ý làm sai. Nếu không chạy song song, \so{nc/song-song/0/lot}\% số bản sai được đưa vào sử dụng, còn với \so{nc/song-song} ngày, tỷ lệ này giảm xuống \so{nc/song-song/28/lot}\%. Tỷ lệ này phụ thuộc vào các kiểu lỗi được tạo ra, không phản ánh tần suất lỗi trong thực tế.
+\subsection{Cập nhật trước, đổi mô hình khi cập nhật không đủ}\label{sec:cong}
+Khi có tín hiệu, hệ thống thử cách rẻ trước.
+\begin{enumerate}
+\item \emph{Cập nhật mô hình đang dùng.} Hệ thống tạo một bản thử của cùng mô hình, học đến trước 28 ngày gần nhất, rồi cho bản thử và bản đang dùng cùng dự báo 28 ngày đó. Nếu bản thử tốt hơn hẳn, bản mới học đến hết ngày hôm trước và được dùng ngay. Nếu bằng nhau, bản cũ ở lại. Phép thử này gọi là cổng kiểm tra.
+\item \emph{Theo dõi.} Bản mới được theo dõi trong 28 ngày đầu.
+\item \emph{So bảy mô hình.} Bước này chỉ diễn ra trong ba trường hợp: bản cập nhật không qua cổng; bản cập nhật đã dùng mà vẫn sai; hoặc nhiều ngày vượt cận trên trong khi bản đang dùng còn quá mới để kiểm tra. Mô hình đang dùng được chấm bằng chính những dự báo đã phát hành.
+\item \emph{Chạy song song.} Mô hình tốt nhất, nếu tốt hơn mô hình đang dùng, chạy bên cạnh 28 ngày và chỉ được thay vào khi vẫn tốt hơn. Trong thời gian này không mô hình nào học thêm.
+\end{enumerate}
 
-\subsection{Cổng kiểm tra bản học lại}\label{sec:cong}
-Bản học lại theo lịch được dùng ngay nên cần một bước kiểm tra riêng. Bản mới và bản cũ cùng dự báo lại 28 ngày gần nhất; nếu hai bản lệch nhau trung bình quá \so{nc-ra-soat/II/nguong} túi thì hệ thống giữ bản cũ. Ngưỡng này là phân vị 95 của độ lệch giữa các lần học bình thường trong năm 2017. Cổng này phát hiện thay đổi bất thường nhưng không cho biết bản nào chính xác hơn.
+Cổng chỉ so được khi bản đang dùng đủ 42 ngày tuổi: 28 ngày để so và 14 ngày mới để học. Việc chưa so được không bị tính là không đạt. Cập nhật theo lịch cũng phải qua cổng, nhưng khi không qua thì chỉ giữ bản cũ và không mở lượt so bảy mô hình, để tránh thay mô hình vì nhiễu. Sau mỗi lần hành động có thời gian nghỉ, để một vấn đề kéo dài không khởi động lại quy trình mỗi tuần. Nếu một bước gặp lỗi, bước đó được hủy và ghi lại, còn mô hình đang dùng vẫn dự báo đêm đó.
+
+Kỳ 7 và 30 ngày dùng cùng vòng đời nhưng nghe tín hiệu của ngày mai, vì sai số của ngày mai được biết sớm nhất. Sau đó mỗi tầm tự qua cổng, tự so và tự chạy thử theo số liệu của mình. Mọi con số 28 được đếm theo kỳ đã kết thúc, tức cần 34 ngày với kỳ 7 ngày và 57 ngày với kỳ 30 ngày.
+
+Các ngưỡng trên phần lớn được chọn trên năm 2018 của thiết kế trước. Sau hiệu chỉnh Holm, không ngưỡng cảnh báo nào hơn rõ phương án tắt cảnh báo. Khóa luận giữ chúng theo quy tắc đặt trước và xem đây là giá trị hợp lý, không phải giá trị tối ưu. Số lần hệ thống hành động nhầm với các ngưỡng này được đo ở Mục~\ref{sec:hoatdong2019}.
 
 \subsection{Học lại và tinh chỉnh}\label{sec:tinhchinh}
-Mặc định, cả bảy mô hình đều học lại từ đầu, giống nhau ở các thực nghiệm chính, bản chạy tại máy và bản trên AWS. Hệ thống có thêm một chế độ tùy chọn, trong đó LightGBM được tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Sáu mô hình còn lại tiếp tục học lại từ đầu, trong đó hồi quy phân vị được giải trực tiếp nên không có trạng thái trung gian để học tiếp. Bảng~\ref{tab:haicach} so sánh hai cách cập nhật ở chế độ này.
+Cách cập nhật tùy theo loại mô hình (Bảng~\ref{tab:haicach}). Bốn mô hình tuyến tính học lại từ đầu, vì bài toán được giải trực tiếp trong thời gian rất ngắn. Ba mô hình cây được tinh chỉnh: mô hình giữ các cây cũ và thêm \so{nam/5/vong} cây cho mỗi phân vị, chỉ học từ những ngày sau lần cập nhật trước. Một mô hình không được dùng thì không có cây cũ để giữ, nên khi được đem so hoặc chạy thử, nó luôn học từ đầu.
 
 \begin{table}[!htb]\caption{Hai cách cập nhật mô hình trong hệ thống}\label{tab:haicach}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{3cm} Y Y@{}}\toprule
  & Học lại & Tinh chỉnh\\\midrule
-Mô hình áp dụng & Sáu mô hình & LightGBM\\
+Mô hình áp dụng & Hồi quy phân vị, Ridge, Lasso, ElasticNet & HistGBDT, LightGBM, XGBoost\\
 Dữ liệu học & Toàn bộ lịch sử có số thật & Các ngày mới từ lần cập nhật trước\\
 Trạng thái ban đầu & Từ đầu & Các cây đã có\\
 Khi sửa số của một ngày cũ & Tự học theo số mới ở lần học lại sau & Chuyển sang học lại từ đầu, vì cây cũ không tự quên số sai\\
 Khi ngày mới không đủ để thêm cây & Không áp dụng & Chuyển sang học lại từ đầu\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Mục đích của chế độ này là cho thấy một hệ thống MLOps có thể vận hành nhiều cơ chế cập nhật, không phải vì tinh chỉnh chính xác hơn.
+Khóa luận dùng cả hai cách để cho thấy một hệ thống MLOps có thể vận hành nhiều cơ chế cập nhật trong cùng một quy trình, không phải vì tinh chỉnh chính xác hơn. Bản trên AWS chạy thiết kế trước, trong đó cả bảy mô hình đều học lại.
 
 \section{So sánh giữa tiểu cầu và hồng cầu}\label{sec:ppchepham}
 Để tìm hiểu vì sao lợi ích của MLOps khác nhau giữa hai chuỗi, khóa luận chạy cùng chương trình và cùng các phép so trên cả hai. Phép so chính là lợi ích của việc học lại khi có và khi không có mức nền 90 ngày. Nếu mức nền đã đảm nhận phần lớn việc thích nghi, lợi ích của học lại phải giảm khi thêm mức nền vào. Khóa luận cũng thử chỉ thay một nhóm hệ số, chẳng hạn các hệ số của thứ trong tuần, để xem phần nào của mô hình cần được cập nhật. Với hồng cầu, khóa luận chỉ nêu chiều và mức độ rõ của kết quả. Hai chuỗi đến từ hai bệnh viện khác nhau, nên khác biệt không thể được quy riêng cho loại chế phẩm.
@@ -76,8 +95,8 @@ Mục đích của chế độ này là cho thấy một hệ thống MLOps có 
 \section{Các điểm xin ý kiến}
 \begin{enumerate}
 \item Có nên đưa các mô hình ngoài hệ thống, như LSTM và Chronos-Bolt, vào phần so sánh chính hay chỉ giữ ở mức đối chiếu?
-\item Việc giữ tinh chỉnh LightGBM như một chế độ tùy chọn nhằm minh họa hai cơ chế cập nhật có phù hợp với mục tiêu đề tài không?
+\item Việc tinh chỉnh mô hình cây và học lại mô hình tuyến tính nhằm minh họa hai cơ chế cập nhật có phù hợp với mục tiêu đề tài không?
 \item Kết luận định tính về hồng cầu có đủ để trả lời câu hỏi về khác biệt giữa hai loại chế phẩm không?
-\item Có nên giữ phép thử trên dữ liệu ngoài y tế (Mục~\ref{sec:quyluat}) để chỉ ra điều kiện mà MLOps có lợi hay không?
+\item Có nên giữ phép thử trên dữ liệu ngoài y tế (Mục~\ref{sec:quyluat}) để xem hệ thống thích nghi ra sao khi quy luật thay đổi hay không?
 \end{enumerate}
 \fi
