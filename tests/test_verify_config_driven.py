@@ -9,8 +9,8 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from test_config_driven import NEW, USED, WATCH, demand
-from test_policies import empty_mlflow, make  # noqa: F401
+from test_config_driven import NEW, NUMBERS, USED, demand
+from test_policies import day, empty_mlflow, make  # noqa: F401
 from test_verify_pool import MODELS, changed, check, details, verify
 
 from bloodcast import flows
@@ -21,7 +21,7 @@ from bloodcast.pipeline import _git_head
 
 
 @pytest.fixture
-def history(make, monkeypatch, tmp_path):  # noqa: F811
+def history(make, monkeypatch, tmp_path, request):  # noqa: F811
     # Exercise the real load and night functions without starting a Prefect server for every test run.
     monkeypatch.setattr(flows, "_load", flows._load.fn)
     monkeypatch.setattr(flows, "night", flows.night.fn)
@@ -31,19 +31,25 @@ def history(make, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", _git_head() or "a" * 40)
     monkeypatch.setattr("bloodcast.pipeline._git", lambda *args: None)
     # Leave 180 days to learn from even at the first 30-day comparison.
-    shift, nights = 133, 40
-    config = Path(make.config("pool", nights, y=demand(shift + nights, busy_from=shift + 10),
-                              models=copy.deepcopy(USED), cadence_days=34))
+    level = getattr(request, "param", "C")
+    shift, nights = 133, {"C": 48, "B": 18}.get(level, 3)
+    y = demand(shift + nights, busy_from=shift + 10)
+    # The weekly pattern changes and then returns just before a deferred calendar gate.
+    y.loc[day(shift + 33):] = demand(shift + nights).loc[day(shift + 33):]
+    config = Path(make.config("pool", nights, y=y,
+                              models=copy.deepcopy(USED), cadence_days=17 if level == "B" else 34))
     ops = yaml.safe_load(config.read_text())
     del ops["model"]
     for block in ("simulation", "initial_validation"):
         for key in ("start", "end"):
             ops[block][key] = str((pd.Timestamp(ops[block][key]) + pd.Timedelta(days=shift)).date())
     ops["daily_feed"] = True
-    ops["policy"].update(NEW, training_window=120)
+    ops["policy"].update(NEW, level=level, training_window=120)
+    for key in ("kind", *NUMBERS):
+        del ops["policy"][key]
+    ops["monitoring"]["rules"]["score_ratio_critical"] = "validation_max"
     ops["policy"]["models"]["lightgbm"]["params"]["min_child_samples"] = 2
     ops["horizons"] = {"week": {"days": 7, "model": "auto"}, "month": {"days": 30, "model": "auto"}}
-    ops["horizon_rules"] = WATCH
     config.write_text(yaml.safe_dump(ops, sort_keys=False))
     pipeline = Path(ops["pipeline_config"])
     pipe = yaml.safe_load(pipeline.read_text())
@@ -57,10 +63,17 @@ def history(make, monkeypatch, tmp_path):  # noqa: F811
     return export, config, config.parent / "data.csv"
 
 
+@pytest.mark.parametrize("history", ["A", "S1", "S2", "B"], indirect=True)
+def test_lower_levels(history, monkeypatch, capsys):
+    status, told = check(history, monkeypatch, capsys, "--refit")
+    assert {k: v for k, v in told.items() if v[0] == "FAIL"} == {}
+    assert status == 3 and [k for k, v in told.items() if v[0] == "SKIP"] == [verify.CHECKS[16]]
+
+
 def test_configured_history(history, monkeypatch, capsys, tmp_path):
     data, state, *_ = verify.read_export(history[0])
     events = data["model_events"]
-    assert {"feature_change", "update_refused", "comparison"} <= set(events.event)
+    assert {"signal", "update_refused", "comparison", "proposal", "reject"} <= set(events.event)
     assert any(json.loads(d).get("replaced") for d in events[events.event == "train"].details)
     assert set(state["horizons_in_use"]) == {"week", "month"}
     uri = yaml.safe_load(history[1].read_text())["mlflow_tracking_uri"]
@@ -75,11 +88,28 @@ def test_configured_history(history, monkeypatch, capsys, tmp_path):
         frame.loc[0, "outlook"] = json.dumps(plan)
         return frame
 
+    def update(frame):
+        row = frame.index[(frame.event == "train") & frame.details.str.contains("replaced")][0]
+        frame = frame.copy()
+        frame.loc[row, "details"] = json.dumps({**json.loads(frame.loc[row, "details"]), "holdout_days": 1})
+        return frame
+
+    def failed_step(frame):
+        # A failure cannot coexist with the update from the rolled-back step.
+        row = frame.index[frame.event == "signal"][0]
+        frame = frame.copy()
+        frame.loc[row, ["event", "details"]] = ["life_cycle_failed", json.dumps({"step": "act", "fault": "RuntimeError"})]
+        return frame
+
     for table, edit, index in (
-        ("model_events", details("feature_change", group="weather"), 20),
+        ("model_events", failed_step, 8),
+        ("model_events", details("signal", signals=["weather"]), 20),
         ("model_events", details("update_refused", why="too late"), 21),
-        ("model_events", details("train", new_loss=100), 21),
+        ("model_events", update, 21),
         ("model_events", details("comparison", compared_on="raw"), 8),
+        ("model_events", details("comparison", opened_by="calendar"), 8),
+        ("model_events", details("proposal", replaces="99"), 9),
+        ("model_events", details("reject", challenger_pinball=0), 10),
         ("night_details", outlook, 22),
     ):
         status, told = check(changed(history, tmp_path, table, edit), monkeypatch, capsys)
@@ -87,17 +117,25 @@ def test_configured_history(history, monkeypatch, capsys, tmp_path):
 
     # Edit the disposable synthetic store, so even the altered export has authentic manifest hashes.
     week = state["horizons_in_use"]["week"]
-    accepted = next(d for d in week["decisions"] if d["event"] == "updated")
-    assert accepted["new_loss"] < accepted["loss_in_use"]
+    month = state["horizons_in_use"]["month"]
+    assert month["trial"] and any(d["event"] == "comparison" for d in month["decisions"])
+    assert "error_too_high" in set(data["alerts"].rule)
+    refused = next(d for d in week["decisions"] if d["event"] == "update_refused")
+    assert refused["new_loss"] >= refused["loss_in_use"]
     db, altered = history[1].parent / "t.db", tmp_path / "altered.zip"
     for row, key, value, index, args in (
         (state["starting_models"]["month"], "model", "unknown", 19, []),
-        (accepted, "new_loss", 100, 23, ["--refit"]),
+        (state["life"]["looks"][-1], "open", ["weather"], 20, []),
+        (state["life"]["now"], "again", "2099-01-01", 20, []),
+        (state, "error_limit", 1.0, 15, ["--refit"]),
+        (refused, "new_loss", 100, 23, ["--refit"]),
+        (next(d for d in week["decisions"] if d["event"] == "reject"), "periods", 2, 23, ["--refit"]),
+        (next(d for d in month["decisions"] if d["event"] == "comparison"), "opened_by", "still_wrong", 23, ["--refit"]),
         (week["issued"][-1], "raw", [1, 2, 3], 23, ["--refit"]),
     ):
         before, row[key] = row[key], value
         store = Store(db)
-        store.set_state({k: state[k] for k in ("starting_models", "horizons_in_use")})
+        store.set_state({k: state[k] for k in ("starting_models", "horizons_in_use", "life", "error_limit")})
         store.commit()
         store.close()
         altered.write_bytes(export_zip(db))
