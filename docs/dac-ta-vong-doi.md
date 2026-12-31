@@ -78,25 +78,16 @@ Phát lại từng năm từ kho trống, bốn mức S1, S2, B, C (A trùng S1 
 | Tốt hơn rõ, cùng chiều hai năm | "Thêm [bước] làm giảm rõ sai số ở tầm [h] trên chuỗi này." |
 | Tốt hơn rõ khi gộp, ngược chiều một năm | "Giảm rõ khi gộp, nhưng không lặp lại ở từng năm." |
 | Không rõ | "Chưa đủ bằng chứng; số liệu còn phù hợp với mức lợi nhiều nhất là x túi." |
-| Kém hơn rõ | "[Bước] làm dự báo kém đi rõ, không khuyến nghị cho chuỗi này." |
+| Kém hơn rõ | "[Bước] làm dự báo kém đi rõ trên chuỗi này." |
 | Mô hình riêng không hơn rõ cách đơn giản | "Chưa có lý do về độ chính xác để dùng mô hình riêng cho tầm này." |
 
 Cả hai năm đã được xem khi xây dựng hệ thống, và tầm 30 ngày chỉ có khoảng 12 khối. Khóa luận phải nói cả hai điều này.
 
-**Mức được khuyến nghị cho chuỗi tiểu cầu này** là mức cao nhất mà phần thêm vào của chính mức đó đạt:
+**Độ phủ** của S2 so với S1 được nêu riêng vì việc của S2 là làm khoảng đáng tin: |độ phủ S1 − 80 %| − |độ phủ S2 − 80 %| của từng năm và trung bình hai năm, kèm khoảng 95 % theo khối 14 ngày.
+Con số này không qua Holm nên không viết "rõ". Với thiết kế trước, độ phủ hai năm đó đã được biết là tăng từ 76,7 % và 72,3 % lên 79,7 %.
 
-| Mức | Đạt khi |
-|---|---|
-| S1 | Phép đưa lỗi đã có: ít dự báo bị lệch hơn A ở cả hai năm |
-| S2 | Dự báo ngày mai: độ phủ gần 80 % hơn S1 ở cả hai năm, khoảng 95 % của mức gần thêm trung bình hai năm không chứa 0, và pinball không kém rõ |
-| B, C | Dự báo ngày mai: pinball tốt hơn rõ mức ngay dưới, cùng chiều hai năm |
-
-Mức gần thêm của một năm là |độ phủ S1 − 80 %| − |độ phủ S2 − 80 %|; lấy trung bình cộng của hai năm, khoảng 95 % theo khối 14 ngày. Khoảng này không qua Holm nên không viết "rõ" cho độ phủ. "Rõ" của pinball theo đúng định nghĩa ở đầu mục 3.
-
-Xét trên dự báo ngày mai vì `policy.level` là một công tắc cho cả ba tầm và tầm này có nhiều bằng chứng nhất. Mức nào kém rõ mức ngay dưới ở kỳ 7 hoặc 30 ngày thì không đạt. Mức C cũng không đạt nếu kém rõ S1 ở bất kỳ tầm nào.
-S2 xét bằng độ phủ vì việc của nó là làm khoảng đáng tin, còn pinball chỉ để chắc rằng nó không gây hại. Quy tắc này lấy từ khóa luận hiện tại, trừ hai năm dùng để xét S2: trước là 2017 và 2018,
-nay là 2018 và 2019. Với hai năm trước, S2 đã không đạt. Khóa luận phải nói rõ điều này: với thiết kế trước, độ phủ hai năm đó đã được biết là tăng từ 76,7 % và 72,3 % lên 79,7 %, nên việc S2 đạt không phải là
-một phát hiện mới.
+**Không chọn mức nào là tốt nhất.** Khóa luận trình bày và đánh giá một hệ thống MLOps qua một ứng dụng. Một chuỗi tiểu cầu của một bệnh viện quá hẹp để khuyên nên vận hành ở mức nào.
+Kết luận chỉ nói điều đã quan sát được, trên chuỗi nào, trong giai đoạn nào.
 
 ### 3.2 Xe buýt, tàu và điện, 2018–2022 (thăm dò)
 
@@ -104,10 +95,10 @@ Chạy bằng chính vòng lặp hằng đêm, liên tục năm năm, mức S1, 
 
 | Kết quả trên một chuỗi | Câu được viết |
 |---|---|
-| Hơn rõ cả bốn | "Trên chuỗi này, mức C đáng dùng." |
+| Hơn rõ cả bốn | "Trên chuỗi này, mức C có sai số thấp hơn rõ cả bốn cách được so." |
 | Hơn rõ (1), không hơn rõ (2) hoặc (3) | "Có ích hơn chỉ học theo lịch, nhưng chưa có bằng chứng hơn người xem lại đều đặn." |
-| Không hơn rõ (4) | Thêm "chưa có bằng chứng hơn cách tính đơn giản"; không viết "đáng dùng" |
-| Không hơn rõ (1) | "Hệ thống làm được mức C; phép thử không cho lý do để nên dùng." |
+| Không hơn rõ (4) | Thêm "chưa có bằng chứng hơn cách tính đơn giản" |
+| Không hơn rõ (1) | "Hệ thống vận hành được mức C; trên chuỗi này chưa có bằng chứng mức C giảm sai số so với chỉ cập nhật theo lịch." |
 | Kém hơn rõ bất kỳ đối chứng nào | Nêu ngay trong kết luận, không để ở phần giới hạn |
 
 Hai chuỗi giao thông cùng chịu một biến cố, nên câu hỏi 3 chỉ được trả lời "trong các chuỗi đã thử".
@@ -169,4 +160,4 @@ Ghi ngày 31/12/2026, sau khi đọc code và chạy kiểm thử trên dữ li�
 | Nghỉ đếm theo ngày lịch (1) | Trang phải nêu được một ngày cụ thể |
 | Trường hợp (c) chỉ tính là V gọi (1.1) | K và T chưa được làm gì đêm đó, nên K không phải nghỉ 84 ngày |
 | Yêu cầu của kỳ 7 và 30 ngày: gộp, chờ, bỏ và giữ khi lỗi (1.4) | Bản đầu chưa nói rõ, và một yêu cầu bị mất có thể để mô hình 30 ngày sai đến kỳ lịch sau |
-| Quy tắc chọn mức khuyến nghị (3.1) | Người dùng đồng ý trước khi mở bất kỳ điểm số nào của các lượt chạy. Bản đầu chỉ quy định câu chữ cho từng phép so |
+| Không khuyến nghị mức nào (3.1) | Quy tắc chọn mức được thêm rồi bỏ trong ngày, trước khi mở bất kỳ điểm số nào: bài toán quá hẹp để rút ra cách vận hành tốt nhất. Các phép so và thống kê giữ nguyên |

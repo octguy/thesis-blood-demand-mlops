@@ -6,16 +6,16 @@ Chỗ nào code khác với thiết kế ở đây thì sửa code.
 ## 1. Luận điểm
 
 > Mức tự động hóa của một hệ thống MLOps nên là lựa chọn của người vận hành, ghi trong cấu hình. Bloodcast thực hiện được từ mức đơn giản
-> nhất đến mức đầy đủ trong cùng một quy trình, và khóa luận đo xem mức nào đáng dùng với loại nhu cầu nào.
+> nhất đến mức đầy đủ trong cùng một quy trình, và khóa luận đánh giá mỗi mức thay đổi được gì trên những chuỗi đã thử.
 
-Luận điểm này gỡ được chỗ khó giải thích nhất của bản hiện tại: khóa luận khuyến nghị cách S1 nhưng AWS lại chạy cách C. Theo cách nhìn mới,
-các mức là những cấu hình của cùng một hệ thống. Mức khuyến nghị cho chuỗi tiểu cầu được chọn theo quy tắc đặt trước ở [dac-ta-vong-doi.md](dac-ta-vong-doi.md), mục 3.1. C là mức dùng để trình bày đủ khả năng.
+Khóa luận nghiên cứu và trình bày một hệ thống MLOps, với dự báo nhu cầu tiểu cầu làm ứng dụng minh họa. Vì vậy khóa luận đánh giá và kết luận, không khuyên nên
+vận hành ở mức nào: một chuỗi của một bệnh viện quá hẹp để rút ra điều đó. AWS chạy mức C vì đây là mức dùng đủ mọi phần của hệ thống.
 
 Ba câu hỏi nghiên cứu đi theo luận điểm:
 
 1. Một quy trình điều khiển bằng cấu hình có chạy được bảy mô hình, ba tầm dự báo và hai cách cập nhật, mà mọi dự báo vẫn dựng lại được và mọi thay đổi vẫn quay lui được không?
 2. Trên tiểu cầu, mỗi mức tự động hóa thêm được gì?
-3. Đặc điểm nào của nhu cầu khiến cần mức tự động hóa cao hơn?
+3. Trên những chuỗi có quy luật thay đổi, kết quả của các mức khác gì so với trên tiểu cầu?
 
 ## 2. Từ nhu cầu đến thiết kế
 
@@ -83,7 +83,7 @@ nên kết quả năm 2018 khi đó lạc quan hơn thực tế.
 **Bỏ:** phép so thiết kế mới với thiết kế cũ. Đó là câu hỏi của người viết code. Không câu hỏi nghiên cứu nào cần nó.
 
 Nếu mức C không hơn B trên tiểu cầu thì luận điểm vẫn đứng vững: kết quả đó nói rằng chuỗi này không cần mức C. Phép thử có thể làm yếu luận điểm là các chuỗi
-có quy luật thay đổi. Nếu ở đó mức C mới cũng không hơn, khóa luận chỉ được nói hệ thống *làm được*, không được nói *nên dùng*.
+có quy luật thay đổi. Nếu ở đó mức C mới cũng không hơn, khóa luận nói đúng như vậy: hệ thống *vận hành được* mức C, và chưa có bằng chứng mức này giảm sai số.
 
 ## 7. Code: giữ gì, sửa gì
 
@@ -103,6 +103,6 @@ có quy luật thay đổi. Nếu ở đó mức C mới cũng không hơn, khó
 | 5 | Phần cập nhật mô hình viết theo mục 4; ba tầm là phần chính, không còn là phần mở rộng |
 | 6 | Đi từ nhu cầu, đến năm khối, đến công cụ. Một kiến trúc, hai nơi triển khai |
 | 7 | Kết quả năm mức và ba tầm. Bỏ câu "hiện chưa được đưa vào hệ thống" về phát hiện từ sai số, và quyết định "giữ cách tính đơn giản" cho kỳ 30 ngày nếu số mới không ủng hộ |
-| 8 | Khuyến nghị theo loại nhu cầu: mức nào cho chuỗi ổn định, mức nào cho chuỗi dễ đổi |
+| 8 và tóm tắt | Kết luận hệ thống làm được gì, mỗi mức thay đổi được gì trên các chuỗi đã thử, và giới hạn. Bỏ khuyến nghị S1 |
 
 Chương 2, 3 và 4 gần như giữ nguyên.

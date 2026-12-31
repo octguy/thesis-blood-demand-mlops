@@ -108,32 +108,13 @@ def holm(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def closer(runs: list[tuple[pd.Series, pd.Series]], block: int, target: float = 0.8) -> dict:
-    """How much nearer the coverage of the first is to the target than that of the second, as the mean over the runs. The same days are drawn for both."""
+    """How much nearer the coverage of the first is to the target than that of the second, as the mean over the runs. The same days are drawn for both. Described, not corrected for other comparisons."""
     gaps, drawn = [], np.zeros(DRAWS)
     for k, (new, old) in enumerate(runs):
         gaps.append(abs(old.mean() - target) - abs(new.mean() - target))
         a, b = (means([x.to_numpy(dtype=float)], block, SEED + k) for x in (new, old))
         drawn += (np.abs(b - target) - np.abs(a - target)) / len(runs)
     return {"closer_by": float(np.mean(gaps)), "low": np.quantile(drawn, 0.025), "high": np.quantile(drawn, 0.975), "in_every_run": min(gaps) > 0}
-
-
-def recommended(main: pd.DataFrame, yearly: pd.DataFrame, coverage: dict) -> pd.DataFrame:
-    """The rule of part 3.1, agreed on before any score was opened: the highest level whose own step passes. S1 passes by the study of wrong
-    numbers (228 to 0 and 304 to 90 forecasts), which these runs do not repeat."""
-    step = lambda new, old, days: main[(main["new"] == new) & (main["old"] == old) & (main["days"] == days)].iloc[0]  # noqa: E731
-    rows = [{"level": "S1", "passes": True, "why": "study of wrong numbers"}]
-    for new, old in STEPS[:3]:
-        harm = [f"{d} days against {under}" for under in ((old, "S1") if new == "C" else (old,)) for d in DAYS if step(new, under, d)["clear"] and step(new, under, d)["gain"] < 0]
-        if new == "S2":
-            good, why = coverage["in_every_run"] and coverage["low"] > 0, f"coverage closer to 80 % by {100 * coverage['closer_by']:.1f} points [{100 * coverage['low']:.1f}; {100 * coverage['high']:.1f}]"
-        else:
-            each = yearly[(yearly["new"] == new) & (yearly["old"] == old) & (yearly["days"] == 1)]["gain"]
-            r = step(new, old, 1)
-            good, why = bool(r["clear"] and r["gain"] > 0 and (each > 0).all()), f"pinball better by {r['gain']:.3f} [{r['low']:.3f}; {r['high']:.3f}], Holm p {r['p_holm']:.3f}"
-        rows.append({"level": new, "passes": bool(good and not harm), "why": why + (f"; clearly worse: {', '.join(harm)}" if harm else "")})
-    table = pd.DataFrame(rows)
-    table["recommended"] = table.index == table.index[table["passes"]].max()
-    return table
 
 
 def activity(name: str, h: dict) -> list[dict]:
@@ -192,7 +173,7 @@ def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, 
             starts += first_models(f"{year}-{level}", runs[year, level])
     main = holm(pd.DataFrame([{"days": d, "new": new, "old": old, **compare(parts, BLOCKS[d])} for (d, new, old), parts in gains.items()]))
     assert len(main) == 14
-    return {"levels_main": main, "levels_recommended": recommended(main, pd.DataFrame(yearly), closer(inside, BLOCKS[1])), "levels_by_year": pd.DataFrame(yearly), "levels_scores": pd.DataFrame(scores), "levels_activity": pd.DataFrame(acts), "levels_first_models": pd.DataFrame(starts)}
+    return {"levels_main": main, "levels_coverage": pd.DataFrame([{"run": k, **closer([pair], BLOCKS[1])} for k, pair in zip(spans, inside)] + [{"run": "mean", **closer(inside, BLOCKS[1])}]), "levels_by_year": pd.DataFrame(yearly), "levels_scores": pd.DataFrame(scores), "levels_activity": pd.DataFrame(acts), "levels_first_models": pd.DataFrame(starts)}
 
 
 def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
