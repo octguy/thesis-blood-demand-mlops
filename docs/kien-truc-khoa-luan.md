@@ -1,6 +1,6 @@
 # Kiến trúc của Bloodcast, đi từ bài toán
 
-**Bản đề xuất ngày 31/12/2026, chờ duyệt.** Tài liệu này bắt đầu từ điều khóa luận cần chứng minh, rồi mới xét phần code nào dùng lại được.
+**Đã duyệt ngày 31/12/2026.** Tài liệu này bắt đầu từ điều khóa luận cần chứng minh, rồi mới xét phần code nào dùng lại được.
 Chỗ nào code khác với thiết kế ở đây thì sửa code.
 
 ## 1. Luận điểm
