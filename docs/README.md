@@ -15,7 +15,7 @@ Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc
 | Chất lượng đầu vào, thông tin tương lai, sao lưu | 6.3, 6.8, phụ lục A | [G8 với bộ đọc hiện hành](../reports/thesis_study/exploratory/ingestion.csv), [G9](../reports/thesis_study/gaps/C/), [G14](ket-qua-bo-sung-D.md) |
 | Triển khai, tải, khôi phục và truy vết | 6.2, 6.7–6.8, phụ lục A | [AWS](../infra/ecs/README.md), [đo tải](ha-tang-va-kha-nang-mo-rong.md), [O1–O3](ket-qua-kiem-tra-do-ben.md) |
 | Giao diện, cảnh báo và điều phối | 6.4–6.6, 7.7 | [Nhiều kỳ](du-bao-nhieu-ky.md), [phát lại và mô phỏng](demo-su-dung-du-bao.md) |
-| Phát hiện biến thay đổi, cập nhật mô hình và ứng dụng ngoài ngành | 7.6, 7.8 | [Dịch chuyển](dich-chuyen-dac-trung.md), [tinh chỉnh](hoc-lai-va-tinh-chinh.md), [thuê xe](thu-tren-chuoi-khac.md) |
+| Phát hiện biến thay đổi, cập nhật mô hình và ứng dụng ngoài ngành | 7.6, 7.8 | [Dịch chuyển](dich-chuyen-dac-trung.md), [tinh chỉnh](hoc-lai-va-tinh-chinh.md), [hệ thống làm theo cấu hình](thiet-ke-theo-cau-hinh.md), [thuê xe](thu-tren-chuoi-khac.md) |
 
 ## Vận hành hệ thống
 
