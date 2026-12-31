@@ -83,7 +83,7 @@ Phát lại từng năm từ kho trống, bốn mức S1, S2, B, C (A trùng S1 
 
 Cả hai năm đã được xem khi xây dựng hệ thống, và tầm 30 ngày chỉ có khoảng 12 khối. Khóa luận phải nói cả hai điều này.
 
-**Mức được khuyến nghị cho chuỗi này** là mức cao nhất mà phần thêm vào của chính mức đó đạt:
+**Mức được khuyến nghị cho chuỗi tiểu cầu này** là mức cao nhất mà phần thêm vào của chính mức đó đạt:
 
 | Mức | Đạt khi |
 |---|---|
@@ -91,9 +91,11 @@ Cả hai năm đã được xem khi xây dựng hệ thống, và tầm 30 ngày
 | S2 | Dự báo ngày mai: độ phủ gần 80 % hơn S1 ở cả hai năm, khoảng 95 % của mức gần thêm trung bình hai năm không chứa 0, và pinball không kém rõ |
 | B, C | Dự báo ngày mai: pinball tốt hơn rõ mức ngay dưới, cùng chiều hai năm |
 
+Mức gần thêm của một năm là |độ phủ S1 − 80 %| − |độ phủ S2 − 80 %|; lấy trung bình cộng của hai năm, khoảng 95 % theo khối 14 ngày. Khoảng này không qua Holm nên không viết "rõ" cho độ phủ. "Rõ" của pinball theo đúng định nghĩa ở đầu mục 3.
+
 Xét trên dự báo ngày mai vì `policy.level` là một công tắc cho cả ba tầm và tầm này có nhiều bằng chứng nhất. Mức nào kém rõ mức ngay dưới ở kỳ 7 hoặc 30 ngày thì không đạt.
 S2 xét bằng độ phủ vì việc của nó là làm khoảng đáng tin, còn pinball chỉ để chắc rằng nó không gây hại. Quy tắc này lấy từ khóa luận hiện tại, trừ hai năm dùng để xét S2: trước là 2017 và 2018,
-nay là 2018 và 2019. Khóa luận phải nói rõ điều này: với thiết kế trước, độ phủ hai năm đó đã được biết là tăng từ 76,7 % và 72,3 % lên 79,7 %, nên việc S2 đạt không phải là
+nay là 2018 và 2019. Với hai năm trước, S2 đã không đạt. Khóa luận phải nói rõ điều này: với thiết kế trước, độ phủ hai năm đó đã được biết là tăng từ 76,7 % và 72,3 % lên 79,7 %, nên việc S2 đạt không phải là
 một phát hiện mới.
 
 ### 3.2 Xe buýt, tàu và điện, 2018–2022 (thăm dò)
