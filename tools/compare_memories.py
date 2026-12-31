@@ -3,7 +3,7 @@
     PYTHONPATH=src:tools python tools/compare_memories.py RUNS CSV --out DIR
 
 RUNS holds the folders of tools/run_levels.py: `muc` and `doi` (level C, the whole history), `nho365` (`--window 365`) and `nho-chon`
-(`--memory both`). What is missing is left out and named. Score, periods and bootstrap are those of tools/compare_levels.py.
+(`--memory both`: chosen again at every step; `--memory once`: the first choice is kept for good). What is missing is left out and named. Score, periods and bootstrap are those of tools/compare_levels.py.
 Positive: the way named first is better than the whole history. These were thought of after the main scores were seen: no p-values, never `clear`.
 """
 
@@ -17,18 +17,18 @@ import pandas as pd
 from compare_levels import CHANGED, DAYS, adaptation, compare, first_weeks, mean_of, platelets, read, scored
 
 ALL, SPANS = "whole history", {"2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022")}
-WAYS = {"365 days": ("nho365", "w365"), "chosen at every step": ("nho-chon", "wboth")}
+WAYS = {"365 days": ("nho365", "w365"), "chosen once": ("nho-chon", "wonce"), "chosen at every step": ("nho-chon", "wboth")}
 
 
-def choices(name: str, h: dict) -> list[dict]:
-    """Every version that came into use and what it learned from, for the three forecasts."""
+def choices(name: str, h: dict, fixed: str = "all") -> list[dict]:
+    """Every version that came into use and what it learned from, for the three forecasts. A run with one fixed memory does not record it: `fixed`."""
     since = {}
     for day, version in h["versions"].items():
         since.setdefault(version, day)
     trained = [(since[str(e["version"])], e) for e in h["events"] if e["event"] == "train" and str(e["version"]) in since]
-    rows = [{"run": name, "forecast": 1, "date": day.date(), "model": e["model"], "update": e.get("update"), "learns_from": e.get("learns_from", "all"), "reason": e["reason"]} for day, e in sorted(trained, key=lambda x: x[0])]
+    rows = [{"run": name, "forecast": 1, "date": day.date(), "model": e["model"], "update": e.get("update"), "learns_from": e.get("learns_from", fixed), "reason": e["reason"]} for day, e in sorted(trained, key=lambda x: x[0])]
     for lane in h["state"]["horizons_in_use"].values():
-        rows += [{"run": name, "forecast": lane["days"], **{k: e.get(k) for k in ("date", "model", "update", "reason")}, "learns_from": e.get("learns_from", "all")} for e in lane["log"]]
+        rows += [{"run": name, "forecast": lane["days"], **{k: e.get(k) for k in ("date", "model", "update", "reason")}, "learns_from": e.get("learns_from", fixed)} for e in lane["log"]]
     return rows
 
 
@@ -51,7 +51,7 @@ def main() -> None:
                 missing.append(f"{series}: {way}")
         for way, runs in made.items():
             if way != ALL:
-                chosen += [r | {"way": way} for n, h in zip(names, runs) for r in choices(n, h)]
+                chosen += [r | {"way": way} for n, h in zip(names, runs) for r in choices(n, h, "365" if way == "365 days" else "all")]
             if series in CHANGED:
                 back = first_weeks(series, {way: scored(y, runs[0]["shown"][1])}, CHANGED[series])[0]
                 speed.append({"way": way, **{k: v for k, v in adaptation(series, way, runs[0], y, CHANGED[series]).items() if k != "level"}, "days until as good as before": back["days until as good as before"]})
