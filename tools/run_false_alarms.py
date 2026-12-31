@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
-from run_levels import CONFIG, ROOT, read
+from run_levels import CONFIG, MEMORY, ROOT, read
 
 LEVEL, FIRST, BEGINS, NIGHTS = 65.0, pd.Timestamp("2016-01-04"), pd.Timestamp("2018-01-01"), 365
 
@@ -52,7 +52,7 @@ def weeks(csv: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 def year(job) -> dict:
-    seed, weekday, whole = job
+    seed, weekday, whole, memory = job
     warnings.filterwarnings("ignore")
     logging.disable(logging.WARNING)
     import mlflow
@@ -66,6 +66,8 @@ def year(job) -> dict:
     with tempfile.TemporaryDirectory(prefix="false-alarms-") as tmp:
         home, ops = Path(tmp), read(CONFIG)
         pd.DataFrame({"date": days.strftime("%Y-%m-%d"), "total": y}).to_csv(home / "data.csv", index=False)
+        if memory:
+            ops["policy"]["training_window"] = MEMORY[memory]
         pipeline = read(ROOT / ops["pipeline_config"])
         pipeline["source"] = {"name": "public_totals", "path": str(home / "data.csv"), "column": "total", "start_date": str(FIRST.date()), "published_at": "https://doi.org/10.5281/zenodo.14651033"}
         pipeline["features"] |= {"exogenous": [], "holidays_file": str(ROOT / pipeline["features"]["holidays_file"])}
@@ -97,6 +99,12 @@ def year(job) -> dict:
                 seen[r["event"]] += 1
         for name, lane in state["horizons_in_use"].items():
             seen.update(f"{name} {d['event']}" for d in lane["decisions"] if d["event"] in ("comparison", "promote", "reject", "life_cycle_failed"))
+        if memory:  # how often the version in use learned from another memory than the one before it
+            had = [json.loads(r["details"]) for r in ctx.store.query("SELECT t.details FROM model_events t JOIN (SELECT DISTINCT model_version, MIN(target_date) AS since FROM forecasts WHERE role = 'champion' GROUP BY model_version) f "
+                                                                     "ON f.model_version = t.model_version WHERE t.event = 'train' ORDER BY f.since")]
+            seen["memory changed"] = sum(a["learns_from"] != b["learns_from"] for a, b in zip(had, had[1:]))
+            for name, lane in state["horizons_in_use"].items():
+                seen[f"{name} memory changed"] = sum(a["learns_from"] != b["learns_from"] for a, b in zip(lane["log"], lane["log"][1:]))
         looks = [x for x in state["life"]["looks"]]
         covered = ctx.store.query("SELECT AVG(served_covered) AS c FROM monitoring")[0]["c"]
         ctx.store.close()
@@ -109,10 +117,11 @@ def main() -> None:
     ap.add_argument("--years", type=int, default=24)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--memory", choices=[*MEMORY], help="as in run_levels.py prepare")
     a = ap.parse_args()
     weekday, whole = weeks(a.csv)
     with ProcessPoolExecutor(a.workers, max_tasks_per_child=1) as ex:
-        rows = list(ex.map(year, [(seed, weekday, whole) for seed in range(a.years)]))
+        rows = list(ex.map(year, [(seed, weekday, whole, a.memory) for seed in range(a.years)]))
     table = pd.DataFrame(rows).fillna(0)
     counts = table.drop(columns=["starting_model", "coverage", "looks"]).set_index("seed").astype(int)
     a.out.parent.mkdir(parents=True, exist_ok=True)

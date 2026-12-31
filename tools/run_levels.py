@@ -61,14 +61,15 @@ def place(home: Path, name: str, ops: dict, pipeline: dict) -> None:
     print(name)
 
 
-WINDOW = None  # --window: another `policy.training_window`, for the check of docs/ket-qua-bon-muc.md that was added after the scores were seen
+WINDOW = None  # --window, --memory: another `policy.training_window`, for the checks that were added after the scores were seen (docs/dac-ta-vong-doi.md, 3.5 and 3.6)
+MEMORY = {"both": {"any_of": ["all", 365], "changes_after": 84}, "once": {"any_of": ["all", 365], "changes_after": "never"}}
 
 
 def at(ops: dict, level: str) -> dict:
     ops = copy.deepcopy(ops)
     ops["policy"]["level"] = level
     if WINDOW:
-        ops["policy"]["training_window"] = WINDOW
+        ops["policy"]["training_window"] = copy.deepcopy(MEMORY.get(WINDOW, WINDOW))
     return ops
 
 
@@ -205,6 +206,7 @@ def main() -> None:
     p.add_argument("--file", type=Path, required=True)
     p.add_argument("--levels", nargs="+", default=["S1", "S2", "B", "C"], choices=("A", "S1", "S2", "B", "C"))
     p.add_argument("--window", type=int, help="learn from this many of the latest days instead of the whole history")
+    p.add_argument("--memory", choices=[*MEMORY], help="both: try the whole history and 365 days at every step that trains. once: try them once, before operation begins")
     r = sub.add_parser("run")
     r.add_argument("folder", type=Path)
     r.add_argument("--until")
@@ -213,7 +215,9 @@ def main() -> None:
     if a.what == "run":
         run(a.folder.resolve(), a.until, a.light)
     else:
-        globals()["WINDOW"] = a.window
+        if a.window and a.memory:
+            ap.error("--window or --memory, not both")
+        globals()["WINDOW"] = a.memory or a.window
         {"platelets": platelets, "changed": changed, "private": private}[a.source](a.home.resolve(), a.file, a.levels)
 
 

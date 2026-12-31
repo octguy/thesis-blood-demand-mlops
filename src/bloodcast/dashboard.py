@@ -528,13 +528,18 @@ def _life(life: dict) -> str:
     return said
 
 
+def _memory(learns_from) -> str:
+    """Said only where the system has a choice."""
+    return "" if learns_from is None else ", toàn bộ lịch sử" if learns_from == "all" else f", {learns_from} ngày gần nhất"
+
+
 def _models(plan: dict) -> None:
     """Which model answers which question, when it last learned, and why."""
     with st.expander("Mô hình đang dùng", on_change="rerun") as panel:
         if not panel.open:
             return
         st.dataframe([{"Dự báo": {1: "Ngày mai"}.get(m["days"], f'{m["days"]} ngày tới'), "Mô hình": MODEL_WORDS.get(m["model"], m["model"]), "Phiên bản": f'v{m["version"]}',
-                       "Cập nhật": f'{pd.Timestamp(m["date"]):%d/%m/%Y}', "Cách cập nhật": {"fine-tuned": "Fine-tune"}.get(m["update"], "Train từ đầu"), "Lý do": _reason_of(m)}
+                       "Cập nhật": f'{pd.Timestamp(m["date"]):%d/%m/%Y}', "Cách cập nhật": {"fine-tuned": "Fine-tune"}.get(m["update"], "Train từ đầu") + _memory(m.get("learns_from")), "Lý do": _reason_of(m)}
                       for m in plan["models"]], hide_index=True, width="stretch")
         if life := plan.get("life"):
             st.caption(_life(life))

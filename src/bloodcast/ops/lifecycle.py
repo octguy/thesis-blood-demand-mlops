@@ -11,7 +11,9 @@ the models of the next 7 and 30 days (ops/longer.py). `n` is `periods`, 28.
                                                                                    ->  it replaces it, or not
 
 - The gate: the same way of updating is tried without the last n finished periods, and both versions forecast those. Neither has
-  learned them. Lower loss passes, a tie does not. A version that is too new for that cannot be judged, which is not a refusal.
+  learned them. Lower loss passes, a tie does not. If `policy.training_window` names a choice of memories, the update first
+  settles which one to learn from (`remember`), and a model of trees tries a new fit as well as more trees: the better one is held against
+  the version in use. A comparison tries each other model with each memory. A version that is too new for that cannot be judged, which is not a refusal.
 - A comparison holds the forecasts that were issued against what each other model would have shown: fitted before the periods that are
   compared, with an interval moved by its own errors. A model that is not in use has no trees to keep, so it is fitted from nothing.
 - The calendar asks for an update every `cadence_days`, through the same gate. A refused one keeps the old copy and never opens a
@@ -24,6 +26,7 @@ A fault in all this ends the attempt and is recorded. The version in use still f
 from __future__ import annotations
 
 import copy
+import itertools
 import logging
 
 import numpy as np
@@ -87,29 +90,74 @@ def issued_table(rows: list[dict], y: pd.Series, level: pd.Series, levels) -> pd
     return made
 
 
-def judge(rule: dict, learn, T, lag: int, old, spec: dict, since, trees: int | None, levels) -> tuple[bool | None, dict]:
-    """The gate. `learn`: a day -> the labelled rows that a fit on that day may use. None: nobody can say yet."""
+def quantiles_of(model, rows) -> np.ndarray | None:
+    """Its forecasts of these rows, or None if one of them is not valid."""
+    f = np.asarray(model.predict(rows), dtype=float)
+    return f if np.isfinite(f).all() and (np.diff(f, axis=1) >= 0).all() else None
+
+
+def remember(rule: dict, learn, T, fit, levels, memory: dict) -> tuple[object, list[dict]]:
+    """(the memory an update should learn from, the loss of each). The one in use stays unless another was better on the last `after`
+    finished periods together. They are forecast in stretches of `periods`, each by models fitted before it. No evidence: it stays."""
+    from .policies import lower
+    from .starting import LEAST
+
+    now, after, n = memory["now"], memory["after"], rule["periods"]
+    if after is None:
+        return now, []
+    on = learn(T).tail(after)
+    if len(on) < after or len(learn(on.index[0])) < LEAST:
+        return now, []
+    losses = {}
+    for m in memory["any_of"]:
+        parts = [(block, quantiles_of(fit(block.index[0], m), block)) for block in (on.iloc[k:k + n] for k in range(0, after, n))]
+        losses[m] = None if any(f is None for _, f in parts) else float(np.concatenate([loss(block["y"], f, levels) for block, f in parts]).mean())
+    best = lowest({m: v for m, v in losses.items() if v is not None})
+    better = best and losses.get(now) is not None and lower(losses[best[0]], losses[now])
+    return best[0] if better else now, [{"learns_from": m, "loss": v} for m, v in losses.items()]
+
+
+def judge(rule: dict, learn, T, lag: int, old, spec: dict, since, trees: int | None, levels, memory: dict | None = None) -> tuple[bool | None, dict]:
+    """The gate. `learn`: a day -> the labelled rows that a fit on that day may use, with this memory if one is given. None: nobody can say yet.
+    `memory`: daily.memory_choice, if there is a choice. Then what was tried is recorded too, with the best way of updating as `chosen`."""
     if not judge_possible(rule, learn, T, lag, since):
         return None, {}
-    on = learn(T).tail(rule["periods"])
-    before = learn(on.index[0])
+    on, fits = learn(T).tail(rule["periods"]), {}
+
+    def fit(day, m):
+        if (day, m) not in fits:
+            fits[day, m] = make_model(spec).fit(learn(day) if memory is None else learn(day, m))
+        return fits[day, m]
+    begins, choice = on.index[0], bool(memory and memory["after"])
+    before = learn(begins)
     fresh = before[before.index > since - lag * DAY]
-    tried = (finetuned(old, fresh, trees) if trees else None) or make_model(spec).fit(before)
-    new, used = (np.asarray(m.predict(on), dtype=float) for m in (tried, old))
-    told = {"holdout_from": str(on.index[0].date()), "holdout_until": str((on.index[-1] + (lag - 1) * DAY).date()), "holdout_days": len(on)}
-    if not (np.isfinite(new).all() and (np.diff(new, axis=1) >= 0).all()):
+    m, seen = remember(rule, learn, T, fit, levels, memory) if memory else (None, [])
+    tried = [({"update": "fine-tuned"}, more)] if trees and (more := finetuned(old, fresh, trees)) else []
+    if choice or not tried:
+        tried.append(({"update": "fitted again", "learns_from": m}, fit(begins, m)))
+    said = [(way, quantiles_of(model, on)) for way, model in tried]
+    told = {"holdout_from": str(begins.date()), "holdout_until": str((on.index[-1] + (lag - 1) * DAY).date()), "holdout_days": len(on)}
+    of = lambda f: float(loss(on["y"], f, levels).mean())  # noqa: E731
+    losses = {k: of(f) for k, (_, f) in enumerate(said) if f is not None}
+    if choice:
+        told |= {"memories": seen, "tried": [{**way, "loss": losses.get(k)} for k, (way, _) in enumerate(said)]}
+    if not losses:
         return False, {**told, "why": "the update gives no valid forecast"}
-    a, b = (float(loss(on["y"], f, levels).mean()) for f in (new, used))
+    best = lowest(losses)[0]
+    if choice:
+        told["chosen"] = said[best][0]
+    a, b = losses[best], of(np.asarray(old.predict(on), dtype=float))
     from .policies import lower
 
     return lower(a, b), {"new_loss": a, "loss_in_use": b, **told}
 
 
-def rivals(ctx, rows: pd.DataFrame, learn, window: pd.DatetimeIndex, lag: int, back: int, active: str) -> dict[str, dict]:
-    """What every other model of the pool would have shown on `window`. name -> its loss per period, its errors for the interval.
+def rivals(ctx, rows: pd.DataFrame, learn, window: pd.DatetimeIndex, lag: int, back: int, active: str, now=None) -> dict[tuple, dict]:
+    """What every other model of the pool, with each memory, would have shown on `window`. (name, memory) -> its loss per period, its errors
+    for the interval. `now`: the memory of the version in use, which is the only one if the first choice is kept for good.
     It is fitted on the first of these periods and, for the errors before them, every `cadence_days` earlier. `back`: how many errors move an interval."""
     from . import starting
-    from .daily import model_spec
+    from .daily import memories, memory_choice, model_spec
 
     p, step, levels = ctx.ops["policy"], ctx.ops["policy"]["cadence_days"] * DAY, ctx.quantiles
     real = rows["y"].dropna()
@@ -118,15 +166,15 @@ def rivals(ctx, rows: pd.DataFrame, learn, window: pd.DatetimeIndex, lag: int, b
     while origins[0] > least and (over >= origins[0]).sum() < back:  # until there are enough errors from before the first compared period
         origins.insert(0, max(origins[0] - step, least))
     days = real.index[(real.index >= origins[0]) & (real.index <= window[-1])]
-    out = {}
-    for name, spec in p["models"].items():
+    out, choice = {}, memory_choice(ctx.ops, now)
+    for (name, spec), memory in itertools.product(p["models"].items(), choice["any_of"] if choice else memories(ctx.ops)):
         if name == active:
             continue
         parts, spec = [], model_spec(ctx, copy.deepcopy(spec))
         for k, origin in enumerate(origins):
             block = days[(days >= origin) & (days < origins[k + 1] if k + 1 < len(origins) else days >= origin)]
             if len(block):
-                parts.append(pd.DataFrame(make_model(spec).fit(learn(origin)).predict(rows.loc[block]), index=block, columns=levels))
+                parts.append(pd.DataFrame(make_model(spec).fit(learn(origin, memory) if choice else learn(origin)).predict(rows.loc[block]), index=block, columns=levels))
         raw = pd.concat(parts)
         if not np.isfinite(raw.to_numpy(dtype=float)).all():
             raise ValueError(f"{name} has no forecast for some of the compared periods")
@@ -138,17 +186,28 @@ def rivals(ctx, rows: pd.DataFrame, learn, window: pd.DatetimeIndex, lag: int, b
             q = calibration.conformal_q(known, target) if ctx.ops.get("calibration") else 0.0
             bounds = calibration.serve(low, middle, high, q)
             shown.append([bounds[0], middle, bounds[1]])
-        out[name] = {"losses": loss(real[window], shown, levels), "errors": errors.tail(back).tolist()}
+        out[name, memory] = {"losses": loss(real[window], shown, levels), "errors": errors.tail(back).tolist()}
     return out
 
 
-def choose(in_use: str, used: np.ndarray, others: dict[str, dict]) -> tuple[dict[str, float], str, bool]:
-    """(mean loss of every model, the best other one, is it better than the one in use?)"""
+def choose(in_use: str, used: np.ndarray, others: dict[tuple, dict], models) -> tuple[dict, tuple, bool]:
+    """(what is recorded: the lowest mean loss of every model, and of every memory if there are several; the best of the others as
+    (name, memory); is it better than the one in use?)"""
     from .policies import lower
 
-    scores = {in_use: float(np.mean(used)), **{name: float(np.mean(o["losses"])) for name, o in others.items()}}
-    best = lowest({name: scores[name] for name in others})[0]
-    return scores, best, lower(scores[best], scores[in_use])
+    ours, theirs = float(np.mean(used)), {key: float(np.mean(o["losses"])) for key, o in others.items()}
+    best = lowest(theirs)[0]
+    told = {"scores": {m: ours if m == in_use else min(v for (name, _), v in theirs.items() if name == m) for m in models}}
+    if len({memory for _, memory in theirs}) > 1:
+        told["tried"] = [{"model": name, "learns_from": memory, "loss": v} for (name, memory), v in theirs.items()]
+    return told, best, lower(theirs[best], ours)
+
+
+def remembering(ops: dict, memory) -> dict:
+    """What a version keeps of the memory it was made with: nothing if there is only one."""
+    from .daily import memories
+
+    return {"learns_from": memory} if memory is not None and len(memories(ops)) > 1 else {}
 
 
 def resting(rule: dict, last: dict, T) -> dict[str, str]:
@@ -205,10 +264,10 @@ class Tomorrow:
         self.life = copy.deepcopy(self.state.get("life") or {"version": s.champion, "in_use_since": str(self.begins.date()), "calendar_done": str(self.begins.date()), "last": {}, "looks": []})
         self.issued, self.rang = issued_days(ctx, T), []
 
-    def learn(self, before) -> pd.DataFrame:
+    def learn(self, before, memory=None) -> pd.DataFrame:
         from .daily import _train
 
-        return _train(self.ctx, before)
+        return _train(self.ctx, before, memory)
 
     def settle(self) -> None:
         """A version that came into use since the last step ends what was going on about the one before it."""
@@ -226,17 +285,19 @@ class Tomorrow:
     def update(self, reason: str) -> bool | None:
         """Through the gate, and into use tonight if it passes."""
         from . import policies
-        from .daily import model_spec
+        from .daily import memory_choice, model_spec
 
         ctx, T, s = self.ctx, self.T, self.s
         trees = policies.trees(ctx.ops, s.champion_spec["name"])
-        if trees and self.state["runs"].get(s.champion, {}).get("learned_days") != days_learned(self.learn(policies._as_of(ctx, s.champion))):
+        if trees and self.state["runs"].get(s.champion, {}).get("learned_days") != days_learned(self.learn(policies._as_of(ctx, s.champion), s.champion_spec.get("learns_from"))):
             trees = None  # a day it learned was corrected: old trees never forget a wrong number
-        passed, told = judge(self.rule, self.learn, T, 1, ctx.registry.model(s.champion), model_spec(ctx, s.champion_spec), policies._as_of(ctx, s.champion), trees, ctx.quantiles)
+        passed, told = judge(self.rule, self.learn, T, 1, ctx.registry.model(s.champion), model_spec(ctx, s.champion_spec), policies._as_of(ctx, s.champion), trees, ctx.quantiles, memory_choice(ctx.ops, s.champion_spec.get("learns_from")))
         if passed is None:
             return None
-        if passed and (version := policies._register(ctx, T, s.champion_spec, T, reason, "champion", s.champion, held=told)):
-            s.champion, s.trained_until = version, T
+        way = told.get("chosen", {})
+        spec = {**s.champion_spec, **remembering(ctx.ops, way.get("learns_from"))}
+        if passed and (version := policies._register(ctx, T, spec, T, reason, "champion", s.champion, held=told, tune=way.get("update") != "fitted again")):
+            s.champion, s.champion_spec, s.trained_until = version, spec, T
             self.settle()
             return True
         if not passed:
@@ -249,23 +310,24 @@ class Tomorrow:
 
         ctx, T, s, p = self.ctx, self.T, self.s, self.ctx.ops["policy"]
         window, active, cal = self.issued.tail(self.n), s.champion_spec["name"], ctx.ops["calibration"]
-        others = rivals(ctx, ctx.frame.assign(y=ctx.frame["y"].mask(ctx.frame.index.isin(list(ctx.imputed)))), self.learn, window.index, 1, cal["window_days"], active)
-        scores, best, better = choose(active, window["shown_loss"].to_numpy(), others)
+        others = rivals(ctx, ctx.frame.assign(y=ctx.frame["y"].mask(ctx.frame.index.isin(list(ctx.imputed)))), self.learn, window.index, 1, cal["window_days"], active, s.champion_spec.get("learns_from"))
+        seen, best, better = choose(active, window["shown_loss"].to_numpy(), others, p["models"])
+        name, spec = best[0], {**p["models"][best[0]], **remembering(ctx.ops, best[1])}
         self.life["watch"] = None
         if signals.MISSES in called:
             self.life["last"]["misses"] = str(T.date())
-        found = {"opened_by": why, "signals": called, "active_model": active, "scores": {m: scores[m] for m in p["models"]}, "first_day": str(window.index[0].date()),
+        found = {"opened_by": why, "signals": called, "active_model": active, **seen, "first_day": str(window.index[0].date()),
                  "last_day": str(window.index[-1].date()), "compared_on": "shown interval", "average_pinball": baseline.score(ctx, window.index), **_data_tag(ctx),
                  **baseline.flat(baseline.certainty(window.index, others[best]["losses"], window["shown_loss"].to_numpy()))}
         ctx.store.set_state({"last_comparison": str(T.date())})
-        ctx.store.event(T.date(), "comparison", s.champion, model=active, decision=f"propose {best}" if better else "no better model", **found)
+        ctx.store.event(T.date(), "comparison", s.champion, model=active, decision=f"propose {name}" if better else "no better model", **found)
         if not better:
             return
-        version = policies._register(ctx, T, p["models"][best], T, reason_of(called), "challenger (shadow)")
+        version = policies._register(ctx, T, spec, T, reason_of(called), "challenger (shadow)")
         if version is None:
             return
-        ctx.store.event(T.date(), "proposal", version, model=best, replaces=s.champion, decision="start shadow", **found)
-        s.challenger, s.challenger_spec, s.shadow_start, s.shadow_scores = version, p["models"][best], T, []
+        ctx.store.event(T.date(), "proposal", version, model=name, replaces=s.champion, decision="start shadow", **remembering(ctx.ops, best[1]), **found)
+        s.challenger, s.challenger_spec, s.shadow_start, s.shadow_scores = version, spec, T, []
         s.cal_state["challenger"] = (self.alpha, others[best]["errors"])
 
     def look(self) -> list[str]:

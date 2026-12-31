@@ -395,6 +395,11 @@ def _too_far(d: dict) -> str:
     return f"trong {d['window_days']} ngày trước đó, dự báo của nó khác bản trước trung bình {number(d['distance'])} {BAGS}, quá mức cho phép {number(d['tolerance'])}"
 
 
+def _reach(params: dict) -> str:
+    window = str(params.get("train_window", ""))
+    return f"{window.split()[2]} ngày gần nhất" if window.startswith("the last ") else "toàn bộ lịch sử đủ điều kiện"
+
+
 def describe_version(ctx, version: str, run_id: str, status: str, live: dict, decision: dict) -> dict[str, str]:
     """Write what became of a version, on its model version. Returns the tags for its run.
 
@@ -414,7 +419,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     whole = "Tính cả các bản trước, mô hình đã học dữ liệu" if trained.get("update") == "fine-tuned" else "Học dữ liệu"
     text = f"{_why(ctx.ops, reason)}. {whole} từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
     if "history_days" in params and trained.get("update") != "fine-tuned":
-        text += (f" Học từ đầu trên toàn bộ lịch sử đủ điều kiện trước {params['fit_as_of']}. "
+        text += (f" Học từ đầu trên {_reach(params)} trước {params['fit_as_of']}. "
                  f"Nguồn từ {params['source_start']} đến {params['source_end']} có {params['n_source']} dòng. "
                  f"Trong {params['history_days']} ngày lịch, loại {params['excluded_features']} ngày thiếu đầu vào "
                  f"và {params['excluded_labels']} ngày còn lại thiếu nhãn dùng được.")
@@ -422,7 +427,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
         text += (f" Tinh chỉnh từ bản {trained['continues']}: giữ các cây cũ, thêm {trained['trees_added']} cây cho mỗi mức, chỉ học từ {trained['new_days']} ngày mới."
                  if trained.get("continues") else f" Đã được tinh chỉnh: mỗi lần giữ các cây cũ và thêm {trained['trees_added']} cây cho mỗi mức, học từ những ngày mới.")
     if trained.get("because"):
-        text += " Học lại từ đầu thay vì tinh chỉnh, vì " + ("một ngày đã học được sửa số." if "corrected" in trained["because"] else "những ngày mới không đủ để thêm hết các cây.")
+        text += " Học lại từ đầu thay vì tinh chỉnh, vì " + ("một ngày đã học được sửa số." if "corrected" in trained["because"] else "cách này dự báo đúng hơn trong lần kiểm tra." if "better" in trained["because"] else "những ngày mới không đủ để thêm hết các cây.")
     if params.get("evaluation"):
         text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
                  "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")

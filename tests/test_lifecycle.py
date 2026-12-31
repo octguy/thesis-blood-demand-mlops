@@ -24,8 +24,8 @@ def play(system, monkeypatch):  # noqa: F811
         monkeypatch.setattr(signals, "look", lambda ctx, T, version, issued, limit, before: {"date": str(T.date()), "version": version, "unexplained": ["weekday"] if (T - START).days in K else [],
                                                                                             "strongest": {"weekday": "monday"}, "p": {}, "open": ["weekday"] if (T - START).days in K else []})
         monkeypatch.setattr(lifecycle, "judge", lambda rule, learn, T, lag, old, spec, since, *rest: gate() if lifecycle.judge_possible(rule, learn, T, lag, since) else (None, {}))
-        monkeypatch.setattr(lifecycle, "rivals", lambda ctx, rows, learn, window, lag, back, active: {
-            m: {"losses": np.full(len(window), 0.0 if better else 99.0), "errors": [1.0] * back} for m in ctx.ops["policy"]["models"] if m != active})
+        monkeypatch.setattr(lifecycle, "rivals", lambda ctx, rows, learn, window, lag, back, active, *now: {
+            (m, "all"): {"losses": np.full(len(window), 0.0 if better else 99.0), "errors": [1.0] * back} for m in ctx.ops["policy"]["models"] if m != active})
         ctx = system(f"play{next(COUNT)}", until, y, horizons=more.pop("horizons", False), cadence=cadence, **more)
         if trial is not None:  # who wins it
             real = policies._end_shadow
@@ -95,8 +95,8 @@ def test_during_a_trial_no_version_learns_and_the_calendar_waits(play, won):  # 
 
 
 def test_a_tie_changes_nothing(play, monkeypatch):  # (8)
-    scores = lifecycle.choose("ridge", np.array([2.0, 2.0]), {"lasso": {"losses": np.array([1.0, 3.0])}, "xgboost": {"losses": np.array([3.0, 3.0])}})
-    assert scores == ({"ridge": 2.0, "lasso": 2.0, "xgboost": 3.0}, "lasso", False)
+    scores = lifecycle.choose("ridge", np.array([2.0, 2.0]), {("lasso", "all"): {"losses": np.array([1.0, 3.0])}, ("xgboost", "all"): {"losses": np.array([3.0, 3.0])}}, ("ridge", "lasso", "xgboost"))
+    assert scores == ({"scores": {"ridge": 2.0, "lasso": 2.0, "xgboost": 3.0}}, ("lasso", "all"), False)
     assert told(play(30, V=[12], better=True, trial=False), "promote", "reject")[1:] == [("reject", 12 + N)]
 
 
@@ -175,7 +175,7 @@ def test_a_rival_is_fitted_before_what_it_is_compared_on_and_by_the_calendar_bef
         asked.append(before)
         return rows[rows.index < before]
     made = lifecycle.rivals(ctx, rows, learn, window, 1, 21, "ridge")
-    assert set(made) == {"quantile_regression", "lightgbm"} and {len(m["errors"]) for m in made.values()} == {21} and {len(m["losses"]) for m in made.values()} == {N}
+    assert set(made) == {("quantile_regression", "all"), ("lightgbm", "all")} and {len(m["errors"]) for m in made.values()} == {21} and {len(m["losses"]) for m in made.values()} == {N}
     assert sorted(set(asked)) == [window[0] - pd.Timedelta(days=34), window[0]]
 
 
@@ -332,7 +332,7 @@ def test_a_corrected_day_changes_the_signals_and_makes_trees_learn_again(play, m
     assert after.loc[day(12), "loss"] > before.loc[day(12), "loss"] and after["y"].drop(day(12)).equals(before["y"].drop(day(12)))
     assert ctx.ops["policy"]["models"]["lightgbm"]["kind"] in TREE_KINDS
     asked = []
-    monkeypatch.setattr(lifecycle, "judge", lambda rule, learn, T, lag, old, spec, since, trees, levels: asked.append(trees) or (False, {"why": "asked"}))
+    monkeypatch.setattr(lifecycle, "judge", lambda rule, learn, T, lag, old, spec, since, trees, levels, memory: asked.append(trees) or (False, {"why": "asked"}))
     s = policies.InUse(ctx.store.get_state()["champion"], ctx.ops["policy"]["models"]["lightgbm"], START, None, None, None, [], {})
     lifecycle.Tomorrow(ctx, day(16), s, 0.2).update("calendar")  # the wrong day was not learned yet: the trees may stay
     ctx.total[day(-5)] += 60

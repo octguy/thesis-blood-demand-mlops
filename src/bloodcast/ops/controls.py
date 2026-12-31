@@ -57,6 +57,8 @@ def _previous_champion(ctx: Context, state: dict) -> tuple[str, dict, str]:
     if policy := ctx.ops.get("policy"):  # the event names the model, whose settings stand in the configuration
         details = json.loads(train[0]["details"])
         spec = (policy.get("models") or {}).get(details["model"], ctx.ops["model"])
+        if "learns_from" in details:
+            spec = {**spec, "learns_from": details["learns_from"]}
         return version, spec, details.get("as_of", train[0]["date"])
     if version == state.get("initial_version"):
         return version, ctx.ops["model"], train[0]["date"]

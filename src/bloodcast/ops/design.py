@@ -48,7 +48,8 @@ def differences(state: dict, ops: dict) -> list[str]:
         found.append(f"the history fine-tunes {said(theirs)}, the configuration {said(ours)}" if set(theirs.get("finetune") or {}) != set(ours.get("finetune") or {})
                      else "the two add another number of trees when they fine-tune")
     if theirs is not None and (old := theirs.get("training_window", "all")) != (new := ours.get("training_window", "all")):
-        found.append(f"the history learns from {old} days, the configuration from {new}")
+        said = lambda w: f"{' or '.join(map(str, w['any_of']))} (changes after: {w['changes_after']})" if isinstance(w, dict) else w  # noqa: E731
+        found.append(f"the history learns from {said(old)} days, the configuration from {said(new)}")
     if theirs is not None and (theirs.get("life_cycle") or {}) != (ours.get("life_cycle") or {}):
         found.append("the two find a problem and act on it by other rules")
     # What the history began with, not what serves now: a model that won its trial is no other design.

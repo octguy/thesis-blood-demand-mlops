@@ -13,6 +13,8 @@ With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
 `starting_model` (optional, instead of `model`) is a name in `models`, or `auto`: the system compares them first (ops/starting.py).
 With `training_window` (optional) every fit learns from that many of the last days; `all`, or nothing, is the whole history.
+`{any_of: [all, 365], changes_after: 84}` lets every step that trains try each of them on days none had learned. An update keeps the memory
+of the version in use unless another was better on that many periods. `never`: chosen once, before operation begins.
 With `update` (optional) the way of updating follows the kind of the model: `linear` and `trees` are each `refit` or `fine-tune`, and
 `trees_added` says how many trees fine-tuning adds. `resolve` turns it into `finetune`.
 With `life_cycle` (optional, instead of `refit_gate`) signals, updates, comparisons and trials follow ops/lifecycle.py and not the rules above.
@@ -61,7 +63,7 @@ from ..validate import DataValidationError
 from . import baseline, evidence, received, records
 from .monitor import PSI
 from .registry import days_learned
-from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
+from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec, training_window
 
 NUMBERS = {
     "once": set(),
@@ -160,8 +162,22 @@ def check(ops: dict, start=None) -> None:
         if "training_window" in given:
             given.remove("training_window")
             window = policy["training_window"]
-            if window != "all" and not (type(window) is int and window >= policy["cadence_days"]):
-                raise ValueError("policy.training_window is `all` or a whole number of days, no shorter than cadence_days")
+            if isinstance(window, dict) and set(window) != {"any_of", "changes_after"} or isinstance(window, dict) and not isinstance(window["any_of"], list):
+                raise ValueError("policy.training_window with a choice needs a list `any_of` and `changes_after`, and nothing else")
+            several = window["any_of"] if isinstance(window, dict) else None
+            if not (several or [window]) or any(w != "all" and not (type(w) is int and w >= policy["cadence_days"]) for w in several or [window]):
+                raise ValueError("policy.training_window is `all` or a whole number of days, no shorter than cadence_days, or `any_of` these")
+            if several is not None:
+                from .starting import LEAST
+
+                longest = max((h["days"] for h in (ops.get("horizons") or {}).values()), default=1)
+                if len({*map(str, several)}) < 2 or len({*map(str, several)}) != len(several) or any(w != "all" and w < LEAST + longest for w in several):
+                    raise ValueError(f"policy.training_window: any_of names at least two different memories, each of {LEAST} days and the longest period, {longest}, or more")
+                if policy.get("life_cycle") is None:
+                    raise ValueError("policy.training_window: any_of needs policy.life_cycle, which tries each of them before it uses one")
+                after, periods = window["changes_after"], policy["life_cycle"].get("periods")
+                if after != "never" and not (type(after) is int and type(periods) is int and after >= periods > 0 and after % periods == 0):
+                    raise ValueError("policy.training_window: changes_after is `never` or a multiple of policy.life_cycle.periods")
         if "life_cycle" in given:
             given.remove("life_cycle")
             from . import lifecycle
@@ -373,7 +389,7 @@ def first_fit(ctx, version: str, warm_up_seconds: float) -> dict:
     warm_up = ctx.ops["initial_validation"]
     fits = pd.date_range(warm_up["start"], warm_up["end"], freq=pd.Timedelta(days=warm_up["refit_every_days"]))
     return {"model": ctx.ops["model"]["name"], "fits": 1, "fit_seconds": ctx.registry.fit_seconds[version],
-            "warm_up_fits": len(fits), "warm_up_seconds": warm_up_seconds, **_data_tag(ctx),
+            **({"learns_from": memory} if (memory := ctx.ops["model"].get("learns_from")) is not None else {}), "warm_up_fits": len(fits), "warm_up_seconds": warm_up_seconds, **_data_tag(ctx),
             **({"starting_model": made["day"]} if (made := ctx.store.get_state().get("starting_models")) else {})}
 
 
@@ -397,6 +413,7 @@ def _as_of(ctx, version: str) -> pd.Timestamp:
 
 
 FEW = "the new days gave too few trees"
+BETTER = "it forecast better than more trees did"
 
 
 def trees(ops: dict, name: str) -> int | None:
@@ -407,7 +424,7 @@ def trees(ops: dict, name: str) -> int | None:
 def _continued(ctx, spec: dict, before: tuple, as_of):
     """`before`: a fitted model and its day. The same model after an update that learns only the days since then, or None if those
     are too few for it."""
-    train = _train(ctx, as_of)
+    train = _train(ctx, as_of, spec.get("learns_from"))
     return finetuned(before[0], train[train.index >= before[1]], trees(ctx.ops, spec["name"]))
 
 
@@ -415,7 +432,7 @@ def _fit(ctx, spec: dict, as_of, cost: dict, extra: str = "", before: tuple | No
     """The model fitted on the days before `as_of`, or None if it gives no valid forecast. `cost` also keeps what each fit
     learned from: the model, the first day it may forecast and the last day it was trained on. `extra`: another name there.
     `before`: the copy in use and its day, which a model that is fine-tuned goes on from."""
-    train = _train(ctx, as_of)
+    train = _train(ctx, as_of, spec.get("learns_from"))
     began = time.perf_counter()
     due = bool(before) and trees(ctx.ops, spec["name"]) is not None
     tuned = _continued(ctx, spec, before, as_of) if due else None
@@ -497,29 +514,35 @@ def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict, cop
     return out
 
 
-def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None, made=None, held: dict | None = None) -> str | None:
+def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None, made=None, held: dict | None = None, tune: bool = True) -> str | None:
     """Fit and register one version, then check its forecast for T, and hold it against the version it `replaces` if there
     is a gate. None if it is not to be used. The version keeps the files that the first one has, except those of the
     evaluation that came before that one (protocol, change 47). `made`: the copy of a fine-tuned model that the comparison made.
-    A refit of such a model goes on from the version it replaces. `held`: what the gate of the life cycle found, for the event."""
-    train, n = _train(ctx, as_of), trees(ctx.ops, spec["name"])
+    A refit of such a model goes on from the version it replaces. `held`: what the gate of the life cycle found, for the event.
+    `tune`: False if it found that a new fit forecasts better than more trees. `spec` says what it learns from, if there is a choice."""
+    memory = spec.get("learns_from")
+    train, n = _train(ctx, as_of, memory), trees(ctx.ops, spec["name"])
     # Both ways of updating carry their name, so that the records of a model show which one it had.
     fitted, how = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
     if n and made is not None:
         fitted = made, 0.0  # its time is in the comparison
         how = dict(made.last_update)
+    elif n and replaces and not tune:
+        how["because"] = BETTER
     elif n and replaces:
         since, began = _as_of(ctx, replaces), time.perf_counter()
-        if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(_train(ctx, since)):
+        if ctx.store.get_state()["runs"][replaces].get("learned_days") != days_learned(_train(ctx, since, memory)):
             how["because"] = "a day it had learned was corrected"
         elif (model := _continued(ctx, spec, (ctx.registry.model(replaces), since), as_of)) is None:
             how["because"] = FEW
         else:
             new, fitted = train.index[train.index >= since], (model, time.perf_counter() - began)
             how = {"update": "fine-tuned", "continues": replaces, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
+    if memory is not None:
+        how["learns_from"] = memory
     version = ctx.registry.train_and_register(
         train, model_spec(ctx, spec), as_of.date(),
-        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train, tuned=how.get("update") == "fine-tuned"), **how},
+        {"day": str(T.date()), "reason": reason, **_identity_tags(ctx), **evidence.fit_params(ctx, as_of, train, tuned=how.get("update") == "fine-tuned", window=training_window(ctx.ops, memory)), **how},
         fitted=fitted,
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),

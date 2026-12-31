@@ -122,7 +122,7 @@ def advance(ctx, day, spec, version, predict, pending, yesterday_loss, hold):
         trial["champion_sum"] += yesterday_loss
         trial["candidate_sum"] += ctx.scorer.day(issued, day - DAY)
         trial["n"] += 1
-    train = _train(ctx, start)
+    train = _train(ctx, start, spec.get("learns_from"))
     # A new scheduler process reconstructs the frozen fit. Never silently learn a correction mid-trial.
     digest = hashlib.sha256(
         pd.util.hash_pandas_object(train).values.tobytes() + json.dumps(model_spec(ctx, spec), sort_keys=True).encode()

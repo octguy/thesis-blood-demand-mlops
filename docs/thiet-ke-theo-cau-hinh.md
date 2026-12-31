@@ -10,7 +10,7 @@ Luận điểm và kiến trúc ở [kien-truc-khoa-luan.md](kien-truc-khoa-luan
 
 | Câu hỏi | Cấu hình | Hệ thống làm gì |
 |---|---|---|
-| Dùng dữ liệu nào để train? | `policy.training_window: all` hoặc số ngày | Mỗi lần train lấy toàn bộ hoặc N ngày gần nhất |
+| Dùng dữ liệu nào để train? | `policy.training_window: all` hoặc số ngày, hoặc `{any_of: [all, 365], changes_after: 84}` | Mỗi lần train lấy toàn bộ hoặc N ngày gần nhất. Dạng thứ hai: mỗi bước có huấn luyện thử cả hai trên những ngày chưa học, và bản cập nhật chỉ đổi khi cách kia tốt hơn trên 84 kỳ (`dac-ta-vong-doi.md`, 3.6) |
 | Dự báo tuần, tháng? | `horizons` | Mỗi đêm chạy ba mô hình: ngày mai, 7 ngày, 30 ngày. Cùng đầu vào, cùng cách train, cùng registry, cùng cổng chất lượng |
 | Tự động đến mức nào? | `policy.level`: A, S1, S2, B, C | Một chữ quyết định phần nào được bật, cho cả ba tầm dự báo |
 | Đặc trưng nào làm phải train lại? | `policy.life_cycle.signals` | Mỗi tuần xem sai số còn phụ thuộc vào nhóm nào, ghi tên nhóm và đặc trưng rõ nhất, rồi thử cập nhật ngay |

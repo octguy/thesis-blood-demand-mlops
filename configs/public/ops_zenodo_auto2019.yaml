@@ -36,7 +36,9 @@ policy:
   # auto: trước đêm đầu tiên, hệ thống so các mô hình trên starting_days ngày trước đó rồi tự chọn. Hoặc ghi tên một mô hình ở `models`.
   starting_model: auto
   starting_days: 365
-  training_window: all   # all, hoặc số ngày gần nhất dùng để học, ví dụ 365
+  # all, hoặc số ngày gần nhất dùng để học, ví dụ 365. Hoặc {any_of: [all, 365], changes_after: 84}: bước nào có huấn luyện cũng thử cả hai
+  # trên những ngày chưa học, và bản cập nhật chỉ đổi trí nhớ khi cách kia tốt hơn trên 84 kỳ. changes_after: never là chọn một lần rồi giữ.
+  training_window: all
   update: {linear: refit, trees: fine-tune, trees_added: 10}   # trees_2017.csv: 10 cây là mức thấp nhất trong các mức tinh chỉnh
   # Vòng đời của mô hình (src/bloodcast/ops/lifecycle.py). periods: số kỳ để kiểm tra bản cập nhật, theo dõi nó, so bảy mô hình và chạy song song.
   # new_days: bản đang dùng phải có ít nhất chừng ấy ngày mới thì mới thử cập nhật được. Tốt hơn hẳn mới thay, bằng nhau thì giữ.

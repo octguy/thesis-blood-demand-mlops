@@ -26,7 +26,7 @@ import pandas as pd
 
 from ..models import finetuned, make_model
 from . import calibration, evidence, lifecycle, policies, records, signals
-from .daily import _identity_tags, model_spec, training_window
+from .daily import _identity_tags, memory_choice, model_spec, training_window
 from .registry import Registry, days_learned
 from .store import _now, issued_late
 
@@ -66,17 +66,17 @@ def table(ctx, days: int) -> pd.DataFrame:
     return ctx.frame.assign(y=(real.rolling(days).sum().shift(1 - days) / days).reindex(ctx.frame.index))
 
 
-def _known(ctx, rows: pd.DataFrame, days: int, before) -> pd.DataFrame:
-    """The periods that were over before `before`, all of them or those of the training window."""
+def _known(ctx, rows: pd.DataFrame, days: int, before, memory=None) -> pd.DataFrame:
+    """The periods that were over before `before`, all of them or those of the training window, or of this `memory`."""
     keep = rows.index <= before - days * DAY
-    if window := training_window(ctx.ops):
+    if window := training_window(ctx.ops, memory):
         keep &= rows.index >= before - window * DAY
     return rows[keep].dropna(subset=["y"])
 
 
-def _update(ctx, kind: str, days: int, rows, before, model=None, since=None):
+def _update(ctx, kind: str, days: int, rows, before, model=None, since=None, memory=None):
     """(model, what it learned, how it came about): the model it has with more trees, or a new one, by the rule for its kind."""
-    known, spec, trees = _known(ctx, rows, days, before), model_spec(ctx, ctx.ops["policy"]["models"][kind]), _trees(ctx, kind)
+    known, spec, trees = _known(ctx, rows, days, before, memory), model_spec(ctx, ctx.ops["policy"]["models"][kind]), _trees(ctx, kind)
     if trees and model is not None:
         new = known[known.index > since - days * DAY]
         if len(new) and (more := finetuned(model, new, trees)):
@@ -106,7 +106,7 @@ def bootstrap(ctx, start) -> None:
     for name, h in ctx.ops["horizons"].items():
         rows, model, origin, scores, losses = table(ctx, h["days"]), None, None, [], {}
         for begin in pd.date_range(warm["start"], start - DAY, freq=warm["refit_every_days"] * DAY):
-            model, _, _ = _update(ctx, h["model"], h["days"], rows, begin, model, origin)
+            model, _, _ = _update(ctx, h["model"], h["days"], rows, begin, model, origin, h.get("learns_from"))
             origin = begin
             over = rows.loc[begin:min(begin + (warm["refit_every_days"] - 1) * DAY, start - h["days"] * DAY)].dropna(subset=["y"])
             for first, (lo, mid, hi), y in zip(over.index, model.predict(over), over["y"]) if len(over) else ():
@@ -115,7 +115,7 @@ def bootstrap(ctx, start) -> None:
         share = pd.Series(losses) / _level(ctx).reindex(list(losses))
         lanes[name] = {"days": h["days"], "scores": scores[-PAST:], "issued": [], "done": [], "log": [], "decisions": [], "limit": lifecycle.limit(share, n), "trial": None, "previous": None,
                        "in_use_since": str(start.date()), "calendar_done": str(start.date()), "watch": None, "request": None, "compared": None}
-        lanes[name] |= _register(ctx, name, h["model"], start, "initial", rows)
+        lanes[name] |= _register(ctx, name, h["model"], start, "initial", rows, memory=h.get("learns_from"))
         lanes[name]["log"] = [_entry(start, lanes[name], "initial")]
     ctx.store.set_state({"horizons_in_use": lanes})
 
@@ -124,23 +124,26 @@ def _entry(T, made: dict, reason: str) -> dict:
     return {"date": str(pd.Timestamp(T).date()), "version": made["version"], "reason": reason, "model": made["model"], **made["how"]}
 
 
-def _register(ctx, name: str, kind: str, T, reason: str, rows, before: dict | None = None) -> dict:
-    """Train one version and register it: what the state has to remember of it. `before`: the version it goes on from."""
+def _register(ctx, name: str, kind: str, T, reason: str, rows, before: dict | None = None, memory=None, tune: bool = True) -> dict:
+    """Train one version and register it: what the state has to remember of it. `before`: the version it goes on from, unless `tune` is False.
+    `memory`: what it learns from, if there is a choice."""
     days, registry = ctx.ops["horizons"][name]["days"], _registry(ctx, name)
     model = since = None
-    if before and before["model"] == kind:
+    if before and tune and before["model"] == kind:
         since = pd.Timestamp(before["trained"])
-        if before["learned_days"] == days_learned(_known(ctx, rows, days, since)):  # old trees never forget a wrong number
+        if before["learned_days"] == days_learned(_known(ctx, rows, days, since, memory)):  # old trees never forget a wrong number
             model = registry.model(before["version"])
     began = time.perf_counter()
-    fitted, known, how = _update(ctx, kind, days, rows, T, model, since)
+    fitted, known, how = _update(ctx, kind, days, rows, T, model, since, memory)
+    kept = lifecycle.remembering(ctx.ops, memory)
+    how |= kept
     version = registry.train_and_register(
         known, model_spec(ctx, ctx.ops["policy"]["models"][kind]), T.date(),
         {"day": str(T.date()), "reason": reason, "horizon_days": days, **_identity_tags(ctx), **how, **({"continues": before["version"]} if how["update"] == "fine-tuned" else {})},
         labels={**records.labels(ctx, "training", T.date(), trigger=records.trigger(reason), outcome="registered"), "horizon": f"{days} days"},
         fitted=(fitted, time.perf_counter() - began), experiment_id=evidence.auxiliary_experiment(ctx, "horizons"),
         about=f"Dự báo tổng nhu cầu của {days} ngày tới (mô hình học mức trung bình mỗi ngày). `@champion` là bản đang dùng, `@challenger` là bản đang chạy thử.")
-    return {"version": version, "model": kind, "trained": str(T.date()), "learned_days": days_learned(known), "how": how}
+    return {"version": version, "model": kind, "trained": str(T.date()), "learned_days": days_learned(known), "how": how, **kept}
 
 
 def _whole(total: float) -> int:
@@ -173,8 +176,8 @@ def _decided(lane: dict, T, what: str, **told) -> None:
 
 def _use(lane: dict, made: dict, T) -> dict:
     """Another version in use. The one before it is kept, so that a person can go back to it."""
-    parts = ("version", "model", "trained", "learned_days", "how", "scores")
-    return {**lane, "previous": {k: lane[k] for k in parts}, **{k: made[k] for k in parts if k in made}, "in_use_since": str(T.date()), "watch": None}
+    parts = ("version", "model", "trained", "learned_days", "how", "scores", "learns_from")
+    return {**lane, "previous": {k: lane[k] for k in parts if k in lane}, **{k: made[k] for k in parts if k in made}, "in_use_since": str(T.date()), "watch": None}
 
 
 class Period:
@@ -185,8 +188,8 @@ class Period:
         self.days, self.rule = ctx.ops["horizons"][name]["days"], ctx.ops["policy"]["life_cycle"]
         self.n = self.rule["periods"]
 
-    def learn(self, before) -> pd.DataFrame:
-        return _known(self.ctx, self.rows, self.days, before)
+    def learn(self, before, memory=None) -> pd.DataFrame:
+        return _known(self.ctx, self.rows, self.days, before, memory)
 
     def issued(self) -> pd.DataFrame:
         return lifecycle.issued_table(self.lane["done"], self.rows["y"], _level(self.ctx), self.ctx.quantiles)
@@ -209,14 +212,15 @@ class Period:
     def update(self, reason: str) -> bool | None:
         ctx, T, lane = self.ctx, self.T, self.lane
         since, registry, kind = pd.Timestamp(lane["trained"]), _registry(ctx, self.name), lane["model"]
-        trees = _trees(ctx, kind) if lane["learned_days"] == days_learned(self.learn(since)) else None  # old trees never forget a wrong number
-        passed, told = lifecycle.judge(self.rule, self.learn, T, self.days, registry.model(lane["version"]), model_spec(ctx, ctx.ops["policy"]["models"][kind]), since, trees, ctx.quantiles)
+        trees = _trees(ctx, kind) if lane["learned_days"] == days_learned(self.learn(since, lane.get("learns_from"))) else None  # old trees never forget a wrong number
+        passed, told = lifecycle.judge(self.rule, self.learn, T, self.days, registry.model(lane["version"]), model_spec(ctx, ctx.ops["policy"]["models"][kind]), since, trees, ctx.quantiles, memory_choice(ctx.ops, lane.get("learns_from")))
         if passed is None:
             return None
         if not passed:
             _decided(lane, T, "update_refused", version=lane["version"], reason=reason, **told)
             return False
-        made = _register(ctx, self.name, kind, T, reason, self.rows, lane)
+        way = told.get("chosen", {})
+        made = _register(ctx, self.name, kind, T, reason, self.rows, lane, way.get("learns_from", lane.get("learns_from")), way.get("update") != "fitted again")
         _decided(lane, T, "updated", version=made["version"], against=lane["version"], reason=reason, **told)
         self.lane = _use(lane, made, T)
         self.lane["log"] = [*self.lane["log"], _entry(T, made, reason)][-TOLD:]
@@ -225,13 +229,13 @@ class Period:
     def compare(self, why: str, called: list[str]) -> None:
         ctx, T, lane = self.ctx, self.T, self.lane
         window = self.issued().tail(self.n)
-        others = lifecycle.rivals(ctx, self.rows, self.learn, window.index, self.days, PAST, lane["model"])
-        scores, best, better = lifecycle.choose(lane["model"], window["shown_loss"].to_numpy(), others)
+        others = lifecycle.rivals(ctx, self.rows, self.learn, window.index, self.days, PAST, lane["model"], lane.get("learns_from"))
+        seen, best, better = lifecycle.choose(lane["model"], window["shown_loss"].to_numpy(), others, ctx.ops["policy"]["models"])
         lane["compared"] = str(T.date())
-        _decided(lane, T, "comparison", opened_by=why, signals=called, scores={m: scores[m] for m in ctx.ops["policy"]["models"]}, first_day=str(window.index[0].date()),
-                 last_day=str((window.index[-1] + (self.days - 1) * DAY).date()), decision=f"try {best}" if better else "no better model")
+        _decided(lane, T, "comparison", opened_by=why, signals=called, **seen, first_day=str(window.index[0].date()),
+                 last_day=str((window.index[-1] + (self.days - 1) * DAY).date()), decision=f"try {best[0]}" if better else "no better model")
         if better:
-            lane["trial"] = {**_register(ctx, self.name, best, T, lifecycle.reason_of(called), self.rows), "issued": [], "pairs": [], "scores": others[best]["errors"], "since": str(T.date())}
+            lane["trial"] = {**_register(ctx, self.name, best[0], T, lifecycle.reason_of(called), self.rows, memory=best[1]), "issued": [], "pairs": [], "scores": others[best]["errors"], "since": str(T.date())}
 
     def act(self) -> None:
         """Everything but the end of a trial."""
@@ -373,8 +377,8 @@ def night(ctx, T, plan: dict | None, tomorrow: int, rang: list[str] | None, cham
     ctx.store.set_state({"horizons_in_use": lanes})
     trained = ctx.store.query("SELECT date, details FROM model_events WHERE event = 'train' AND model_version = ? ORDER BY rowid LIMIT 1", (champion,))[0]
     how = json.loads(trained["details"])
-    models = [{"days": 1, "model": how["model"], "version": champion, "date": trained["date"], "reason": how["reason"], "update": how.get("update", "fitted again")},
-              *({"days": h["days"], **{k: lanes[name]["log"][-1][k] for k in ("model", "version", "date", "reason", "update")}} for name, h in ctx.ops["horizons"].items())]
+    models = [{"days": 1, "model": how["model"], "version": champion, "date": trained["date"], "reason": how["reason"], "update": how.get("update", "fitted again"), **({"learns_from": how["learns_from"]} if "learns_from" in how else {})},
+              *({"days": h["days"], **{k: lanes[name]["log"][-1][k] for k in ("model", "version", "date", "reason", "update", "learns_from") if k in lanes[name]["log"][-1]}} for name, h in ctx.ops["horizons"].items())]
     life = ctx.store.get_state().get("life") or {}
     seen = (life.get("looks") or [None])[-1]
     return {"first": str(T.date()), "daily": daily, "periods": periods, "models": models,

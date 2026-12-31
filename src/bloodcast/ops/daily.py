@@ -622,7 +622,7 @@ def model_spec(ctx: Context, model_cfg: dict | None = None) -> dict:
     spec = model_cfg or ctx.ops["model"]
     if "status" in spec:
         validate_candidate(spec, ctx.frame.columns)
-    return quantile_model_spec(spec, ctx.quantiles)
+    return quantile_model_spec({k: v for k, v in spec.items() if k != "learns_from"}, ctx.quantiles)  # that one is about the days, not the model
 
 
 def _backtest(
@@ -644,7 +644,7 @@ def _backtest(
         exclude_train=ctx.imputed,
         capture=capture,
         finetune=((ctx.ops.get("policy") or {}).get("finetune") or {}).get((model_cfg or ctx.ops["model"]).get("name")),
-        window=training_window(ctx.ops),
+        window=training_window(ctx.ops, (model_cfg or ctx.ops["model"]).get("learns_from")),
     )
     return out[~out.index.isin(list(ctx.imputed))]
 
@@ -656,17 +656,34 @@ def _coverage(ctx: Context, preds: pd.DataFrame) -> float:
     )
 
 
-def training_window(ops: dict) -> int | None:
-    """How many of the last days a model learns from. None: all of them."""
+def memories(ops: dict) -> list:
+    """What `policy.training_window` lets a model learn from: `all` or a number of days. `{any_of: [all, 365], changes_after: 84}` names
+    several. Then each step that trains tries them, and a version keeps the one it was made with as `learns_from`."""
     window = (ops.get("policy") or {}).get("training_window", "all")
-    return None if window == "all" else window
+    return window["any_of"] if isinstance(window, dict) else [window]
 
 
-def _train(ctx: Context, before) -> pd.DataFrame:
-    """Dữ liệu train: các ngày trước `before` có y, không phải ngày được điền; toàn bộ, hoặc chỉ `policy.training_window` ngày gần nhất."""
+def memory_choice(ops: dict, now) -> dict | None:
+    """What an update has to know when there is a choice, or None. `now`: the memory in use. `after`: on how many periods another one has
+    to be better before it is taken, None if the first choice is kept for good."""
+    window = (ops.get("policy") or {}).get("training_window", "all")
+    if not isinstance(window, dict):
+        return None
+    after = None if window["changes_after"] == "never" else window["changes_after"]
+    return {"now": now, "any_of": [now] if after is None else window["any_of"], "after": after}
+
+
+def training_window(ops: dict, learns_from=None) -> int | None:
+    """How many of the last days a model learns from. None: all of them. Without `learns_from`, the longest that the configuration allows."""
+    given = memories(ops) if learns_from is None else [learns_from]
+    return None if "all" in given else max(given)
+
+
+def _train(ctx: Context, before, learns_from=None) -> pd.DataFrame:
+    """Dữ liệu train: các ngày trước `before` có y, không phải ngày được điền; toàn bộ, hoặc chỉ số ngày gần nhất của `training_window`."""
     f, before = ctx.frame, pd.Timestamp(before)
     keep = (f.index < before) & ~f.index.isin(list(ctx.imputed))
-    if window := training_window(ctx.ops):
+    if window := training_window(ctx.ops, learns_from):
         keep &= f.index >= before - pd.Timedelta(days=window)
     return f[keep].dropna(subset=["y"])
 
@@ -746,7 +763,7 @@ def _register_evaluated(
     gate_id = (
         json.loads(files["gate-id.json"]) if files and "gate-id.json" in files else None
     )
-    train = _train(ctx, day)
+    train = _train(ctx, day, ctx.ops["model"].get("learns_from") if reason == "initial" else None)
     version = ctx.registry.train_and_register(
         train,
         spec,

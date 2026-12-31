@@ -137,21 +137,29 @@ chính, không dùng chữ "rõ", và không đổi cấu hình của hệ thố
 **Yêu cầu của người dùng, 31/12/2026:** ở mỗi bước có huấn luyện, hệ thống thử các cách, đo, rồi dùng cách tốt hơn cho bước đó. Không chọn sẵn, không đoán. Luật dưới đây viết trước khi có điểm nào của nó,
 nhưng **sau khi** đã thấy kết quả ở 3.1–3.4 và kết quả của mô hình nhỏ, nên là thăm dò.
 
-`policy.training_window: [all, 365]`: hai độ dài trí nhớ cùng được thử. Ghi một giá trị thì hệ thống chỉ dùng giá trị đó, như trước.
+**Sửa ngày 31/12/2026, trước khi hệ thống đầy đủ có điểm nào của phần này.** Bản đầu cho đổi trí nhớ chỉ dựa trên 28 kỳ. Người dùng hỏi: đo một lần rồi dùng mãi, hay đổi qua lại được? Đo bằng mô hình nhỏ
+(dữ liệu công khai, không dùng mã của hệ thống), học lại mỗi 28 ngày: chọn một lần thì lần nào cũng ra "tất cả", và sau tháng 3/2020 xe buýt mất 537 ngày, tàu 629 ngày để tốt lại, so với 96 và 180 ngày khi được chọn lại.
+Nhưng 28 ngày thì dễ chọn do may: trên tiểu cầu chỉ 7 trong 14 lần đổi là đúng. Xét 84 ngày thì đổi 22 lần thay vì 50, sai số gần như nhau, thời gian tốt lại như nhau. Vì vậy: **đổi được, nhưng cần bằng chứng dài hơn.**
+Mức 84 ngày được nghĩ ra sau khi đã thấy các chuỗi này, và lợi ích lớn đều đến từ một cú sốc chung.
+
+`policy.training_window: {any_of: [all, 365], changes_after: 84}`. Ghi một giá trị (`all` hoặc `365`) thì hệ thống chỉ dùng giá trị đó, như trước.
 
 | Bước | Các cách được thử | Đo trên | Dùng cách nào |
 |---|---|---|---|
 | Chọn mô hình khởi đầu | Mỗi mô hình với mỗi trí nhớ | 365 ngày trước ngày vận hành, đi từng đêm | Pinball thấp nhất |
-| Cập nhật mô hình tuyến tính | Học lại với mỗi trí nhớ | 28 kỳ gần nhất, không cách nào đã học | Thấp nhất, và phải thấp hơn hẳn bản đang dùng; không thì giữ |
-| Cập nhật mô hình cây | Tinh chỉnh; học lại với mỗi trí nhớ | như trên | như trên |
+| Cập nhật, việc 1: chọn trí nhớ | Mô hình đang dùng, học lại từ đầu với mỗi trí nhớ | 84 kỳ gần nhất, chia ba đoạn 28 kỳ; mỗi đoạn dùng mô hình học trước đoạn đó | Giữ trí nhớ đang dùng, trừ khi trí nhớ kia thấp hơn hẳn trên cả 84 kỳ gộp lại |
+| Cập nhật, việc 2: chọn cách | Tuyến tính: học lại với trí nhớ của việc 1. Cây: như vậy, và tinh chỉnh bản đang dùng | 28 kỳ gần nhất, không cách nào đã học | Thấp nhất, và phải thấp hơn hẳn bản đang dùng; không thì giữ bản đang dùng |
 | So bảy mô hình | Sáu mô hình kia, mỗi mô hình với mỗi trí nhớ | 28 kỳ gần nhất, khoảng người dùng thấy | Thấp nhất, và phải thấp hơn hẳn bản đang dùng; rồi chạy song song 28 kỳ như cũ |
 
-- Bằng điểm thì theo thứ tự ghi trong cấu hình: trí nhớ dài trước; tinh chỉnh trước học lại.
+- Bằng điểm thì giữ trí nhớ đang dùng. Ở hai bước không có trí nhớ đang dùng thì theo thứ tự trong cấu hình. Tinh chỉnh đứng trước học lại. Tinh chỉnh giữ trí nhớ của bản cũ.
+- Chưa đủ 84 kỳ, hoặc trước đó chưa đủ 180 kỳ để học, thì giữ trí nhớ đang dùng.
 - Áp dụng cho cả ba tầm. Mọi luật khác của mục 1 giữ nguyên. Mỗi lần chọn ghi lại điểm của **mọi** cách đã thử.
-- Mỗi trí nhớ ngắn phải có ít nhất 180 ngày cộng độ dài kỳ, để không học từ quá ít.
-- **Cái giá đã biết trước:** nhiều cách hơn thì dễ có một cách thắng do may. Vì vậy phải chạy lại 24 năm giả lập không có thay đổi và báo cáo số lần hành động thừa bên cạnh số cũ.
+- Mỗi trí nhớ ngắn phải có ít nhất 180 ngày cộng độ dài kỳ. `changes_after` là một số nguyên lần `periods`, hoặc `never`: chọn một lần trước ngày vận hành rồi giữ mãi, kể cả khi so bảy mô hình.
+- **Cái giá đã biết trước:** nhiều cách hơn thì dễ có một cách thắng do may. Vì vậy phải chạy lại 24 năm giả lập không có thay đổi và báo cáo số lần hành động thừa, số lần đổi trí nhớ, bên cạnh số cũ.
 
-**So sánh, báo cáo đủ kể cả khi bất lợi:** C thử cả hai so với C nhớ tất cả, pinball ngày mai trên tiểu cầu (gộp hai năm), xe buýt, tàu, điện, kèm khoảng 95 %, tách 2018–2019 và 2020–2022; hai tầm dài chỉ mô tả;
+**Đối chứng "chọn một lần rồi dùng mãi"** (`changes_after: never`). Nếu lựa chọn đầu của cả ba tầm đều là "tất cả" với đúng mô hình mà C nhớ tất cả đã chọn thì hai hệ thống là một, không cần chạy lại.
+
+**So sánh, báo cáo đủ kể cả khi bất lợi:** C thử cả hai so với C nhớ tất cả và với C chọn một lần, pinball ngày mai trên tiểu cầu (gộp hai năm), xe buýt, tàu, điện, kèm khoảng 95 %, tách 2018–2019 và 2020–2022; hai tầm dài chỉ mô tả;
 số ngày đến khi tốt lại như trước; mỗi trí nhớ được chọn bao nhiêu lần. Không dùng chữ "rõ". Kết quả chính ở 3.1–3.4 không đổi.
 
 ## 4. Danh sách nghiệm thu
