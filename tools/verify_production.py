@@ -10,8 +10,8 @@ the older pool with refit_gate and histories with a retraining block. The calcul
 so that a mistake in production can show up as a mismatch.
 
 The export is a zip with one CSV per SQLite table (forecasts, actuals, monitoring, alerts, incident_history,
-model_events, night_runs, night_details), state.json and manifest.json. The raw CSV is the Zenodo file; the config is the operations YAML,
-which points to the pipeline YAML (source, features, holidays). Rows of the raw file are read only up to the
+model_events, night_runs, night_details), state.json and manifest.json. The raw CSV holds Zenodo data or dated public totals. The operations YAML
+points to the pipeline YAML (source, features, holidays). Rows of the raw file are read only up to the
 `source_nrows` / `source.nrows` of the configs, so a development config never loads 2019.
 
 Checks, in order. Each prints PASS, FAIL (with the first offending row) or SKIP (with the reason). The last line is
@@ -278,6 +278,16 @@ def load_raw(path: Path, start_date: str, nrows: int | None) -> pd.DataFrame:
     return out
 
 
+def public_totals(path, source, nrows):
+    raw = pd.read_csv(path, nrows=nrows, parse_dates=["date"]).set_index("date")
+    if raw.empty or not raw.index.equals(pd.date_range(source["start_date"], periods=len(raw))):
+        raise ValueError("public_totals requires consecutive dates from start_date, once each in order")
+    y = raw[source["column"]].astype(float)
+    if not np.isfinite(y).all() or (y < 0).any():
+        raise ValueError("public_totals requires finite, nonnegative daily totals")
+    return y.to_frame("y")
+
+
 def make_series(raw: pd.DataFrame, upto=None):
     """Daily series with missing days filled by the value 7 days earlier (else carried forward).
 
@@ -291,7 +301,7 @@ def make_series(raw: pd.DataFrame, upto=None):
     y = raw["y"].reindex(pd.date_range(raw.index[0], end, freq="D", name="date"))
     imputed = y.index[y.isna()]
     y = y.fillna(y.shift(7)).ffill()
-    return y, raw[["max_temp", "min_temp", "rainy"]], set(imputed)
+    return y, raw.drop(columns="y"), set(imputed)
 
 
 def holiday_block(idx, periods, window):
@@ -698,7 +708,7 @@ DETAIL_COLUMNS = ("forecast_date", "rows_seen", "rows_new", "observed_date", "ob
                   "imputed", "imputed_value", "impute_rule", "impute_reason", "features")
 
 
-def check_details(R, details, refit, start, last):
+def check_details(R, details, refit, start, last, features=None):
     """Rebuild what every night knew from the raw source: the rows before it, the day it received, its features."""
     name = CHECKS[18]
     if details is None:
@@ -745,7 +755,7 @@ def check_details(R, details, refit, start, last):
             got = nn(stored[day].get(key))
             if (got != value) if value is None or isinstance(value, str) else not matches(got, value, 0):
                 return R.fail(name, f"{day}: {key} stored {got!r}, raw source {value!r}")
-        mine = refit.frame(before).loc[T].drop("y")
+        mine = (features if features is not None else refit.frame(before)).loc[T].drop("y")
         got = json_object(stored[day]["features"])
         if got is None:
             return R.fail(name, f"{day}: features is not a JSON object (stored {stored[day]['features']!r:.60})")
@@ -993,7 +1003,7 @@ def read_export(path):
     if "night_runs.csv" in names:
         data["night_runs"] = pd.read_csv(io.BytesIO(z.read("night_runs.csv")), dtype=str)
     if "night_details.csv" in names:
-        data["night_details"] = pd.read_csv(io.BytesIO(z.read("night_details.csv")))
+        data["night_details"] = pd.read_csv(io.BytesIO(z.read("night_details.csv")), float_precision="round_trip")
     if "data_versions.csv" in names:
         data["data_versions"] = pd.read_csv(io.BytesIO(z.read("data_versions.csv")))
     state = json.loads(z.read("state.json"))
@@ -1345,7 +1355,8 @@ def on_time(row, state):
 
 
 class Replay:
-    def __init__(self, R, data, state, ops, total, imputed, refit):
+    def __init__(self, R, data, state, ops, total, imputed, refit, public=False):
+        self.public = public
         self.R, self.d, self.state, self.ops, self.total, self.imputed, self.rf = R, data, state, ops, total, imputed, refit
         self.q = [float(x) for x in ops["quantiles"]]
         self.policy = ops.get("policy")
@@ -1373,12 +1384,14 @@ class Replay:
     def configure(self, frame, level):
         """Resolve the configuration independently, before replaying the first night."""
         p = self.policy
-        self.frame = frame.assign(y=frame.y.mask(frame.index.isin(self.imputed)))
+        # Roll from the first raw day. Trimming for lags first changes rounding and the exact training fingerprint.
+        observed = self.total.mask(self.total.index.isin(self.imputed))
+        self.frame = frame.assign(y=observed)
         self.level = level
         self.tables = {1: self.frame}
         for h in self.ops.get("horizons", {}).values():
             n = h["days"]
-            self.tables[n] = self.frame.assign(y=self.frame.y.rolling(n).sum().shift(1 - n) / n)
+            self.tables[n] = self.frame.assign(y=observed.rolling(n).sum().shift(1 - n) / n)
         if (way := p.get("update")) and way["trees"] == "fine-tune":
             p["finetune"] = {m: way["trees_added"] for m, s in p["models"].items()
                              if s["kind"] in ("lightgbm", "gradient_boosting", "xgboost")}
@@ -1669,7 +1682,19 @@ class Replay:
                 self.compare_alerts(yd, emitted)
                 replayed_alerts += [(a["date"], a["rule"], a["level"]) for a in emitted]
 
-            if self.policy:
+            if self.public and self.policy:
+                # Confirmations use whole units at entry, but the event preserves the original total.
+                confirmations = [e for e in evs if e["event"] == "value_confirmed"]
+                replayed_events_seen.update(e["rowid"] for e in confirmations)
+                expected = []
+                if self.policy.get("level") in ("S1", "S2", "B", "C"):
+                    ratio = self.policy["extreme_value_ratio"]
+                    value, prior = float(self.total[y_day]), float(self.frame.at[y_day, f"level_{self.level}"])
+                    if value == 0 or value < prior / ratio or value > prior * ratio:
+                        expected.append(dict(day=yd, value=value, level=prior, ratio=ratio))
+                got = [{k: e["det"].get(k) for k in ("day", "value", "level", "ratio")} for e in confirmations]
+                compare_record(R, 11, f"{ts}: confirmations", got, expected)
+            elif self.policy:
                 for e in evs:
                     if e["event"] in ("value_confirmed", "weather_filled"):
                         replayed_events_seen.add(e["rowid"])
@@ -3009,7 +3034,7 @@ class Horizon:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--export", required=True, help="export.zip of the production history")
-    ap.add_argument("--source", required=True, help="raw Zenodo CSV")
+    ap.add_argument("--source", required=True, help="raw Zenodo or public totals CSV")
     ap.add_argument("--config", required=True, help="operations YAML used by the run")
     ap.add_argument("--mlflow-uri", default="", help="the PRODUCTION MLflow (http URL or sqlite:///file.db); never the workbench")
     ap.add_argument("--git-dir", default="", help="git directory with the release commits (default: the repository of this script)")
@@ -3026,7 +3051,9 @@ def main():
     pcfg = yaml.safe_load(find_file(ops["pipeline_config"], cfg_path).read_text(encoding="utf-8"))
     nrows = [x for x in (pcfg["source"].get("nrows"), ops.get("source_nrows")) if x]
     nrows = min(nrows) if nrows else None
-    raw = load_raw(Path(args.source), pcfg["source"]["start_date"], nrows)
+    source = pcfg["source"]
+    public = source["name"] == "public_totals"
+    raw = public_totals(Path(args.source), source, nrows) if public else load_raw(Path(args.source), source["start_date"], nrows)
     total, exog, imputed = make_series(raw)
     ops_start, last_run = pd.Timestamp(state["ops_start"]), pd.Timestamp(state["last_run_day"])
     print(f"source: {len(raw)} rows, {raw.index[0].date()} .. {raw.index[-1].date()}"
@@ -3119,7 +3146,10 @@ def main():
         if str(r.role) not in ("champion", "challenger"):
             R.fail(CHECKS[3], f"{r.target_date}: unknown role {r.role}")
             break
-    check_issue(R, fc, data.get("night_runs"), dated_nights(data) & set(want_days), state,
+    nr, versions = data.get("night_runs"), data.get("data_versions")
+    light = (public and nr is not None and nr.empty and versions is not None and versions.empty
+             and not any(fc[c].map(said).any() for c in ("trace_id", "flow_run_id") if c in fc))
+    check_issue(R, fc, None if light else nr, dated_nights(data) & set(want_days), state,
                 hashlib.sha256(cfg_path.read_bytes()).hexdigest(), act)
 
     # replay (checks 5-14)
@@ -3141,7 +3171,7 @@ def main():
         p.update(shadow_days=rule["periods"], comparison_days=rule["periods"], recheck_days=rule["periods"], margin_percent=0)
     refit = Refit(raw, pcfg, holidays, ops, imputed) if args.refit else None
     cls = RefitReplay if args.refit else Replay
-    rep = cls(R, data, state, ops, total, imputed, refit)
+    rep = cls(R, data, state, ops, total, imputed, refit, public)
     checks = [p.get("starting_model") or ops.get("horizons"), rep.scaled,
               rep.scaled or p.get("training_window") or p.get("update"), ops.get("horizons"), ops.get("horizons")]
     for index, enabled in enumerate(checks, 19):
@@ -3216,8 +3246,9 @@ def main():
             R.fail(CHECKS[13], f"state.policy.{key}: stored {shown[key]!r}, configuration says {want!r}")
     if ops.get("policy") and (shown.get("finetune") or {}) != (ops["policy"].get("finetune") or {}):
         R.fail(CHECKS[13], f"state.policy.finetune: stored {shown.get('finetune')!r}, configuration says {ops['policy'].get('finetune')!r}")
-    nr = data.get("night_runs")
-    if nr is None:
+    if light:
+        R.skip(CHECKS[17], "--light uses one open session and records no nightly attempts")
+    elif nr is None:
         R.skip(CHECKS[17], "the export has no night_runs table")
     else:
         # Real clock times are not reproducible and are never compared. Columns are found by name.
@@ -3246,10 +3277,12 @@ def main():
     if state.get("evidence"):  # made with the safeguards switched off
         R.fail(CHECKS[16], f"this history is marked {state['evidence']!r}")
     received = None
-    if ops.get("daily_feed"):
+    if ops.get("daily_feed") and not light:
         received = files_by_night(Path(args.source), raw.index)
         check_versions(R, CHECKS[16], data.get("data_versions"), received, ops_start, last_run)
-    if args.mlflow_uri:
+    if light:
+        R.skip(CHECKS[16], "--light uses one open session with no daily data versions, MLflow scores, decision runs or traces")
+    elif args.mlflow_uri:
         base = ops["experiment"]
         own = ("evaluations", "monitoring") if base == "training" else (base + "-evaluations", base + "-production")
         names = [base, ((ops.get("mlflow_experiments") or {}).get("evaluations") or {}).get("name") or own[0], ops.get("production_experiment") or own[1]]
@@ -3281,7 +3314,7 @@ def main():
     else:
         check_traces(R, data, ops, "")
         R.skip(CHECKS[16], "give --mlflow-uri (the Production MLflow) to check releases")
-    check_details(R, data.get("night_details"), refit, ops_start, last_run)
+    check_details(R, data.get("night_details"), refit, ops_start, last_run, rep.frame if public else None)
     if args.refit:
         refit_forecasts(R, rep, refit, fc, state)
         refit_reference(R, rep, refit, state)
@@ -3325,8 +3358,12 @@ def refit_forecasts(R, rep, refit, fc, state):
         if made is None:
             R.fail(CHECKS[14], f"{rows.iloc[0].target_date}: v{version} cannot be retrained")
             continue
-        for r in rows.itertuples(index=False):
-            mine = refit.predict_day(version, r.target_date)
+        # With no weather or missing days, every predictor is a calendar value or strictly lagged.
+        if rep.public and rep.frame is not None:
+            predictions = refit.predict(made, rep.frame.loc[pd.to_datetime(rows.target_date)])
+        else:
+            predictions = (refit.predict_day(version, d) for d in rows.target_date)
+        for r, mine in zip(rows.itertuples(index=False), predictions, strict=True):
             for name, got, want in zip(("lower", "forecast", "upper"), (r.lower, r.forecast, r.upper), mine):
                 if not matches(got, want, REFIT_TOL * max(1.0, abs(want))):
                     R.fail(CHECKS[14], f"{r.target_date}: v{version} {r.role} {name} stored {got!r}, retrained {want!r} "

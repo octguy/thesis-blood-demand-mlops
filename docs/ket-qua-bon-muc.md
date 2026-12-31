@@ -83,4 +83,4 @@ Nhu cầu xe buýt giảm khoảng 70 % từ tháng 2 đến tháng 4/2020, tàu
 ## Kiểm chứng
 
 - Chương trình độc lập tính lại từ số liệu gốc: 23 trên 24 phép đạt ở cả tám lượt tiểu cầu. Phép còn lại không đạt vì các lượt này không bật lưu trace; bỏ riêng câu hỏi về trace thì phép đó đạt ở cả tám lượt (`*-khong-hoi-trace.txt`, cùng thư mục kiểm chứng).
-- Ba chuỗi ngoài y tế: S2 trùng khít bản tính riêng sau 56 ngày đầu; trước đó lệch tối đa 0,04 vì cách khởi động khoảng khác nhau. Chương trình độc lập chưa đọc được ba chuỗi này.
+- Ba chuỗi ngoài y tế: S2 trùng khít bản tính riêng sau 56 ngày đầu; trước đó lệch tối đa 0,04 vì cách khởi động khoảng khác nhau. Chương trình độc lập đã tính lại bốn lượt B và C của xe buýt và tàu, mỗi lượt 1.826 đêm: 22 phép đạt, không phép nào không đạt, 2 phép bỏ qua vì chế độ chạy một phiên không lưu nhật ký từng đêm và hồ sơ MLflow. Các lượt còn lại đang được tính.

@@ -32,6 +32,9 @@ def history(make, monkeypatch, tmp_path, request):  # noqa: F811
     monkeypatch.setattr("bloodcast.pipeline._git", lambda *args: None)
     # Leave 180 days to learn from even at the first 30-day comparison.
     level = getattr(request, "param", "C")
+    public = level == "public"
+    if public:
+        level = "S2"
     shift, nights = 133, {"C": 48, "B": 18}.get(level, 3)
     y = demand(shift + nights, busy_from=shift + 10)
     # The weekly pattern changes and then returns just before a deferred calendar gate.
@@ -50,14 +53,26 @@ def history(make, monkeypatch, tmp_path, request):  # noqa: F811
     ops["monitoring"]["rules"]["score_ratio_critical"] = "validation_max"
     ops["policy"]["models"]["lightgbm"]["params"]["min_child_samples"] = 2
     ops["horizons"] = {"week": {"days": 7, "model": "auto"}, "month": {"days": 30, "model": "auto"}}
-    config.write_text(yaml.safe_dump(ops, sort_keys=False))
     pipeline = Path(ops["pipeline_config"])
     pipe = yaml.safe_load(pipeline.read_text())
     pipe["features"]["weekday_indicators"] = True
+    if public:
+        ops["target_series"] = "trips"
+        pipe["source"].update(name="public_totals", column="trips", published_at="https://example.org/trips")
+        y = y / 1.3  # non-binary fractions expose rolling sums started after the lag rows
+        y.loc[day(shift)] = 0
+        y.loc[day(shift + 1)] = 3.625
+        y.rename("trips").to_csv(pipe["source"]["path"], index_label="date")
+    config.write_text(yaml.safe_dump(ops, sort_keys=False))
     pipeline.write_text(yaml.safe_dump(pipe))
     flows.bootstrap_flow.fn(str(config))
-    for _ in range(nights):
-        flows.nightly_flow.fn(str(config), "replay")
+    if public:
+        from run_levels import in_one_session
+
+        in_one_session(str(config), ops["simulation"]["end"], [])
+    else:
+        for _ in range(nights):
+            flows.nightly_flow.fn(str(config), "replay")
     export = tmp_path / "export.zip"
     export.write_bytes(export_zip(config.parent / "t.db"))
     return export, config, config.parent / "data.csv"
@@ -68,6 +83,27 @@ def test_lower_levels(history, monkeypatch, capsys):
     status, told = check(history, monkeypatch, capsys, "--refit")
     assert {k: v for k, v in told.items() if v[0] == "FAIL"} == {}
     assert status == 3 and [k for k, v in told.items() if v[0] == "SKIP"] == [verify.CHECKS[16]]
+
+
+@pytest.mark.parametrize("history", ["public"], indirect=True)
+def test_public_totals_in_one_session(history, monkeypatch, capsys, tmp_path):
+    status, told = check(history, monkeypatch, capsys, "--refit")
+    assert status == 3, told
+    skipped = {k: reason for k, (result, reason) in told.items() if result == "SKIP"}
+    assert set(skipped) == set(verify.CHECKS[16:18]) and all("--light" in reason for reason in skipped.values())
+
+    altered = changed(history, tmp_path, "model_events", lambda f: f[f.event != "value_confirmed"])
+    status, told = check(altered, monkeypatch, capsys, "--refit")
+    assert status == 1 and told[verify.CHECKS[11]][0] == "FAIL", told
+
+    # One recorded attempt rules out --light, even when other evidence is absent.
+    def partial(frame):
+        frame.loc[0, ["forecast_date", "status"]] = [str(day(133).date()), "success"]
+        return frame
+
+    altered = changed(history, tmp_path, "night_runs", partial)
+    status, told = check(altered, monkeypatch, capsys)
+    assert status == 1 and all(told[k][0] == "FAIL" for k in verify.CHECKS[16:18]), told
 
 
 def test_configured_history(history, monkeypatch, capsys, tmp_path):
