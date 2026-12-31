@@ -45,7 +45,6 @@ def test_a_signal_updates_first_and_a_refusal_opens_the_comparison_the_same_nigh
     assert told(ctx, "signal", "update_refused", "comparison") == [("signal", 16), ("update_refused", 16), ("comparison", 16)]
     found = happened(ctx, "comparison")[0][2]
     assert (found["opened_by"], found["signals"], found["decision"]) == ("update_refused", ["upper_misses"], "no better model")
-    assert ctx.store.get_state()["life"]["again"] == str(day(16 + RULE["signals"]["rest_days"]).date())  # (17)
 
 
 def test_what_is_open_before_the_gate_can_judge(play):  # (4)
@@ -60,8 +59,10 @@ def test_a_problem_that_nothing_solves_is_looked_at_again_but_not_every_night(pl
     ctx = play(60, V=range(60), K=range(60))
     when = [n for _, n in told(ctx, "comparison")]
     assert when[0] == N and all(b - a >= N for a, b in zip(when, when[1:])) and len(when) >= 4
-    second = play(40, V=[16], K=[28])  # another signal soon after the first one still acts by itself
+    second = play(40, V=[16], K=[28])  # another signal after the rest still acts by itself
     assert [d["signals"] for _, _, d in happened(second, "comparison")] == [["upper_misses"], ["weekday"]]
+    inside = play(40, V=[23, 24, 31, 32], K=[21, 28])  # V inside the rest of K acts, then both are quiet
+    assert [(n, d["signals"]) for _, n, d in happened(inside, "comparison")] == [(21, ["weekday"]), (23, ["upper_misses"])]
 
 
 def test_an_update_that_passed_is_watched(play):  # (6)
@@ -142,6 +143,8 @@ def test_a_sudden_rise_is_acted_on_the_night_it_shows(system):  # noqa: F811  (2
     later[later.index >= day(30)] = 5000.0  # what has not come yet changes no decision
     other = system("later", 40, later, cadence=200)
     nights(other, 30)
+    said = lambda c: [[{k: v for k, v in d.items()} for d in lane["decisions"] if d["date"] < str(day(30).date())] for lane in c.store.get_state()["horizons_in_use"].values()]  # noqa: E731
+    assert said(ctx) == said(other) and any(said(ctx))
     upto = lambda c: [(e, n, {k: v for k, v in d.items() if "seconds" not in k and "dvc" not in k}) for e, n, d in happened(c) if n < 30]  # noqa: E731
     assert json.dumps(upto(ctx), default=str) == json.dumps(upto(other), default=str)
 
@@ -161,3 +164,151 @@ def test_the_longer_models_keep_who_forecast_what(play):
     ctx = play(20, V=[], horizons=True)
     lane = ctx.store.get_state()["horizons_in_use"]["week"]
     assert len(lane["done"]) == 17 and {x["version"] for x in lane["done"]} == {"1"} and longer.DONE >= 2 * 28
+
+
+def test_a_rival_is_fitted_before_what_it_is_compared_on_and_by_the_calendar_before_that(system):  # noqa: F811  (1)
+    ctx = system("rivals", 2, horizons=False, cadence=34)
+    rows, asked = ctx.frame, []
+    window = pd.date_range(end=day(1), periods=N)
+
+    def learn(before):
+        asked.append(before)
+        return rows[rows.index < before]
+    made = lifecycle.rivals(ctx, rows, learn, window, 1, 21, "ridge")
+    assert set(made) == {"quantile_regression", "lightgbm"} and {len(m["errors"]) for m in made.values()} == {21} and {len(m["losses"]) for m in made.values()} == {N}
+    assert sorted(set(asked)) == [window[0] - pd.Timedelta(days=34), window[0]]
+
+
+def test_a_new_signal_is_not_lost_with_an_old_request(system):  # noqa: F811  (7)
+    ctx = system("request", 2)
+    nights(ctx, 2)
+    lane = ctx.store.get_state()["horizons_in_use"]["week"] | {"request": {"since": str(day(0).date()), "signals": ["weekday"]}, "in_use_since": str(day(2).date()), "calendar_done": str(day(2).date())}
+    heard = longer.hear(lane, ["upper_misses"], day(2))  # the old one was answered by the version that came into use tonight
+    assert heard["request"] == {"since": str(day(2).date()), "signals": ["upper_misses"]}
+    assert longer.hear(heard, ["weekday"], day(5))["request"] == {"since": str(day(2).date()), "signals": ["upper_misses", "weekday"]}
+    assert longer.hear({**heard, "in_use_since": str(day(3).date())}, None, day(3))["request"] is None
+
+
+@pytest.mark.parametrize("where", ["act", "_issue"])
+def test_a_fault_in_a_longer_period_loses_no_request(play, monkeypatch, where):  # (15)
+    ctx = play(17, V=[16], horizons=True, y=demand(24))
+    assert all(ctx.store.get_state()["horizons_in_use"][k]["request"] for k in ("week", "month"))  # still too new for the gate
+    broken = pytest.MonkeyPatch()
+    broken.setattr(longer.Period if where == "act" else longer, where, lambda *a, **k: 1 / 0)
+    nights(ctx, 18, since=17)
+    broken.undo()
+    lanes = ctx.store.get_state()["horizons_in_use"]
+    assert all(lane["request"] == {"since": str(day(16).date()), "signals": ["upper_misses"]} for lane in lanes.values())
+    row = json.loads(ctx.store.query("SELECT outlook FROM night_details ORDER BY forecast_date DESC LIMIT 1")[0]["outlook"])["periods"]
+    assert all(("failed" in p) == (where == "_issue") for p in row.values()) and ctx.store.query("SELECT COUNT(*) AS n FROM forecasts")[0]["n"] == 18
+    nights(ctx, 20, since=18)
+    assert [d["event"] for d in ctx.store.get_state()["horizons_in_use"]["week"]["decisions"] if d["event"] != "life_cycle_failed"] == ["update_refused", "comparison"]
+
+
+def test_a_request_waits_until_a_comparison_may_follow(play):  # (3, 7)
+    ctx = play(45, V=[16, 27], horizons=True)
+    for name, days, begun in (("week", 3, 17), ("month", 6, 20)):
+        lane = ctx.store.get_state()["horizons_in_use"][name]
+        when = [((pd.Timestamp(d["date"]) - START).days, d["event"]) for d in lane["decisions"]]
+        assert when == [(n, e) for n in (begun, begun + N) for e in ("update_refused", "comparison")], days
+
+
+def test_a_longer_period_that_is_still_wrong_is_compared_and_does_not_ring_again(play, monkeypatch):  # (6)
+    monkeypatch.setattr(signals, "high", lambda losses, periods, limit: (True, 9.9))
+    ctx = play(50, V=[16], gate=passes, horizons=True)
+    assert [d["opened_by"] for _, _, d in happened(ctx, "comparison")] == ["still_wrong"]
+    for name, days, begun in (("week", 3, 17), ("month", 6, 20)):
+        lane = ctx.store.get_state()["horizons_in_use"][name]
+        assert [((pd.Timestamp(d["date"]) - START).days, d["event"], d.get("opened_by")) for d in lane["decisions"]] == [
+            (begun, "updated", None), (begun + N + days - 1, "comparison", "still_wrong")] and lane["request"] is None
+
+
+@pytest.mark.parametrize("won", [True, False])
+def test_during_a_trial_of_a_longer_period_nothing_learns(play, monkeypatch, won):  # (5)
+    monkeypatch.setattr(longer, "_loss", lambda ctx, low, middle, high, real: 1.0)
+    real_end = longer.Period.end_trial
+    monkeypatch.setattr(longer.Period, "end_trial", lambda self: (self.lane["trial"].update(pairs=[[2.0, 1.0 if won else 2.0]] * N), real_end(self)))
+    ctx = play(40, V=[16], horizons=True, better=True, trial=False, cadence=22)
+    lane = ctx.store.get_state()["horizons_in_use"]["week"]
+    begun, ended = 17, 17 + N + 2
+    told_ = [((pd.Timestamp(d["date"]) - START).days, d["event"]) for d in lane["decisions"]]
+    # The day of the calendar was night 22: the old version catches up as soon as it can be judged, a new one makes that needless.
+    assert told_ == [(begun, "update_refused"), (begun, "comparison"), (ended, "promote" if won else "reject"), *([] if won else [(ended, "update_refused")])]
+
+
+def test_the_page_says_when_an_open_problem_is_looked_at_again(play):  # (17)
+    now = lambda ctx: ctx.store.get_state()["life"]["now"]  # noqa: E731
+    from bloodcast.dashboard import _life
+
+    both = now(play(23, V=range(16, 23), K=[14, 21]))  # V rests from its comparison on night 16 until 26, K looks on night 28 and rests 28 nights
+    assert both["again"] == str(day(26).date()) and "26" not in _life({"still_open": []}) and "sớm nhất" in _life(both).lower()
+    only_k = play(29, V=[23], K=[21, 28])
+    assert now(only_k)["still_open"] == ["weekday"] and now(only_k)["again"] == str(day(49).date())
+    assert now(play(30, V=[16]))["again"] is None
+    running = now(play(14, V=[12], better=True))
+    assert running["again"] is None and running["trial"] == {"model": running["trial"]["model"], "since": str(day(12).date()), "nights": 1} and "chạy thử" in _life(running)
+    assert "Cảnh báo" in _life({"alert": True}) and "không thấy" in _life({})
+
+
+def test_the_gate_opens_at_the_ages_that_the_thesis_names():  # (4)
+    index = pd.date_range("2018-01-01", periods=400)
+    rows, T = pd.DataFrame({"y": 1.0}, index), index[300]
+    for lag, age in ((1, 42), (7, 48), (30, 71)):
+        can = [a for a in range(1, 120) if lifecycle.judge_possible({"periods": 28, "new_days": 14}, lambda t: rows[rows.index <= t - lag * pd.Timedelta(days=1)], T, lag, T - pd.Timedelta(days=a))]  # noqa: B023
+        assert min(can) == age and can == list(range(age, 120))
+
+
+def test_a_tie_at_the_gate_keeps_the_version_in_use():  # (8)
+    class Same:
+        def fit(self, rows):
+            return self
+
+        def predict(self, rows):
+            return np.tile([1.0, 2.0, 3.0], (len(rows), 1))
+    rows = pd.DataFrame({"y": 2.0}, pd.date_range("2018-01-01", periods=100))
+    was, lifecycle.make_model = lifecycle.make_model, lambda spec: Same()
+    try:
+        won, told_ = lifecycle.judge({"periods": 10, "new_days": 5}, lambda t: rows[rows.index < t], rows.index[-1], 1, Same(), {}, rows.index[50], None, [0.1, 0.5, 0.9])
+    finally:
+        lifecycle.make_model = was
+    assert won is False and told_["new_loss"] == told_["loss_in_use"]
+
+
+def test_the_levels_agree_where_they_have_to(system):  # noqa: F811  (10)
+    y, made = demand(30), {}
+    y[y.index >= day(20)] += 40
+    for level in ("S1", "S2", "B", "C"):
+        ctx = system(level, 30, y, level=level, kind=None, cadence=17)
+        nights(ctx, 30)
+        rows = pd.DataFrame(ctx.store.query("SELECT target_date, lower, forecast, upper, served_upper FROM forecasts WHERE role = 'champion' ORDER BY target_date")).set_index("target_date")
+        made[level] = rows, ctx.store.get_state()["horizons_in_use"], [n for _, n, _ in happened(ctx, "signal", "comparison")]
+    raw = ["lower", "forecast", "upper"]
+    pd.testing.assert_frame_equal(made["S1"][0][raw], made["S2"][0][raw])
+    for name in ("week", "month"):
+        assert [x["raw"] for x in made["S1"][1][name]["done"]] == [x["raw"] for x in made["S2"][1][name]["done"]]
+    first = min(made["C"][2])
+    assert first < 30 and not made["B"][2]
+    pd.testing.assert_frame_equal(made["B"][0].iloc[:first], made["C"][0].iloc[:first])
+    for name in ("week", "month"):
+        early = lambda level: [x for x in made[level][1][name]["done"] if x["first"] < str(day(first).date())]  # noqa: B023, E731
+        assert early("B") == early("C")
+
+
+def test_after_a_rollback_nothing_is_watched_and_nothing_changes_by_itself(play):  # (19)
+    from bloodcast.ops import controls
+
+    ctx = play(20, V=[16], gate=passes, y=demand(26))
+    assert ctx.store.get_state()["life"]["watch"]["version"] == "2"
+    controls.rollback(ctx, reason="wrong", operator="lan")
+    state = ctx.store.get_state()
+    assert state["champion"] == "1" and state["life"]["watch"] is None and state["life"]["version"] == "1"
+    before = len(happened(ctx))
+    nights(ctx, 24, since=20)
+    assert len(happened(ctx)) == before and ctx.store.get_state()["champion"] == "1"
+
+
+def test_what_a_live_system_issues_too_late_is_no_evidence(play):
+    ctx = play(20, V=[])
+    assert len(lifecycle.issued_days(ctx, day(20))) == 20
+    ctx.store.set_state({"run_mode": "live"})  # these nights of 2018 were all made today
+    assert len(lifecycle.issued_days(ctx, day(20))) == 0

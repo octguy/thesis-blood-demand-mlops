@@ -110,12 +110,11 @@ def rivals(ctx, rows: pd.DataFrame, learn, window: pd.DatetimeIndex, lag: int, b
 
     p, step, levels = ctx.ops["policy"], ctx.ops["policy"]["cadence_days"] * DAY, ctx.quantiles
     real = rows["y"].dropna()
-    first = max(window[0] - (back + lag) * DAY, real.index[0] + (starting.LEAST + lag) * DAY)
-    origins = [window[0]]
-    while origins[-1] > first:
-        origins.append(origins[-1] - step)
-    origins, target = origins[::-1], levels[0] + 1 - levels[-1]
-    days = real.index[(real.index >= min(first, window[0])) & (real.index <= window[-1])]
+    least, target = min(real.index[0] + (starting.LEAST + lag) * DAY, window[0]), levels[0] + 1 - levels[-1]
+    origins, over = [window[0]], real.index[real.index <= window[0] - lag * DAY]
+    while origins[0] > least and (over >= origins[0]).sum() < back:  # until there are enough errors from before the first compared period
+        origins.insert(0, max(origins[0] - step, least))
+    days = real.index[(real.index >= origins[0]) & (real.index <= window[-1])]
     out = {}
     for name, spec in p["models"].items():
         if name == active:
@@ -124,7 +123,7 @@ def rivals(ctx, rows: pd.DataFrame, learn, window: pd.DatetimeIndex, lag: int, b
         for k, origin in enumerate(origins):
             block = days[(days >= origin) & (days < origins[k + 1] if k + 1 < len(origins) else days >= origin)]
             if len(block):
-                parts.append(pd.DataFrame(make_model(spec).fit(learn(max(origin, first))).predict(rows.loc[block]), index=block, columns=levels))
+                parts.append(pd.DataFrame(make_model(spec).fit(learn(origin)).predict(rows.loc[block]), index=block, columns=levels))
         raw = pd.concat(parts)
         if not np.isfinite(raw.to_numpy(dtype=float)).all():
             raise ValueError(f"{name} has no forecast for some of the compared periods")
@@ -211,11 +210,12 @@ class Tomorrow:
     def settle(self) -> None:
         """A version that came into use since the last step ends what was going on about the one before it."""
         if self.life["version"] != self.s.champion:
-            self.life |= {"version": self.s.champion, "in_use_since": str(self.T.date()), "watch": None, "again": None}
+            self.life |= {"version": self.s.champion, "in_use_since": str(self.T.date()), "watch": None}
 
-    def called(self, names: list[str]) -> None:
-        """These signals start something tonight. The longer periods hear it too."""
-        self.rang = list(dict.fromkeys([*self.rang, *names]))
+    def called(self, names: list[str], heard: bool = True) -> None:
+        """These signals start something tonight. The longer periods hear it too, unless it is only the end of what they heard before."""
+        if heard:
+            self.rang = list(dict.fromkeys([*self.rang, *names]))
         self.life["last"]["action"] = str(self.T.date())
         if any(kind_of(x) == "depends" for x in names):
             self.life["last"]["depends"] = str(self.T.date())
@@ -248,7 +248,7 @@ class Tomorrow:
         window, active, cal = self.issued.tail(self.n), s.champion_spec["name"], ctx.ops["calibration"]
         others = rivals(ctx, ctx.frame.assign(y=ctx.frame["y"].mask(ctx.frame.index.isin(list(ctx.imputed)))), self.learn, window.index, 1, cal["window_days"], active)
         scores, best, better = choose(active, window["shown_loss"].to_numpy(), others)
-        self.life |= {"watch": None, "again": None}
+        self.life["watch"] = None
         if signals.MISSES in called:
             self.life["last"]["misses"] = str(T.date())
         found = {"opened_by": why, "signals": called, "active_model": active, "scores": {m: scores[m] for m in p["models"]}, "first_day": str(window.index[0].date()),
@@ -257,7 +257,6 @@ class Tomorrow:
         ctx.store.set_state({"last_comparison": str(T.date())})
         ctx.store.event(T.date(), "comparison", s.champion, model=active, decision=f"propose {best}" if better else "no better model", **found)
         if not better:
-            self.life["again"] = str((T + self.rule["signals"]["rest_days"] * DAY).date())
             return
         version = policies._register(ctx, T, p["models"][best], T, reason_of(called), "challenger (shadow)")
         if version is None:
@@ -280,9 +279,24 @@ class Tomorrow:
             looks.append(signals.look(self.ctx, T, self.s.champion, self.issued, last, before))
             del looks[: -signals.KEPT]
             open_ += looks[-1]["open"]
+        still = [*open_, *([] if weekly or not looks or looks[-1]["version"] != self.s.champion else looks[-1]["open"])]
+        shown = self.issued.tail(self.n)
+        self.life["now"] = {"date": str(T.date()), "open": open_, "still_open": still, "alert": bool((shown["y"] > shown["high"]).sum() >= self.ctx.ops["monitoring"]["rules"][ALERT])}
         rest = resting(rule, self.life["last"], T)
-        self.life["now"] = {"date": str(T.date()), "open": open_, "still_open": [*open_, *([] if weekly or not looks else looks[-1]["open"])], "resting": rest}
         return [x for x in open_ if kind_of(x) not in rest]
+
+    def tell(self) -> None:
+        """What people read about it: what runs beside the model in use, or the first night on which a signal that is open may act."""
+        if "now" not in self.life:
+            return
+        s, now, rule = self.s, self.life["now"], self.rule["signals"]
+        now["trial"] = {"model": s.challenger_spec["name"], "since": str(s.shadow_start.date()), "nights": len(s.shadow_scores)} if s.challenger else None
+        now["again"] = None
+        if now["still_open"] and not s.challenger and not self.life.get("watch"):
+            rest, looks = resting(rule, self.life["last"], self.T), pd.date_range(self.begins, self.T + 400 * DAY, freq=rule["every_days"] * DAY)
+            old = s.trained_until + (self.n + self.rule["new_days"]) * DAY  # only V may act while the gate cannot judge
+            first = lambda x: max(self.T + DAY, pd.Timestamp(rest.get(kind_of(x), self.T)), self.begins + self.n * DAY, self.T if x == signals.MISSES else old)  # noqa: E731
+            now["again"] = str(min(first(x) if x == signals.MISSES else looks[looks >= first(x)][0] for x in now["still_open"]).date())
 
     def act(self) -> None:
         """Everything but the end of a trial."""
@@ -296,14 +310,14 @@ class Tomorrow:
             still = signals.MISSES in self.life["now"]["open"]
             if still or (len(mine) == self.n and signals.high(mine["loss"], self.n, self.state["error_limit"])[0]):
                 called = [signals.MISSES] if still else watch["signals"]
-                self.called(called)
+                self.called(called, heard=still)
                 self.compare(STILL_WRONG, called)
                 return
             if len(mine) < self.n:
                 return
             self.life["watch"] = None
         due = policies.refit_day(self.ctx.ops, self.T)
-        if fired and (self.T - self.begins).days >= self.n:
+        if fired and len(self.issued) >= self.n:  # before that there is too little of its own to hold anything against
             passed = self.start(fired)
             if passed is not None:
                 self.life["calendar_done"] = str(due.date())
@@ -313,8 +327,8 @@ class Tomorrow:
                     self.compare(REFUSED, fired)
                 return
             if signals.MISSES in fired:
-                self.called(fired)
-                self.compare(NOT_JUDGED, fired)
+                self.called([signals.MISSES])  # the others may only ask for an update
+                self.compare(NOT_JUDGED, [signals.MISSES])
                 return
         if due > pd.Timestamp(self.life["calendar_done"]):
             if pd.Timestamp(self.life["in_use_since"]) >= due or self.update("calendar") is not None:
@@ -356,14 +370,12 @@ def night(ctx, T, s, target_alpha: float):
                 if what == "trial":
                     if not s.challenger or len(s.shadow_scores) < mine.n:
                         continue
-                    before = s.champion
                     policies._end_shadow(ctx, T, s)
                     mine.settle()
-                    if s.champion == before:
-                        mine.life["again"] = str((T + mine.rule["signals"]["rest_days"] * DAY).date())
                 else:
                     mine.settle()
                     mine.act()
+                    mine.tell()
                     s.rang = mine.rang
                 ctx.store.set_state({"life": mine.life})
         except Exception as fault:  # the forecast for tomorrow never waits for this

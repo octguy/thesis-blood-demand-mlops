@@ -2,6 +2,7 @@
 
     PYTHONPATH=src:tools python tools/compare_levels.py platelets HOME CSV --out DIR
     PYTHONPATH=src:tools python tools/compare_levels.py changed HOME DAILY.csv --out DIR
+    PYTHONPATH=src:tools python tools/compare_levels.py private HOME configs/hospital_NAME.yaml --out DIR
 
 HOME holds one folder per run, `2018-S1` ... `2019-C`, or `cta_bus-S1` ... `gb_power-C`. DAILY.csv is the daily table that
 tools/run_changed_pattern_study.py writes: the manual schedules and the simple average come from there, as they were defined before.
@@ -20,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 from bloodcast.evaluate import pinball_daily
 from bloodcast.ops.store import Store
@@ -135,17 +137,18 @@ def described(rows: list, name: str, way: str, days: int, table: pd.DataFrame, s
     rows.append({"part": name, "way": way, "days": days, "periods": len(table), **said.to_dict()})
 
 
-def two_years(home: Path, y: pd.Series, years=(2018, 2019)) -> dict[str, pd.DataFrame]:
-    """The 14 main comparisons of one product: four steps for each horizon, and the own model against the same weekdays for 7 and 30 days."""
-    runs = {(year, level): read(home / f"{year}-{level}") for year in years for level in LEVELS}
+def product(folders: dict[str, dict[str, Path]], y: pd.Series, spans: dict[str, tuple[str, str]]) -> dict[str, pd.DataFrame]:
+    """The 14 main comparisons of one product: four steps for each horizon, and the own model against the same weekdays for 7 and 30 days.
+    `folders`: name of a run -> level -> its folder. `spans`: name of a run -> its first and last day."""
+    runs = {(year, level): read(path) for year, at in folders.items() for level, path in at.items()}
     gains, scores, acts, starts, yearly = {}, [], [], [], []
-    for year in years:
-        real = y.loc[:f"{year}-12-31"]  # a period that ends after the year is not over
+    for year, (first, last) in spans.items():
+        real = y.loc[:last]  # a period that ends after the run is not over
         for days in DAYS:
             target = mean_of(real, days)
             made = {level: scored(target, runs[year, level]["shown"][days]) for level in LEVELS}
             if days > 1:
-                made["same weekdays"] = scored(target, same_weekdays(real, days, 8).loc[str(year)])
+                made["same weekdays"] = scored(target, same_weekdays(real, days, 8).loc[first:])
             common = sorted(set.intersection(*(set(t.index) for t in made.values())))
             for way, t in made.items():
                 described(scores, str(year), way, days, t.loc[common])
@@ -205,12 +208,23 @@ def platelets(csv: Path) -> pd.Series:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("platelets", "changed"))
+    ap.add_argument("what", choices=("platelets", "changed", "private"))
     ap.add_argument("home", type=Path)
     ap.add_argument("file", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    found = two_years(a.home, platelets(a.file)) if a.what == "platelets" else changed(a.home, a.file)
+    if a.what == "platelets":
+        years = ("2018", "2019")
+        found = product({k: {level: a.home / f"{k}-{level}" for level in LEVELS} for k in years}, platelets(a.file), {k: (f"{k}-01-01", f"{k}-12-31") for k in years})
+    elif a.what == "private":
+        from bloodcast import privacy, sources
+
+        given = yaml.safe_load(a.file.read_text(encoding="utf-8"))
+        privacy.check_output_dir(a.out, given["source"], str(a.file))
+        table = sources.load(given["source"]).demand
+        found = product({"all": {level: a.home / level for level in LEVELS}}, table[table["series"] == given["target_series"]].set_index("date")["y"].asfreq("D"), {"all": (str(given["start"]), str(given["end"]))})
+    else:
+        found = changed(a.home, a.file)
     a.out.mkdir(parents=True, exist_ok=True)
     for name, table in found.items():
         table.to_csv(a.out / f"{name}.csv", index=False, float_format="%.6f")

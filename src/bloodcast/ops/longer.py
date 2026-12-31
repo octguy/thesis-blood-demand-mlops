@@ -28,6 +28,7 @@ from ..models import finetuned, make_model
 from . import calibration, evidence, lifecycle, policies, records, signals
 from .daily import _identity_tags, model_spec, training_window
 from .registry import Registry, days_learned
+from .store import _now, issued_late
 
 DAY = pd.Timedelta(days=1)
 PAST = 365  # finished periods that move an interval: they overlap, so 56 of 30 days are hardly two independent ones (run_horizon_choice.py)
@@ -112,7 +113,7 @@ def bootstrap(ctx, start) -> None:
                 losses[first] = _loss(ctx, lo, mid, hi, y)
         share = pd.Series(losses) / _level(ctx).reindex(list(losses))
         lanes[name] = {"days": h["days"], "scores": scores[-PAST:], "issued": [], "done": [], "log": [], "decisions": [], "limit": lifecycle.limit(share, n), "trial": None, "previous": None,
-                       "in_use_since": str(start.date()), "calendar_done": str(start.date()), "watch": None, "request": None, "compared": None, "again": None}
+                       "in_use_since": str(start.date()), "calendar_done": str(start.date()), "watch": None, "request": None, "compared": None}
         lanes[name] |= _register(ctx, name, h["model"], start, "initial", rows)
         lanes[name]["log"] = [_entry(start, lanes[name], "initial")]
     ctx.store.set_state({"horizons_in_use": lanes})
@@ -172,7 +173,7 @@ def _decided(lane: dict, T, what: str, **told) -> None:
 def _use(lane: dict, made: dict, T) -> dict:
     """Another version in use. The one before it is kept, so that a person can go back to it."""
     parts = ("version", "model", "trained", "learned_days", "how", "scores")
-    return {**lane, "previous": {k: lane[k] for k in parts}, **{k: made[k] for k in parts if k in made}, "in_use_since": str(T.date()), "watch": None, "again": None}
+    return {**lane, "previous": {k: lane[k] for k in parts}, **{k: made[k] for k in parts if k in made}, "in_use_since": str(T.date()), "watch": None}
 
 
 class Period:
@@ -197,12 +198,12 @@ class Period:
         if won:
             lane = _use(lane, trial, T)
             lane["log"] = [*lane["log"], _entry(T, trial, "trial won")][-60:]
-        else:
-            lane["again"] = self._again()
         self.lane = {**lane, "trial": None}
 
-    def _again(self) -> str:
-        return str((self.T + self.n * DAY).date())
+    def may_compare(self) -> bool:
+        """Two comparisons are `periods` newly finished periods apart."""
+        issued, compared = self.issued(), self.lane["compared"]
+        return len(issued) >= self.n and (compared is None or int((issued.index > pd.Timestamp(compared) - self.days * DAY).sum()) >= self.n)
 
     def update(self, reason: str) -> bool | None:
         ctx, T, lane = self.ctx, self.T, self.lane
@@ -221,26 +222,19 @@ class Period:
         return True
 
     def compare(self, why: str, called: list[str]) -> None:
-        """At most one comparison in `periods` days: until then the problem is told and stays."""
         ctx, T, lane = self.ctx, self.T, self.lane
         window = self.issued().tail(self.n)
-        if len(window) < self.n or (lane["compared"] and (T - pd.Timestamp(lane["compared"])).days < self.n):
-            lane["again"] = self._again()
-            return
         others = lifecycle.rivals(ctx, self.rows, self.learn, window.index, self.days, PAST, lane["model"])
         scores, best, better = lifecycle.choose(lane["model"], window["shown_loss"].to_numpy(), others)
-        lane["compared"], lane["again"] = str(T.date()), None if better else self._again()
+        lane["compared"] = str(T.date())
         _decided(lane, T, "comparison", opened_by=why, signals=called, scores={m: scores[m] for m in ctx.ops["policy"]["models"]}, first_day=str(window.index[0].date()),
                  last_day=str((window.index[-1] + (self.days - 1) * DAY).date()), decision=f"try {best}" if better else "no better model")
         if better:
             lane["trial"] = {**_register(ctx, self.name, best, T, lifecycle.reason_of(called), self.rows), "issued": [], "pairs": [], "scores": others[best]["errors"], "since": str(T.date())}
 
-    def act(self, rang: list[str] | None) -> None:
-        """`rang`: the signals of tomorrow that started something tonight."""
-        T = self.T
-        if rang:
-            waiting = self.lane["request"] or {"since": str(T.date()), "signals": []}
-            self.lane["request"] = {**waiting, "signals": list(dict.fromkeys([*waiting["signals"], *rang]))}
+    def act(self) -> None:
+        """Everything but the end of a trial."""
+        T, used = self.T, pd.Timestamp(self.lane["in_use_since"])
         if self.lane["trial"]:
             return
         if watch := self.lane["watch"]:
@@ -253,10 +247,10 @@ class Period:
                 self.compare(lifecycle.STILL_WRONG, watch["signals"])
                 if self.lane["trial"]:
                     return
-        due, used = policies.refit_day(self.ctx.ops, T), pd.Timestamp(self.lane["in_use_since"])
-        if (asked := self.lane["request"]) and used > pd.Timestamp(asked["since"]):
-            asked = self.lane["request"] = None  # another version came into use meanwhile
-        if asked:
+        due = policies.refit_day(self.ctx.ops, T)
+        if asked := self.lane["request"]:
+            if not self.may_compare():
+                return  # a refusal has to be answered the same night, so the update waits too
             called = asked["signals"]
             if (passed := self.update(lifecycle.reason_of(called))) is None:
                 return
@@ -269,39 +263,57 @@ class Period:
             self.lane["calendar_done"] = str(due.date())
 
 
+def hear(lane: dict, rang: list[str] | None, T) -> dict:
+    """One request at a time: the signals of tomorrow that started something, since the earliest of them. It ends with an attempt to update,
+    or when another version comes into use after that night. It is kept before anything else, so that no fault can lose it."""
+    asked = lane["request"]
+    if asked and pd.Timestamp(lane["in_use_since"]) > pd.Timestamp(asked["since"]):
+        asked = None
+    if rang:
+        asked = asked or {"since": str(T.date()), "signals": []}
+        asked = {**asked, "signals": list(dict.fromkeys([*asked["signals"], *rang]))}
+    return {**lane, "request": asked}
+
+
 def _forecast(ctx, name: str, T, lane: dict, rang: list[str] | None, paused: bool = False) -> tuple[dict, dict]:
     """One model tonight: score the periods that are over, decide about models, forecast. Everything per day of the period."""
     days, rows = ctx.ops["horizons"][name]["days"], table(ctx, ctx.ops["horizons"][name]["days"])
     lane["issued"], done = _over(ctx, rows, lane["issued"], T, days)
     for item, real in done:
         lane["scores"] = [*lane["scores"], _score(item["raw"][0], item["raw"][2], real)][-PAST:]
-    lane["done"] = [*lane["done"], *(item for item, _ in done)][-DONE:]
+    lane["done"] = [*lane["done"], *(item for item, _ in done if not item.get("late"))][-DONE:]
     if trial := lane["trial"]:
         trial = dict(trial)
         trial["issued"], ended = _over(ctx, rows, trial["issued"], T, days)
         ours = {item["first"]: _loss(ctx, item["shown"][0], item["raw"][1], item["shown"][1], real) for item, real in done}
         for item, real in ended:
             trial["scores"] = [*trial["scores"], _score(item["raw"][0], item["raw"][2], real)][-PAST:]
-            if item["first"] in ours:
+            if item["first"] in ours and not item.get("late"):
                 trial["pairs"] = [*trial["pairs"], [ours[item["first"]], _loss(ctx, item["shown"][0], item["raw"][1], item["shown"][1], real)]]
         lane["trial"] = trial
     if ctx.ops["policy"].get("life_cycle") and not paused:
-        kept = copy.deepcopy(lane)
-        try:
-            mine = Period(ctx, name, T, lane, rows)
-            if lane["trial"] and len(lane["trial"]["pairs"]) >= mine.n:
-                mine.end_trial()
-            mine.act(rang)
-            lane = mine.lane
-        except Exception as fault:  # the version in use goes on
-            LOG.exception("%s: the life cycle of the model for %s days stopped. The version in use goes on", T.date(), days)
-            lane = kept
-            _decided(lane, T, "life_cycle_failed", version=lane["version"], fault=type(fault).__name__)
-    said = _issue(ctx, name, T, lane)
+        for what in ("trial", "act"):
+            if what == "act":
+                lane = hear(lane, rang, T)  # after a trial that ended tonight: its new version answers older requests, not this one
+            kept = copy.deepcopy(lane)
+            try:
+                mine = Period(ctx, name, T, lane, rows)
+                if what == "act":
+                    mine.act()
+                elif lane["trial"] and len(lane["trial"]["pairs"]) >= mine.n:
+                    mine.end_trial()
+                lane = mine.lane
+            except Exception as fault:  # the version in use goes on
+                LOG.exception("%s: the life cycle of the model for %s days stopped at %s. The version in use goes on", T.date(), days, what)
+                lane = kept
+                _decided(lane, T, "life_cycle_failed", version=lane["version"], step=what, fault=type(fault).__name__)
+    # What a live system issues after its day has begun helped nobody: it is shown, and is no evidence about any model.
+    late = {"late": True} if ctx.store.get_state().get("run_mode") == "live" and issued_late(_now(), str(T.date())) else {}
+    said = _issue(ctx, name, T, lane) | late
     lane["issued"] = [*lane["issued"], said]
     if lane["trial"]:
         try:
-            lane["trial"] = {**lane["trial"], "issued": [*lane["trial"]["issued"], _issue(ctx, name, T, lane["trial"])]}
+            lane["trial"] = {**lane["trial"], "issued": [*lane["trial"]["issued"], _issue(ctx, name, T, lane["trial"]) | late]}
         except Exception as exc:  # only the trial ends by it
             LOG.exception("%s: the trial of the model for %s days ends", T.date(), days)
             _decided(lane, T, "trial_failed", version=lane["trial"]["version"], fault=type(exc).__name__)
@@ -319,7 +331,7 @@ def rollback(ctx, name: str, T, *, reason: str, operator: str) -> dict:
         raise ValueError(f"Kỳ '{name}' chưa có phiên bản trước để quay về.")
     _registry(ctx, name).predict(old["version"], ctx.frame.tail(1))  # one that cannot be read fails here and not at night
     replaced = lane["version"]
-    lane = {**lane, **old, "previous": None, "trial": None, "watch": None, "request": None, "again": None, "in_use_since": str(pd.Timestamp(T).date())}
+    lane = {**lane, **old, "previous": None, "trial": None, "watch": None, "request": None, "in_use_since": str(pd.Timestamp(T).date())}
     lane["log"] = [*lane["log"], _entry(T, old, f"rollback: {reason}")][-60:]
     _decided(lane, T, "rollback", version=old["version"], replaced=replaced, reason=reason, operator=operator)
     ctx.store.set_state({"horizons_in_use": {**lanes, name: lane}})
@@ -343,10 +355,11 @@ def night(ctx, T, plan: dict | None, tomorrow: int, rang: list[str] | None, cham
             recent = lifecycle.issued_table(lane["done"], table(ctx, days)["y"], _level(ctx), ctx.quantiles)["loss"].tail(n)
             lanes[name], period = lane, {"completed": len(lane["scores"]), "model": lane["model"], "version": lane["version"], "trained": lane["trained"],
                                          **({"error_ratio": float(recent.mean()) / lane["limit"]} if len(recent) == n else {}),
-                                         **({"again": lane["again"]} if lane["again"] else {}),
+                                         **({"waiting": True} if lane["request"] else {}),
                                          **({"trial": {k: lane["trial"][k] for k in ("model", "version", "since")} | {"periods": len(lane["trial"]["pairs"])}} if lane["trial"] else {})}
         except Exception as exc:  # the forecast for tomorrow never waits for a longer one
             LOG.exception("%s: the model for %s days failed. Its total comes from the same weekdays of the last weeks", T.date(), days)
+            lanes[name] = hear(lanes[name], rang, T)
             low = high = None
             middle, period = (had + shape[len(daily):days].sum()) / days, {"completed": 0, "model": None, "version": None, "failed": type(exc).__name__}
         total = max(_whole(days * middle), had)
@@ -364,8 +377,8 @@ def night(ctx, T, plan: dict | None, tomorrow: int, rang: list[str] | None, cham
     life = ctx.store.get_state().get("life") or {}
     seen = (life.get("looks") or [None])[-1]
     return {"first": str(T.date()), "daily": daily, "periods": periods, "models": models,
-            "life": {**{k: life[k] for k in ("watch", "again") if life.get(k)}, **{k: life["now"][k] for k in ("still_open", "resting") if life.get("now")},
-                     **({"look": {k: seen[k] for k in ("date", "unexplained", "strongest", "risen") if k in seen}} if seen else {})} if life else None}
+            "life": {**({"watch": life["watch"]} if life.get("watch") else {}), **{k: v for k, v in life["now"].items() if k in ("still_open", "alert", "trial", "again") and v},
+                     **({"look": {k: seen[k] for k in ("date", "unexplained", "strongest", "risen") if k in seen}} if seen else {})} if life.get("now") else None}
 
 
 def publish_aliases(ctx) -> None:

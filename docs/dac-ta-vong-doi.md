@@ -4,9 +4,9 @@ Viết ngày 31/12/2026, trước khi có kết quả nào của thiết kế n�
 
 ## 1. Luật của vòng đời (mức C)
 
-T là ngày cần dự báo, h là độ dài kỳ (1, 7, 30). Một kỳ *được chấm* khi đã kết thúc trước T, đủ số thật và dự báo đã phát hành đúng hạn; mọi "28 ngày" dưới đây đếm theo kỳ được chấm. *Tuổi* của một bản là số ngày từ lần học đến T.
+T là ngày cần dự báo, h là độ dài kỳ (1, 7, 30). Một kỳ *được chấm* khi đã kết thúc trước T, đủ số thật và dự báo đã phát hành đúng hạn; mọi "28 ngày" dưới đây đếm theo kỳ được chấm, riêng thời gian nghỉ đếm theo ngày lịch để trang nêu được ngày cụ thể. *Tuổi* của một bản là số ngày từ lần học đến T.
 
-**Sai số cao:** trung bình 28 kỳ gần nhất cao hơn *mọi* đoạn 28 kỳ liên tiếp trong 112 ngày khởi động. Tính bằng pinball của khoảng gốc chia cho mức nền 90 ngày lúc phát hành. Dùng khoảng gốc vì chỉnh khoảng có thể che lỗi của mô hình; chia cho mức nền vì nhu cầu lớn hơn thì sai số tính bằng túi cũng lớn hơn.
+**Sai số cao:** trung bình 28 kỳ gần nhất cao hơn *mọi* đoạn 28 kỳ liên tiếp trong 112 ngày khởi động. Tính bằng pinball của khoảng gốc chia cho mức nền 90 ngày của ngày bắt đầu kỳ, theo số liệu biết được đến đêm nay. Dùng khoảng gốc vì chỉnh khoảng có thể che lỗi của mô hình; chia cho mức nền vì nhu cầu lớn hơn thì sai số tính bằng túi cũng lớn hơn.
 
 ### 1.1 Ba tín hiệu, đều lấy từ dự báo ngày mai
 
@@ -16,7 +16,7 @@ T là ngày cần dự báo, h là độ dài kỳ (1, 7, 30). Một kỳ *đư�
 | **T**, sai số tăng | Sai số cao ở hai lần xem liên tiếp, cả 28 ngày do bản đang dùng dự báo | Mỗi 7 ngày |
 | **K**, sai số còn phụ thuộc | Sai số 84 ngày phụ thuộc cùng một nhóm (mức chung, thứ, nhu cầu gần đây, thời tiết), p ≤ 0,02, ở hai lần xem liên tiếp | Mỗi 7 ngày |
 
-V không cần xác nhận lần hai vì thiếu máu là phía tốn kém. Trong 28 ngày đầu vận hành, tín hiệu chỉ báo người vì chưa đủ dự báo thật để so. Nhiều tín hiệu mở cùng đêm thì hành động một lần và tính là tất cả cùng gọi.
+V không cần xác nhận lần hai vì thiếu máu là phía tốn kém. Trong 28 ngày đầu vận hành, tín hiệu chỉ báo người vì chưa đủ dự báo thật để so. Nhiều tín hiệu được phép hành động cùng đêm thì hành động một lần và tính là tất cả cùng gọi. Riêng trường hợp (c) dưới đây chỉ tính là V gọi.
 
 ### 1.2 Từ tín hiệu đến hành động
 
@@ -26,7 +26,7 @@ V không cần xác nhận lần hai vì thiếu máu là phía tốn kém. Tron
    - (b) cập nhật do tín hiệu đã dùng mà vẫn sai: V mở lại trong 28 ngày đầu của bản mới, hoặc đủ 28 ngày mà *sai số cao*. Xét một lần, không cần xác nhận;
    - (c) V mở khi cổng chưa so được: so ngay đêm đó.
 3. **Cổng chưa so được** khi bản đang dùng dưới 42 ngày tuổi (28 ngày để so, 14 ngày mới để học, tức mỗi thứ hai lần). Đó không phải là "không qua". K và T không làm gì, tuần sau xem lại; V theo (c).
-4. **Cách so.** Trên 28 ngày gần nhất, theo khoảng người dùng thấy. Mô hình đang dùng được chấm bằng *chính dự báo đã phát hành*. Sáu mô hình kia cập nhật mỗi 90 ngày theo cách của loại mình, lần cuối là trước 28 ngày ấy, khoảng chỉnh bằng sai số của chính chúng. Mô hình tốt nhất trong sáu, nếu thấp hơn hẳn, được học đến hết T−1 và chạy song song.
+4. **Cách so.** Trên 28 ngày gần nhất, theo khoảng người dùng thấy. Mô hình đang dùng được chấm bằng *chính dự báo đã phát hành*. Sáu mô hình kia học từ đầu mỗi 90 ngày, kể cả mô hình cây, lần cuối là trước 28 ngày ấy. Khoảng của chúng được chỉnh bằng sai số của chính chúng: 56 sai số gần nhất với ngày mai, tối đa 365 với kỳ 7 và 30 ngày. Mô hình tốt nhất trong sáu, nếu thấp hơn hẳn, được học từ đầu đến hết T−1 và chạy song song.
 5. **Chạy song song** 28 ngày, hai bản đều không học thêm. Bản mới thấp hơn hẳn thì thay, không thì bỏ.
 
 ### 1.3 Nghỉ, chờ và lịch
@@ -39,17 +39,17 @@ V không cần xác nhận lần hai vì thiếu máu là phía tốn kém. Tron
 
 ### 1.4 Kỳ 7 và 30 ngày
 
-Chỉ chung tiếng chuông: đêm mà tín hiệu của ngày mai dẫn đến hành động, mỗi tầm nhận một yêu cầu cập nhật, rồi tự qua cổng, tự so, tự chạy thử theo luật trên. Khác ở ba điểm:
+Chỉ chung tiếng chuông: đêm mà tín hiệu của ngày mai dẫn đến hành động, mỗi tầm nhận một yêu cầu cập nhật, rồi tự qua cổng, tự so, tự chạy thử theo luật trên. V mở lại trong lúc theo dõi là chuông mới; kết luận "đủ 28 ngày mà sai số cao" thì không, vì đó vẫn là chuyện của chuông cũ. Khác ở ba điểm:
 
-- **Mở lượt so** khi bản cập nhật do tín hiệu không qua cổng của tầm đó, hoặc 28 kỳ đầu của bản mới có sai số cao. Hai lượt so cách nhau ít nhất 28 kỳ. Sai số riêng của tầm đó tăng thì chỉ báo người.
+- **Mở lượt so** khi bản cập nhật do tín hiệu không qua cổng của tầm đó, hoặc 28 kỳ đầu của bản mới có sai số cao. Hai lượt so cách nhau ít nhất 28 kỳ mới kết thúc, tức 28 đêm ở mọi tầm. Sai số riêng của tầm đó tăng thì chỉ báo người.
 - **Đếm kỳ đã kết thúc.** Cổng, theo dõi, so và chạy thử đều cần 28 kỳ, tức 27 + h ngày: 28, 34, 57. Không bản nào được học nhãn của kỳ chưa kết thúc trước kỳ đầu tiên đem so. Cổng so được khi bản đang dùng đủ 41 + h ngày tuổi: 42, 48, 71.
-- **Yêu cầu chưa làm được thì chờ** như lịch, kể cả khi do V.
+- **Yêu cầu chưa làm được thì chờ** như lịch, kể cả khi do V. Chưa làm được gồm: cổng chưa so được, đang theo dõi, đang chạy thử, hoặc chưa đủ 28 kỳ từ lượt so trước. Mỗi tầm giữ một yêu cầu, gồm ngày sớm nhất và mọi tín hiệu đã gọi; bỏ yêu cầu khi có bản mới vào dùng sau ngày đó. Chuông của chính đêm bản mới vào dùng được tính là yêu cầu mới. Bước xử lý bị lỗi thì yêu cầu vẫn còn.
 
 28 kỳ của tầm 30 ngày chồng lên nhau, chỉ chứa khoảng hai kỳ độc lập. Khóa luận phải nói rõ đây là bằng chứng yếu.
 
 ### 1.5 Các con số
 
-Giữ nguyên 7/28, 28, 14, 56, 84, 90, 112, p 0,02, chênh lệch 0 %. Chỉ thay một luật: tỷ lệ 1,1 (ngày mai) và 1,25 (7, 30 ngày) nhường chỗ cho *sai số cao* ở trên, vốn là mức cảnh báo đang hiện cho người, để cả hệ thống có một nghĩa duy nhất. Trên nhiễu mô phỏng không có thay đổi nào, mức 1,1 báo nhầm ít nhất một lần ở khoảng 90 % số năm, mức mới ở 55–65 %. Tín hiệu nào cũng có thể nhầm, nên không tín hiệu nào được tự thay mô hình.
+Giữ nguyên 7/28, 28, 14, 56, 84, 90, 112, p 0,02, chênh lệch 0 %. Chỉ thay một luật: tỷ lệ 1,1 (ngày mai) và 1,25 (7, 30 ngày) nhường chỗ cho *sai số cao* ở trên, vốn là mức cảnh báo đang hiện cho người, để cả hệ thống có một nghĩa duy nhất. Tỷ lệ báo nhầm được đo ở điểm 9 của mục 4, trên cả vòng đời chứ không chỉ trên tín hiệu. Tín hiệu nào cũng có thể nhầm, nên không tín hiệu nào được tự thay mô hình.
 
 ## 2. Năm mức, áp dụng cho cả ba tầm
 
@@ -71,7 +71,7 @@ Thước đo chính: pinball trên khoảng người dùng thấy, theo túi m�
 
 ### 3.1 Tiểu cầu, 2018 và 2019
 
-Phát lại từng năm từ kho trống, năm mức, ba tầm; bỏ kỳ chưa kết thúc trong năm hoặc chứa ngày 01/03/2019. **14 phép chính**, gộp hai năm: S2–S1, B–S2, C–B, C–S1 ở mỗi tầm; và mô hình riêng ở mức S2 so với trung bình cùng thứ tám tuần (khoảng từ tối đa 365 sai số đã biết) ở kỳ 7 và 30 ngày. Khối 14, 28 và 60 ngày cho ba tầm, ít nhất gấp đôi độ dài kỳ vì các kỳ chồng nhau. S1–A lấy từ phép đưa lỗi đã có. Phụ, không dùng chữ "rõ": từng năm, MAE, độ phủ, độ rộng, tỷ lệ vượt cận trên, số lần của mỗi tín hiệu và hành động.
+Phát lại từng năm từ kho trống, bốn mức S1, S2, B, C (A trùng S1 khi số liệu đúng, điểm 10), ba tầm; bỏ kỳ chưa kết thúc trong năm hoặc chứa ngày 01/03/2019. **14 phép chính**, gộp hai năm: S2–S1, B–S2, C–B, C–S1 ở mỗi tầm; và mô hình riêng ở mức S2 so với trung bình cùng thứ tám tuần (khoảng từ tối đa 365 sai số đã biết) ở kỳ 7 và 30 ngày. Khối 14, 28 và 60 ngày cho ba tầm, ít nhất gấp đôi độ dài kỳ vì các kỳ chồng nhau. S1–A lấy từ phép đưa lỗi đã có. Phụ, không dùng chữ "rõ": từng năm, MAE, độ phủ, độ rộng, tỷ lệ vượt cận trên, số lần của mỗi tín hiệu và hành động.
 
 | Kết quả | Câu được viết |
 |---|---|
@@ -112,14 +112,14 @@ Cùng 14 phép và cách tính, Holm riêng; giai đoạn chấm được ghi v�
 7. Kỳ 7 và 30 ngày đếm đúng số ngày ở 1.4. Đổi số của ngày chưa đến không đổi quyết định nào.
 8. Bằng điểm thì giữ bản cũ ở cả cổng, lượt so và chạy thử.
 9. Ít nhất 20 năm giả lập không có thay đổi: có số lần báo nhầm, so và thay nhầm mỗi năm để ghi vào khóa luận.
-10. Năm mức chạy ba tầm chỉ bằng đổi cấu hình. Trên số đúng: A trùng S1, S1 và S2 trùng trung vị, B trùng C đến hành động đầu tiên do tín hiệu.
+10. Năm mức chạy ba tầm chỉ bằng đổi cấu hình. Trên số đúng: A trùng S1, S1 và S2 trùng ba phân vị gốc ở cả ba tầm, B trùng C đến hành động đầu tiên do tín hiệu.
 11. Mô hình khởi đầu giống nhau ở mọi mức, không đổi khi xóa mọi số từ ngày vận hành.
 12. Thiếu số hoặc số bất thường: không có dự báo mới; trang nói ngày nào, cần làm gì; trả lời xong thì cả ba tầm chạy tiếp.
 13. Quá giờ chưa có dự báo: trang báo rõ, dự báo cũ không trông như của ngày mai.
 14. Mô hình 7 hoặc 30 ngày lỗi: dự báo ngày mai vẫn ra, tổng thay thế ghi là tạm tính.
 15. Cập nhật, so hoặc chạy thử lỗi: bản đang dùng vẫn dự báo đêm đó, lỗi được ghi.
 16. Nhiều ngày vượt cận trên: người trực thấy cảnh báo dễ hiểu ở mọi mức, kể cả lúc hệ thống đang nghỉ hoặc chạy thử.
-17. Đã so mà không có mô hình tốt hơn: trang nói vấn đề vẫn còn và ngày sớm nhất xét lại.
+17. Đã so mà không có mô hình tốt hơn: trang nói vấn đề vẫn còn và ngày sớm nhất mà một tín hiệu đang mở được phép hành động lại. Không hiện ngày đã qua. Kỳ 7 và 30 ngày nói thêm là còn chờ tín hiệu của ngày mai.
 18. Mỗi lần thay xem được tín hiệu, nguyên nhân, điểm hai bản và ngày trên một màn hình.
 19. Tạm dừng và quay lui dùng được cho từng tầm; sau quay lui hệ thống không tự đổi lại.
 20. Sửa số của ngày cũ: dự báo đã phát hành giữ nguyên, tín hiệu tính theo số mới, mô hình cây từng học số sai thì học lại từ đầu.
@@ -139,3 +139,18 @@ Cùng 14 phép và cách tính, Holm riêng; giai đoạn chấm được ghi v�
 | 28 kỳ cho tầm 30 ngày | Giữ; 28 kỳ độc lập cần hơn hai năm | Có nhiều năm số liệu hơn |
 | B có qua cổng | Có, để C–B chỉ đo phần tự phát hiện và đổi mô hình | Không đổi |
 | Báo nhầm có thể gây thay thừa | Chấp nhận vì phải thắng thêm 28 ngày mới; nêu số lần | Hơn một lần mỗi năm thì nêu là nhược điểm, không chỉnh ngưỡng theo 2018, 2019 |
+
+## 6. Làm rõ trước khi chạy
+
+Ghi ngày 31/12/2026, sau khi đọc code và chạy kiểm thử trên dữ liệu giả lập. Lúc này chưa có kết quả nào của các luật trên với dữ liệu thật ở mục 3. Không ngưỡng nào thay đổi.
+
+| Làm rõ | Lý do |
+|---|---|
+| Sáu mô hình được so và bản chạy thử học từ đầu, kể cả mô hình cây (1.2) | Mô hình không được dùng thì không có cây cũ để giữ |
+| Sai số của tín hiệu tính theo nhu cầu và mức nền biết được đến đêm nay (1) | Sửa một số sai thì cũng sửa mức nền mà nó làm lệch. Dự báo đã phát hành và mức so sánh lúc khởi động giữ nguyên |
+| Khoảng của sáu mô hình dùng 56 hoặc tối đa 365 sai số (1.2) | Cùng cách với bản đang dùng của tầm đó |
+| Mức A không chạy riêng; S1 vẫn chạy thật (3.1) | A và S1 cho cùng dự báo khi số liệu đúng. Tổng 7 và 30 ngày trên trang được làm tròn và ràng buộc với dự báo ngày mai sau khi chỉnh khoảng, nên không suy S1 từ S2 |
+| Bỏ hai con số về tỷ lệ báo nhầm ở 1.5 | Chúng đến từ một mô phỏng nhanh không được lưu. Số trong khóa luận chỉ lấy từ chương trình của điểm 9 |
+| Nghỉ đếm theo ngày lịch (1) | Trang phải nêu được một ngày cụ thể |
+| Trường hợp (c) chỉ tính là V gọi (1.1) | K và T chưa được làm gì đêm đó, nên K không phải nghỉ 84 ngày |
+| Yêu cầu của kỳ 7 và 30 ngày: gộp, chờ, bỏ và giữ khi lỗi (1.4) | Bản đầu chưa nói rõ, và một yêu cầu bị mất có thể để mô hình 30 ngày sai đến kỳ lịch sau |

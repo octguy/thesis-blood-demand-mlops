@@ -131,6 +131,7 @@ def rollback(ctx: Context, *, reason: str, operator: str, horizon: str = "") -> 
             "challenger_cal_scores": [],
             "shadow_start": None,
             "shadow_scores": [],
+            **({"life": {**state["life"], "version": version, "in_use_since": str(effective.date()), "watch": None, **({"now": {**now, "trial": None}} if (now := state["life"].get("now")) else {})}} if state.get("life") else {}),
             "automation_paused": {
                 "since": str(effective.date()), "reason": f"quay về v{version}: {reason}", "operator": operator,
             },

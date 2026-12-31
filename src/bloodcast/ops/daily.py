@@ -65,7 +65,7 @@ from .lineage import Decisions, service_periods
 from .monitor import PSI, evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
-from .store import Store, _now, night_committed, reported_days
+from .store import Store, _now, issued_late, night_committed, reported_days
 
 
 @dataclass
@@ -1180,7 +1180,7 @@ def _run_day(ctx: Context, T) -> dict:
 
         step("score")
         fc = store.query(
-            "SELECT role, model_version, lower, forecast, upper, served_lower, served_upper "
+            "SELECT role, model_version, lower, forecast, upper, served_lower, served_upper, issued_at "
             "FROM forecasts WHERE target_date=?",
             (str(y_day.date()),),
         )
@@ -1252,8 +1252,10 @@ def _run_day(ctx: Context, T) -> dict:
             )
 
             ch = by_role.get("challenger")
-            if challenger and ch and ch["model_version"] == challenger:
-                if (ctx.ops.get("policy") or {}).get("life_cycle") and None not in (f["served_lower"], ch["served_lower"]):
+            cycle = bool((ctx.ops.get("policy") or {}).get("life_cycle"))
+            late = cycle and st.get("run_mode") == "live" and issued_late(f["issued_at"], str(y_day.date()))  # no evidence about either model
+            if challenger and ch and ch["model_version"] == challenger and not late:
+                if cycle and None not in (f["served_lower"], ch["served_lower"]):
                     shadow_scores.append(tuple(scorer.day([r["served_lower"], r["forecast"], r["served_upper"]], y_day) for r in (f, ch)))
                 else:
                     shadow_scores.append(
@@ -1455,6 +1457,8 @@ def _run_day(ctx: Context, T) -> dict:
         night_log.error("%s: the trial of version %s ends, it gives no valid forecast (%s)", T.date(), challenger, broken)
         challenger = challenger_spec = shadow_start = None
         shadow_scores, cal_state["challenger"] = [], (None, [])
+        if (life := store.get_state().get("life")) and life.get("now"):
+            store.set_state({"life": {**life, "now": {**life["now"], "trial": None}}})
     out, used_calibration, lineage = {}, {}, Decisions(store)
     sample_rate = evidence.trace_policy(ctx.ops)[0]
 

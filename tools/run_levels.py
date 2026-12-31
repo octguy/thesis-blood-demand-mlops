@@ -2,13 +2,15 @@
 
     PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source platelets --file CSV
     PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source changed --file RAW
+    PYTHONPATH=src:tools python tools/run_levels.py prepare HOME --source private --file configs/hospital_NAME.yaml
     PYTHONPATH=src:tools python tools/run_levels.py run HOME/2019-C
 
 Everything comes from configs/public/ops_zenodo_auto2019.yaml: a level changes `policy.level` and nothing else. A is not
 run: with data that is right it makes the forecasts of S1. tools/compare_levels.py reads what these runs leave.
 `platelets` (Zenodo 14651033) runs 2018 and 2019, each from an empty store. `changed` runs 2018 to 2022 in one go on the bus and rail
 trips of Chicago and the electricity demand of Great Britain, prepared as in tools/run_changed_pattern_study.py, without weather.
-`run` goes on where it was stopped. What a person would be asked in such a replay is answered as in every replay of this project: an
+`private` reads the configuration of tools/run_private_policy.py for a table of the hospital, with the models that its Dev chose before the first
+day of operation; HOME must lie under data/private_reports/. `run` goes on where it was stopped. What a person would be asked in such a replay is answered as in every replay of this project: an
 unusual total is what the published file says, so it is confirmed. A day without a number is unknown.
 """
 
@@ -27,6 +29,7 @@ import logging
 import time
 from pathlib import Path
 
+import pandas as pd
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +101,34 @@ def changed(home: Path, raw: Path, levels: list[str]) -> None:
             place(home, f"{name}-{level}", at(mine, level), {"source": source, "features": features})
 
 
+def private(home: Path, file: Path, levels: list[str]) -> None:
+    """The same system on a table of the hospital. Every number of the life cycle is the public one; models and predictors are those of its own Dev."""
+    from bloodcast import privacy
+    from bloodcast.hospital import PRODUCTS
+    from run_private_policy import MODEL_NAMES
+
+    given, ops = read(file), read(CONFIG)
+    privacy.check_output_dir(home, given["source"], str(file))
+    chosen, begins = read(Path(given["dev_from"]) / "selected.yaml"), pd.Timestamp(given["start"])
+    if pd.Timestamp(chosen["dev"]["end"]) >= begins or chosen["series"] != given["target_series"] or chosen["cadence_days"] != ops["policy"]["cadence_days"]:
+        raise SystemExit("Dev must be of this series, end before the first day of operation and have the cadence of the public configuration")
+    for name, spec in ops["policy"]["models"].items():
+        found = chosen["pool"][name]
+        spec |= {"columns": found["columns"], "params": {**spec["params"], **({"alpha_min": found["params"]["alpha"], "alpha_max": found["params"]["alpha"]} if "alpha_min" in spec["params"] else {}),
+                                                          **{k: v for k, v in found["params"].items() if k in spec["params"]}}}
+        if lost := set(found["params"]) - set(spec["params"]) - {"alpha"}:
+            raise SystemExit(f"{name}: no place for {sorted(lost)}")
+    del ops["source_nrows"]
+    pipeline = read(ROOT / ops["pipeline_config"])
+    product = given["source"]["product"]
+    ops |= {"target_series": given["target_series"], "registered_model": MODEL_NAMES[product], "store_name": product.lower(), "simulation": {"start": str(given["start"]), "end": str(given["end"])},
+            "initial_validation": {"start": str((begins - pd.Timedelta(days=112)).date()), "end": str((begins - pd.Timedelta(days=1)).date()), "refit_every_days": ops["policy"]["cadence_days"]},
+            "display": {"series_label": PRODUCTS[product], "unit": "túi", "counts": "Số túi đã cấp phát mỗi ngày.", "data_source": "Bảng tổng theo ngày của bệnh viện"}}
+    features = {**pipeline["features"], "holidays_file": str(Path(given["holidays_file"]).resolve())}
+    for level in levels:
+        place(home, level, at(ops, level), {"source": given["source"], "features": features})
+
+
 def run(folder: Path, until: str | None) -> None:
     """Every night that is still missing."""
     from bloodcast import flows
@@ -129,7 +160,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="what", required=True)
     p = sub.add_parser("prepare")
     p.add_argument("home", type=Path)
-    p.add_argument("--source", choices=("platelets", "changed"), required=True)
+    p.add_argument("--source", choices=("platelets", "changed", "private"), required=True)
     p.add_argument("--file", type=Path, required=True)
     p.add_argument("--levels", nargs="+", default=["S1", "S2", "B", "C"], choices=("A", "S1", "S2", "B", "C"))
     r = sub.add_parser("run")
@@ -139,7 +170,7 @@ def main() -> None:
     if a.what == "run":
         run(a.folder.resolve(), a.until)
     else:
-        {"platelets": platelets, "changed": changed}[a.source](a.home.resolve(), a.file, a.levels)
+        {"platelets": platelets, "changed": changed, "private": private}[a.source](a.home.resolve(), a.file, a.levels)
 
 
 if __name__ == "__main__":

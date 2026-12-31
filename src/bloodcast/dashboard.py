@@ -517,11 +517,14 @@ def _life(life: dict) -> str:
     for g in life.get("still_open") or []:
         named = (look.get("strongest") or {}).get(g)
         found.append({"upper_misses": "nhiều ngày dùng vượt mức cao", "error_rise": "sai số cao hơn bình thường"}.get(g) or f"sai số còn phụ thuộc vào {rule_words(g, 1)}" + (f" ({rule_words(named, 1)})" if named else ""))
-    said = f'Hệ thống nhận thấy: {"; ".join(found)}. ' if found else "Hệ thống không thấy dấu hiệu bất thường nào ở dự báo ngày mai. "
+    said = (f'Hệ thống nhận thấy: {"; ".join(found)}. ' if found else "Cảnh báo vượt mức cao còn mở vì tính cả những ngày do mô hình trước dự báo. Mô hình đang dùng chưa có dấu hiệu bất thường. " if life.get("alert")
+            else "Hệ thống không thấy dấu hiệu bất thường nào ở dự báo ngày mai. ")
+    if trial := life.get("trial"):
+        return said + f'{MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử bên cạnh mô hình đang dùng từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["nights"]} ngày.'
     if watch := life.get("watch"):
         return said + f'Mô hình đã được cập nhật ngày {pd.Timestamp(watch["since"]):%d/%m/%Y} và đang được theo dõi.'
     if found and life.get("again"):
-        return said + f'Đã so các mô hình nhưng chưa có mô hình nào tốt hơn, nên vấn đề vẫn còn. Sớm nhất {pd.Timestamp(life["again"]):%d/%m/%Y} hệ thống xét lại. Nên kiểm tra thêm trước khi dùng con số.'
+        return said + f'Vấn đề chưa được giải quyết. Sớm nhất {pd.Timestamp(life["again"]):%d/%m/%Y} hệ thống xét lại. Nên kiểm tra thêm trước khi dùng con số.'
     return said
 
 
@@ -539,7 +542,7 @@ def _models(plan: dict) -> None:
             if trial := period.get("trial"):
                 st.caption(f'Kỳ {days} ngày: {MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["periods"]} kỳ.')
             if period.get("error_ratio", 0) > 1:
-                st.caption(f"Kỳ {days} ngày: sai số gần đây cao hơn mọi giai đoạn trước khi vận hành." + (f' Hệ thống chưa tìm được mô hình tốt hơn, sớm nhất {pd.Timestamp(period["again"]):%d/%m/%Y} mới xét lại.' if period.get("again") else ""))
+                st.caption(f"Kỳ {days} ngày: sai số gần đây cao hơn mọi giai đoạn trước khi vận hành." + (" Hệ thống đang chờ đủ số kỳ đã kết thúc để xét lại mô hình này." if period.get("waiting") else ""))
 
 
 def _monthly(snap: dict, target: pd.Timestamp) -> None:
