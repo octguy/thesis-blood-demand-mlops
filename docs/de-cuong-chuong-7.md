@@ -1,6 +1,6 @@
 # Đề cương Chương 7: hệ thống thích nghi được gì, không được gì
 
-**Bản đề xuất ngày 31/12/2026.** Chương 7 hiện sắp theo từng thí nghiệm. Bản này sắp theo điều người đọc muốn biết. Các thí nghiệm giữ nguyên, chỉ đổi chỗ.
+**Bản nháp đã viết theo đề cương này ngày 31/12/2026 (`report/chuong/7-thuc-nghiem.tex`).** Chương 7 hiện sắp theo từng thí nghiệm. Bản này sắp theo điều người đọc muốn biết. Các thí nghiệm giữ nguyên, chỉ đổi chỗ.
 Số liệu của mức B, C và ba tầm dự báo lấy từ các lượt chạy mới; phần khác dùng lại.
 
 **Câu nối cả chương:** một hệ thống thích nghi bằng nhiều lớp, từ rẻ đến đắt. Mỗi lớp chữa được một loại thay đổi, có cái giá riêng, và có loại thay đổi không lớp nào thấy được.

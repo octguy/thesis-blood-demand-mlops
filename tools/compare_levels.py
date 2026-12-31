@@ -225,7 +225,7 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
     """The 12 main comparisons on demand that changed: level C against four others on three series, tomorrow only. The rest is described."""
     old = pd.read_csv(daily, parse_dates=["date"]).set_index(["series", "way", "date"])["pinball"]
     ways = {"M-year, adjusted": "chosen every year", "quarterly choice, adjusted": "chosen every quarter", "4 same weekdays": "4 same weekdays"}
-    main, scores, acts, starts, work, speed, months, weeks, parts = [], [], [], [], [], [], [], [], {"2018-2022": slice("2018", "2022"), "2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022"), **{str(k): slice(str(k), str(k)) for k in range(2018, 2023)}}
+    main, scores, acts, starts, work, speed, months, weeks, by_week, parts = [], [], [], [], [], [], [], [], [], {"2018-2022": slice("2018", "2022"), "2018-2019": slice("2018", "2019"), "2020-2022": slice("2020", "2022"), **{str(k): slice(str(k), str(k)) for k in range(2018, 2023)}}
     for name in ("cta_bus", "cta_rail", "gb_power"):
         y = pd.read_csv(home / "data" / f"{name}.csv", index_col="date", parse_dates=True)["total"]
         scale, runs = 100 / 65.33, {level: read(home / f"{name}-{level}") for level in LEVELS}
@@ -242,6 +242,8 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
                 assert len(common) == 1826
                 for way, said in ways.items():
                     made[said] = pd.DataFrame({"pinball": old[name, way]})
+                by_week.append(pd.DataFrame({way: t["pinball"] * scale for way, t in made.items()}).loc["2020-01-06":"2020-12-27"].groupby(pd.Grouper(freq="W")).mean().assign(demand=y.loc["2020-01-06":"2020-12-27"].groupby(pd.Grouper(freq="W")).mean() * scale)
+                               .rename_axis("week_until").reset_index().assign(series=name))
                 weeks += first_weeks(name, made, CHANGED[name])
                 months.append(pd.DataFrame({way: t["pinball"] * scale for way, t in made.items()}).loc["2020":"2021"].groupby(pd.Grouper(freq="MS")).mean().rename_axis("month").reset_index().assign(series=name))
                 again = (old[name, "S2"] - made["S2"]["pinball"]).abs().max()
@@ -257,7 +259,7 @@ def changed(home: Path, daily: Path) -> dict[str, pd.DataFrame]:
             starts += first_models(f"{name}-{level}", runs[level])
     main = holm(pd.DataFrame(main))
     assert len(main) == 12
-    return {"changed_main": main, "changed_scores": pd.DataFrame(scores), "changed_activity": pd.DataFrame(acts), "changed_workload": pd.DataFrame(work), "changed_adaptation": pd.DataFrame(speed), "changed_months": pd.concat(months), "changed_first_weeks": pd.DataFrame(weeks), "changed_first_models": pd.DataFrame(starts)}
+    return {"changed_main": main, "changed_scores": pd.DataFrame(scores), "changed_activity": pd.DataFrame(acts), "changed_workload": pd.DataFrame(work), "changed_adaptation": pd.DataFrame(speed), "changed_months": pd.concat(months), "changed_first_weeks": pd.DataFrame(weeks), "changed_weeks_2020": pd.concat(by_week), "changed_first_models": pd.DataFrame(starts)}
 
 
 def platelets(csv: Path) -> pd.Series:
