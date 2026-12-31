@@ -174,7 +174,7 @@ def test_the_three_forecasts_agree_and_use_no_later_day(system):
 
 
 def test_the_models_for_longer_periods_go_on_after_a_restart_and_have_their_own_versions(system):
-    ctx = system("restart", 20, cadence=15)
+    ctx = system("restart", 20, cadence=15, update_gate=None)
     nights(ctx, 10)
     again = load_context(ctx.path)
     again.defer_outcomes, again.data_version = True, ctx.data_version

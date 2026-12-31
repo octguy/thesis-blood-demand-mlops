@@ -8,6 +8,7 @@ exist.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,8 @@ ABOVE_ALERT, ERROR_ALERT = "upper_misses", "error_too_high"  # the rules of the 
 ENOUGH_DAYS = 7  # below this the page says "only N days so far" under the mean error
 INSIDE, ABOVE, BELOW = "inside", "above", "below"
 DAY = pd.Timedelta(days=1)
+GRACE = pd.Timedelta(hours=1)  # after the daily time of the night, before the page says that its forecast is missing
+MOST_FILLED = 3  # of the last 7 days: with more of them filled in, the forecast rests on stand-ins and there is no conclusion
 
 
 @dataclass(frozen=True)
@@ -65,7 +68,9 @@ class Day:
 class Reliability:
     """None: there is no such number, and the page says so."""
     conclusion: str
-    missing: str | None = None  # what is not there: "forecast" or "yesterday"; said next to an open warning too
+    missing: str | None = None  # what is not there: "forecast", "week" or "yesterday"; said next to an open warning too
+    known_week: int | None = None  # days with a number among the 7 before the forecast day
+    late_forecasts: int = 0  # forecasts made after their day had begun: in no error and no count here
     warnings: tuple[str, ...] = ()  # why the forecast has to be checked
     target: pd.Timestamp | None = None
     forecast: float | None = None
@@ -184,7 +189,7 @@ def extra_error(ours: pd.Series, average: pd.Series, boot: dict) -> tuple[float,
     return float(low), float(high)
 
 
-def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=None, alerts=(), system_counts=False, interval=False, error_watched=True) -> Reliability:
+def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=None, alerts=(), system_counts=False, interval=False, error_watched=True, overdue=False) -> Reliability:
     """What the page shows. rows: one row per served day (date, actual, forecast, lower, upper, served_lower, served_upper), also
     those without a number: before the first served day nothing is missing. An open warning is said whatever else is not there.
     "No warning" is said only once the rules of the system have been looked at, which needs a full window of scored days: the
@@ -193,7 +198,8 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     for tomorrow, and there is no conclusion. alerts: the rules of the system that were open when this forecast was made.
     system_counts: the system has its own level for days above the range, so its alert is the first reason; else the page counts
     by its own settings. error_watched: the system has an alert for a high error; without one nobody can say that there is no
-    warning about the error, so nothing is said. interval: always work out `extra`, not only when it is needed for the conclusion."""
+    warning about the error, so nothing is said. interval: always work out `extra`, not only when it is needed for the conclusion.
+    overdue: the night that makes the forecast for tomorrow should have ended by now (`overdue`)."""
     if not latest:
         return Reliability(NONE, "forecast")
     target = pd.Timestamp(latest["target_date"]).normalize()
@@ -201,19 +207,28 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     shown = {"target": target, "forecast": float(latest["forecast"]), "lower": lower, "upper": upper}
     if not np.isfinite([shown["forecast"], lower, upper]).all():
         return Reliability(NONE, "forecast")
-    late = today is not None and target < pd.Timestamp(today).normalize()  # good until the end of the day it is for
+    # Good until the end of the day it is for, or until the next one should have been there.
+    late = today is not None and (target < pd.Timestamp(today).normalize() or (overdue and target <= pd.Timestamp(today).normalize()))
 
     scored = pd.DataFrame(columns=["actual", "forecast"]) if rows is None or not len(rows) else rows.assign(date=pd.to_datetime(rows["date"])).set_index("date").sort_index()
     scored = scored[scored.index < target] if len(scored) else scored
     began = scored.index.min() if len(scored) else pd.NaT  # NaT, before nothing: the first day of operation
     scored = scored.reindex(columns=scored.columns.union(["actual"]))
+    served = int(min((target - began) / DAY, 7)) if began < target else 0
+    known = int(pd.to_numeric(scored["actual"]).reindex(pd.date_range(end=target - DAY, periods=served)).notna().sum())
+    if "issued_late" in scored:  # the number of such a day is real and stays in the averages of the demand; its forecast helped nobody
+        out = scored["issued_late"].fillna(False).astype(bool)
+        shown["late_forecasts"] = int(out.sum())
+        scored = scored.assign(forecast=pd.to_numeric(scored["forecast"]).mask(out))
+    demand_known = pd.to_numeric(scored["actual"]).dropna()
     scored = scored.assign(actual=pd.to_numeric(scored["actual"]), forecast=pd.to_numeric(scored["forecast"])).dropna(subset=["actual", "forecast"])
-    missing = "forecast" if late else "yesterday" if began < target and target - DAY not in scored.index else None
+    shown["known_week"] = known if served == 7 else None
+    missing = "forecast" if late else "week" if served == 7 and known < 7 - MOST_FILLED else "yesterday" if began < target and target - DAY not in scored.index else None
     if not len(scored):
         return Reliability(NONE if late else FEW, missing, **shown)
 
     n = rules.plain_average_days
-    demand = scored["actual"].reindex(pd.date_range(min(scored.index[0], target - 2 * n * DAY), target))
+    demand = demand_known.reindex(pd.date_range(min(scored.index[0], target - 2 * n * DAY), target))
     average = demand.rolling(n, min_periods=n).mean().shift(1)  # of the 7 days before each day
 
     monday = last_monday(target)
@@ -250,11 +265,19 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     return Reliability(conclusion, missing, warnings=warnings, **shown)
 
 
+def overdue(state: dict, now) -> bool:
+    """Should the forecast for tomorrow be there by now? Only for a live system with a daily time; GRACE lets the night end."""
+    cron = re.fullmatch(r"([0-5]?\d)\s+([01]?\d|2[0-3])\s+\*\s+\*\s+\*", ((state.get("schedule") or {}).get("cron") or "").strip())
+    if now is None or state.get("run_mode") != "live" or not cron:
+        return False
+    return pd.Timestamp(now) >= pd.Timestamp(now).normalize() + pd.Timedelta(hours=int(cron[2]), minutes=int(cron[1])) + GRACE
+
+
 def assess_snapshot(snap: dict, rules: Rules, today=None, interval=False) -> Reliability:
     """The same for a snapshot of the API or a recorded day: both carry the alerts that were open for the forecast shown."""
     state = snap.get("state") or {}
     return assess(pd.DataFrame([*(snap.get("monitoring") or []), *(snap.get("unscored") or [])]), snap.get("latest"), rules, today, interval=interval,
-                  alerts={rule for rule, _ in state.get("active_alerts") or []}, system_counts=system_counts(state.get("policy")), error_watched=error_watched(state))
+                  alerts={rule for rule, _ in state.get("active_alerts") or []}, system_counts=system_counts(state.get("policy")), error_watched=error_watched(state), overdue=overdue(state, today))
 
 
 def system_counts(policy: dict | None) -> bool:

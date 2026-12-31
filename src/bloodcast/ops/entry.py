@@ -173,7 +173,9 @@ class Desk:
         self.allowed_gaps = received.allowed_gaps(ops, self.pipeline)
         self.schedule = state.get("schedule") or {}
         self.release = state.get("release") or {}
-        self.accepted = (state.get("releases") or [{}])[-1].get("accepted") or {}
+        self.releases = state.get("releases") or [{}]
+        self.accepted = self.releases[-1].get("accepted") or {}
+        self.accepted_now = state.get("last_run_day")
 
     def entries(self, log) -> tuple[dict, pd.Timestamp | None]:
         """The last entry of every day, and the night that has already read its data, if its forecast is not out yet."""
@@ -257,6 +259,19 @@ class Desk:
                 out.append((day, why, _key(log, by, [(day, value, received.CONFIRMED, value)], [why])))
         return out
 
+    def differing(self, log) -> list[tuple[pd.Timestamp, tuple, tuple]]:
+        """(day, what was entered, what the source says now) where the source has a number that nobody has seen beside the entry: it
+        came, or was changed, after somebody entered the day or marked it unknown. The entry stands until a person chooses."""
+        source, entries, out = self.cells({}), received.latest_entries(log), []
+        for text, entered in entries.items():
+            now = source.get(day := pd.Timestamp(text), (None, None))
+            if None in now or now == entered:
+                continue
+            seen = log.execute("SELECT old_emergency, old_regular FROM entries WHERE day = ?", (text,)).fetchall()
+            if now not in {tuple(pair) for pair in seen}:
+                out.append((day, entered, now))
+        return sorted(out)
+
     def cells(self, entries: dict) -> dict[pd.Timestamp, tuple]:
         """Emergency and regular units of every row up to today, None where the row has no number."""
         header, rows = received.merged(self.source, entries)
@@ -296,7 +311,8 @@ class Desk:
     def awaiting_release(self, entries: dict, content: bytes | None = None) -> list[str]:
         """A past day still differs from the received version and has not been released (flows._release_gate)."""
         past = self.used.keys() & entries.keys()
-        if not past or not self.release or development.enabled() or os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip():
+        note = os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip()
+        if not past or not self.release or development.enabled() or (note and not received.note_spent(self.releases, note, self.accepted_now)):
             return []
         content = content or self.file(entries)
         if (self.accepted.get("past") and self.accepted.get("last_run_day") == (str(self.issued.date()) if self.issued is not None else None)
@@ -563,6 +579,22 @@ def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None, e
             "message": f"Đã xác nhận {_vn(day)}: {_said(value)}. Có hiệu lực từ dự báo {_vn(row['used_from'])}."}
 
 
+def settle(config: str | Path, day, use: str, *, by: str) -> dict:
+    """Choose between what was entered for a day and what the source says now: `use` is "source" or "entered"."""
+    by, day = _name(by), pd.to_datetime(day, errors="coerce")
+    if pd.isna(day) or use not in ("source", "entered"):
+        raise Refused("Chọn một ngày, và chọn dùng số của nguồn hay giữ số đã nhập.")
+    with _saving(config) as (desk, log):
+        found = next(((old, new) for d, old, new in desk.differing(log) if d == day), None)
+        if found is None:
+            raise Refused(f"{_vn(day)}: số của nguồn và số đã nhập không còn khác nhau, hoặc đã có người chọn.")
+        entered, now = found
+        entries, reading = desk.entries(log)
+        value = now if use == "source" else entered
+        after = {**entries, str(day.date()): value}
+        return _write(desk, log, after, desk.file(after), reading, [(day, value, "source" if use == "source" and None not in entered else "", now if use == "entered" else entered, use == "source")], by)
+
+
 def history(config: str | Path, limit: int = 30) -> list[dict]:
     desk = Desk(config)
     with received.log_for(desk.store) as log:
@@ -602,6 +634,11 @@ def main(argv: list[str] | None = None) -> int:
     right.add_argument("--day", required=True, help="YYYY-MM-DD")
     right.add_argument("--by", required=True)
     right.add_argument("--confirm", default="", metavar="KEY", help="the key shown with the value; without it the value is shown")
+    choose = sub.add_parser("settle", help="the source has another number than the one entered: choose")
+    choose.add_argument("--config", required=True)
+    choose.add_argument("--day", required=True, help="YYYY-MM-DD")
+    choose.add_argument("--use", required=True, choices=["source", "entered"])
+    choose.add_argument("--by", required=True)
     sub.add_parser("history").add_argument("--config", required=True)
     sub.add_parser("password").add_argument("name")
     args = parser.parse_args(argv)
@@ -611,6 +648,8 @@ def main(argv: list[str] | None = None) -> int:
                        reason=args.reason, confirmed=args.confirm)["message"])
         elif args.command == "confirm":
             print(confirm(args.config, args.day, by=args.by, confirmed=args.confirm)["message"])
+        elif args.command == "settle":
+            print(settle(args.config, args.day, args.use, by=args.by)["message"])
         elif args.command == "history":
             for r in history(args.config):
                 print(r)

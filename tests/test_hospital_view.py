@@ -351,7 +351,7 @@ def definitions(app):
 
 def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
     app = show(scored(NORMAL))
-    assert [e.label for e in app.expander] == ["Xem theo tháng"]
+    assert [e.label for e in app.expander] == ["Dùng con số này thế nào?", "Xem theo tháng"]
     assert not any(word in str(app.markdown) for word in ("trung vị", "95%", "ngày so được"))
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     app = show(scored(NORMAL))

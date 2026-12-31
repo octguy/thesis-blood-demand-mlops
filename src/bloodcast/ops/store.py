@@ -39,7 +39,7 @@ import tarfile
 import tempfile
 import zipfile
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import database
@@ -465,6 +465,16 @@ def target_coverage(state: dict) -> float | None:
     return round(float(quantiles[-1]) - float(quantiles[0]), 4) if quantiles else None
 
 
+def issued_late(issued_at: str | None, target_date: str) -> bool:
+    """Was this forecast made after its day had begun in the hospital (UTC+7)? Only a live system can be late: a replay makes the
+    forecasts of a past year today. A row without a time says nothing."""
+    if not issued_at:
+        return False
+    made = datetime.fromisoformat(issued_at)
+    made = made if made.tzinfo else made.replace(tzinfo=UTC)
+    return made.astimezone(timezone(timedelta(hours=7))).strftime("%Y-%m-%d") >= str(target_date)[:10]
+
+
 def reported_days(store, days: int | None = None) -> list[dict]:
     """The error to report for each day, oldest first: the champion forecast that was issued against the latest value
     received for that day. `scored` says how the day got its value:
@@ -478,7 +488,7 @@ def reported_days(store, days: int | None = None) -> list[dict]:
         """SELECT f.target_date AS date, f.model_version, f.lower, f.forecast, f.upper, a.y AS actual,
                   ABS(f.forecast - a.y) AS abs_error, m.score, m.covered, m.rolling_score, m.rolling_coverage,
                   f.served_lower, f.served_upper, m.served_covered, m.served_rolling_coverage, m.recorded_at,
-                  m.actual AS first_actual,
+                  m.actual AS first_actual, f.issued_at,
                   CASE WHEN m.date IS NULL THEN 'late' WHEN m.actual <> a.y THEN 'corrected' ELSE 'on time' END AS scored
            FROM forecasts f JOIN actuals a ON a.date = f.target_date AND a.series = f.series
            LEFT JOIN monitoring m ON m.date = f.target_date

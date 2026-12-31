@@ -491,7 +491,7 @@ def answer(arguments: list[str]) -> int:
     from .ops import entry
 
     verb, *rest = arguments or ["--help"]
-    code = entry.main([verb, "--config", os.environ["OPS_CONFIG"], *rest] if verb in ("add", "confirm", "history") else ["--help"])
+    code = entry.main([verb, "--config", os.environ["OPS_CONFIG"], *rest] if verb in ("add", "confirm", "settle", "history") else ["--help"])
     if code == 0 and verb != "history":
         save()
     return code

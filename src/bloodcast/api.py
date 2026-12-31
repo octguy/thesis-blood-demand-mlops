@@ -33,7 +33,7 @@ from prometheus_client.core import GaugeMetricFamily
 
 from . import operations_page
 from .ops import database, received
-from .ops.store import SNAPSHOT_DAYS, Store, export_zip, has_table, reported_days, target_coverage
+from .ops.store import SNAPSHOT_DAYS, Store, export_zip, has_table, issued_late, reported_days, target_coverage
 
 app = FastAPI(
     title="bloodcast API",
@@ -462,6 +462,9 @@ def _issued_snapshot(path, sig_before, env: str, days: int) -> dict:
         )
         reported = reported_days(s)
         n_scored, mon = len(reported), reported[-days:]
+        if st.get("run_mode") == "live":
+            for row in mon:
+                row["issued_late"] = issued_late(row["issued_at"], row["date"])
         last_scored_date = reported[-1]["date"] if reported else None
 
         # A day without an observation still has an issued forecast for the monthly table.

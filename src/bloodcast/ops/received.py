@@ -345,6 +345,12 @@ def receive(source: dict, target: Path, before, night: bool = False, restart: bo
     partial.replace(target)
 
 
+def note_spent(releases: list[dict], note: str, last_run_day) -> bool:
+    """Has this release note already let a corrected past day through, on another evening? One approval is for one correction: the note
+    stays in the environment of the service, and would otherwise pass every later one unseen."""
+    return any(r.get("note") == note and r.get("accepted") and r["accepted"].get("last_run_day") != last_run_day for r in releases)
+
+
 def next_night(store_path: str | Path) -> pd.Timestamp | None:
     """The day of the next forecast. None before the store has been started."""
     if not database.exists(store_path):

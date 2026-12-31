@@ -158,6 +158,8 @@ def reason(seen: rel.Reliability) -> str:
     said = reasons(seen)
     if seen.missing == "yesterday":
         said.append(f"Chưa có số của hôm qua ({seen.target - rel.DAY:%d/%m})")
+    if seen.missing == "week":
+        said.append(f"Mới có số của {seen.known_week} trong 7 ngày gần nhất. Dự báo này dựa nhiều vào số tạm nên chưa đủ tin cậy")
     if seen.missing == "forecast":
         said.append("Chưa có dự báo cho ngày mai" + (f". Dự báo mới nhất là cho ngày {seen.target:%d/%m/%Y}" if seen.target is not None else ""))
     return "<br>".join(said)
@@ -475,6 +477,40 @@ def _longer(plan: dict, first: pd.Timestamp, days: int, recent: float | None) ->
             st.html(_day_by_day(plan["daily"][:days], first))
 
 
+def compared_with_stock(low: float, middle: float, high: float, stock: int) -> tuple[str, str]:
+    """What usable stock means beside the forecast: (kind, sentence). It says what to check, never how much to order."""
+    if stock >= high:
+        return "success", f"{stock} túi đủ cả khi nhu cầu lên mức cao ({high:.0f} túi)."
+    if stock >= middle:
+        return "info", f"{stock} túi đủ cho mức dự kiến ({middle:.0f} túi), nhưng thiếu {high - stock:.0f} túi nếu nhu cầu lên mức cao. Nên hỏi trước nguồn bổ sung."
+    if stock >= low:
+        return "warning", f"{stock} túi thấp hơn mức dự kiến {middle - stock:.0f} túi. Kiểm tra lại tồn kho và lịch hàng về, rồi báo người phụ trách."
+    return "error", f"{stock} túi thấp hơn cả mức thấp ({low:.0f} túi). Báo người phụ trách ngay."
+
+
+def _use(seen: rel.Reliability, plan: dict | None, days: int) -> None:
+    """What a person at the blood bank does with the number."""
+    period = plan["periods"][str(days)] if days > 1 else None
+    if period and "lower" not in period:
+        return
+    low, middle, high = (period["lower"], period["total"], period["upper"]) if period else (seen.lower, seen.bags, seen.upper)
+    with st.expander("Dùng con số này thế nào?", on_change="rerun") as panel:
+        if not panel.open:
+            return
+        stock = st.number_input("Số túi chắc chắn dùng được trong kỳ này", min_value=0, value=None, step=1, key=f"bc_stock_{days}",
+                                help="Tồn còn hạn, trừ số đã giữ cho người bệnh, cộng số chắc chắn sẽ về. Số này không được lưu.")
+        if stock is not None:
+            kind, said = compared_with_stock(low, middle, high, stock)
+            getattr(st, kind)(said)
+        st.caption("**Chọn mức nào để chuẩn bị?** Thiếu và thừa hại như nhau thì nhìn mức dự kiến. Thiếu một túi hại hơn nhiều so với thừa một túi thì nhìn mức cao: "
+                   "mức này ứng với việc coi thiếu một túi nặng khoảng gấp 9 lần thừa một túi. Khoa quyết định, hệ thống không đặt hàng.")
+        if days == 1 and seen.days:
+            short = [d.demand - d.forecast for d in seen.days if d.demand > d.forecast]
+            over = [d.forecast - d.demand for d in seen.days if d.demand < d.forecast]
+            st.caption(f"Trong {len(seen.days)} ngày gần nhất: {len(short)} ngày dùng nhiều hơn dự kiến, tổng {sum(short):.0f} túi; "
+                       f"{len(over)} ngày dùng ít hơn, tổng {sum(over):.0f} túi. Vượt cả mức cao: {seen.above} ngày.")
+
+
 def _models(plan: dict) -> None:
     """Which model answers which question, when it last learned, and why."""
     with st.expander("Mô hình đang dùng", on_change="rerun") as panel:
@@ -595,7 +631,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}", state.get("reference_mae"))
     tomorrow = today is None or seen.target == today.normalize() + rel.DAY
     label = "Dự báo cho ngày mai. " if tomorrow and snap.get("outlook") else ""
-    st.caption(label + "Không phải số lượng cần đặt hàng.")
+    st.caption(label + "Không phải số lượng cần đặt hàng." + (f" {counts}" if (counts := (state.get("display") or {}).get("counts")) else ""))
     if "review_actual" in snap:
         actual = snap["review_actual"]
         if actual is None:
@@ -603,6 +639,13 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         else:
             where = {rel.INSIDE: "trong", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}[str(rel.where(actual, seen.lower, seen.upper))]
             st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
+    if seen.missing == "forecast" and today is not None:
+        st.error(f"**Chưa có dự báo cho ngày mai ({today + rel.DAY:%d/%m/%Y}).** Lượt chạy tối nay chưa xong hoặc đã dừng. Báo người trực hệ thống, "
+                 f"và chuẩn bị theo quy trình thường ngày. Số dưới đây là của ngày {seen.target:%d/%m/%Y}.")
+    elif seen.missing == "week":
+        st.warning(f"**Không đủ dữ liệu.** Mới có số của {seen.known_week} trong 7 ngày gần nhất.")
+    if differs := state.get("source_differs"):
+        st.warning("Nguồn vừa có số khác với số đã nhập cho ngày " + ", ".join(f"{pd.Timestamp(d):%d/%m/%Y}" for d in differs[:5]) + ". Mở trang nhập số liệu để chọn số đúng.")
     if snap.get("pending_totals"):
         st.caption(f"Thẻ này dùng số liệu lúc lập dự báo ngày {seen.target:%d/%m/%Y}.")
     plan = snap.get("outlook")
@@ -618,6 +661,10 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         value = "ghi “Chưa biết”" if item["total"] is None else f"nhập {_bags(item['total'])}"
         st.write(f"**{pd.Timestamp(item['day']):%d/%m}** đã {value}, dùng từ dự báo ngày {pd.Timestamp(item['first_night']):%d/%m/%Y}.")
     _entry_link(env, product)
+    if seen.late_forecasts:
+        st.caption(f"{seen.late_forecasts} dự báo ra sau khi ngày đã bắt đầu nên không tính vào sai số ở trên.")
+    if not overlay_on() and seen.missing not in ("forecast", "week"):
+        _use(seen, plan, days)
     if plan and plan.get("models"):
         _models(plan)
     elif plan:

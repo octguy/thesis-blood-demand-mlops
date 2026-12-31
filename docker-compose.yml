@@ -126,6 +126,8 @@ services:
       <<: *env_ops
       OPS_MODE: ${OPS_MODE:-replay}
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
+      BLOODCAST_NOTIFY_URL: ${BLOODCAST_NOTIFY_URL:-}   # nơi nhận tin khi đêm dừng hoặc có cảnh báo (ops/notify.py); để trống thì chỉ ghi nhật ký
+      BLOODCAST_NOTIFY_REPLAY: ${BLOODCAST_NOTIFY_REPLAY:-}
     volumes:
       - ops-data:/ops
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
