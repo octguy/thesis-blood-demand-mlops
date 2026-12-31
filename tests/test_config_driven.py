@@ -141,6 +141,10 @@ def test_a_changed_week_is_found_named_and_learned_by_all_three_models(system):
     night = named[1]
     assert 28 <= night <= 62 and named[2]["feature"] in ("monday", "tuesday", "saturday", "sunday")  # the days that did change
     trained = [d for _, n, d in happened(ctx, "train") if n == night]
+    from bloodcast.ops import lineage
+
+    told = next(d for d in lineage.build(ctx.store) if d["started"] == str(day(night).date()) and d["first"] == "feature_change")
+    assert (told["status"], told["trigger"], told["why"]) == ("promoted", "feature change", "feature change: day of the week") and told["versions"]
     assert trained and {d["reason"] for d in trained} == {"change:weekday"}
     for lane in ctx.store.get_state()["horizons_in_use"].values():
         mine = next(e for e in lane["log"] if e["date"] == str(day(night).date()))
@@ -247,11 +251,15 @@ def test_a_new_version_serves_only_if_it_would_have_forecast_better():
 
 
 def test_a_refused_update_leaves_the_version_in_use_and_says_so(system, monkeypatch):
-    monkeypatch.setattr(policies, "better", lambda *a, **k: (False, {"new_loss": 2.0, "loss_in_use": 1.0}))
+    monkeypatch.setattr(policies, "better", lambda *a, **k: (False, {"new_loss": 2.0, "loss_in_use": 1.0, "holdout_days": 14, "holdout_from": "2018-06-02", "holdout_until": "2018-06-15"}))
     ctx = system("refused", 20, cadence=15)
     nights(ctx, 20)
     refused = happened(ctx, "update_refused")
     assert refused[0][1] == 15 and refused[0][2]["reason"] == "calendar" and not any(n == 15 for _, n, _ in happened(ctx, "train"))
+    from bloodcast.ops import lineage
+
+    told = [d for d in lineage.build(ctx.store) if d["started"] == str(day(15).date())]
+    assert [(d["status"], d["outcome"], d["trigger"]) for d in told] == [("kept", "kept v1: the new one did not forecast better", "schedule")] and told[0]["check"]["verdict"] == "failed"
     lanes = ctx.store.get_state()["horizons_in_use"]
     assert all(lane["decisions"][0]["event"] == "update_refused" and lane["version"] == "1" for lane in lanes.values())
 

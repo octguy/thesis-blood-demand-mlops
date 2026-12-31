@@ -172,6 +172,14 @@ def _check(first: str, events: list[dict], details: dict[str, dict], tolerance: 
         return {"verdict": "not used", "text": "not used, a person decided"}
     if "refit_invalid" in details:
         return {"verdict": "failed", "text": "failed · first forecast not valid"}
+    held = details.get("update_refused") or (train if train.get("new_loss") is not None else {})
+    if held.get("new_loss") is not None:
+        change = percent(held["new_loss"], held["loss_in_use"])
+        verdict = "failed" if "update_refused" in details else "passed"
+        return {"verdict": verdict, "difference": change, "nights": held["holdout_days"], "first_day": held["holdout_from"], "last_day": held["holdout_until"], "base": held["loss_in_use"],
+                "text": f"{verdict} · {signed(change)} loss on {held['holdout_days']} days that neither had learned ({held['holdout_from']} to {held['holdout_until']})"}
+    if held:
+        return {"verdict": "not possible", "text": f"not possible · {held.get('why', '')}"}
     if train.get("distance") is not None:
         verdict = "failed" if "refit_blocked" in details else "passed"
         gate = details.get("refit_blocked") or refit_gate or {}

@@ -218,6 +218,7 @@ def _maybe_update(ctx, name: str, lane: dict, T, rows, reason: str) -> dict:
             _decided(lane, T, "update_refused", version=lane["version"], reason=reason, **told)
             return lane
     made = _register(ctx, name, lane["model"], T, reason, rows, lane)
+    _decided(lane, T, "updated", version=made["version"], against=lane["version"], reason=reason, **(told if gate else {}))
     lane = _use(lane, made)
     lane["log"] = [*lane["log"], _entry(T, made, reason)][-60:]
     return lane

@@ -477,11 +477,11 @@ def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict, cop
     return out
 
 
-def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None, made=None) -> str | None:
+def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None, made=None, held: dict | None = None) -> str | None:
     """Fit and register one version, then check its forecast for T, and hold it against the version it `replaces` if there
     is a gate. None if it is not to be used. The version keeps the files that the first one has, except those of the
     evaluation that came before that one (protocol, change 47). `made`: the copy of a fine-tuned model that the comparison made.
-    A refit of such a model goes on from the version it replaces."""
+    A refit of such a model goes on from the version it replaces. `held`: what `update_gate` found, for the event."""
     train, n = _train(ctx, as_of), trees(ctx.ops, spec["name"])
     # Both ways of updating carry their name, so that the records of a model show which one it had.
     fitted, how = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
@@ -513,7 +513,7 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
         apart = _distance(ctx, T, *(lambda days, v=v: ctx.registry.predict(v, days) for v in (version, replaces)))
         blocked = _blocked(ctx, apart)
     details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
-               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **how, **_data_tag(ctx)}
+               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **how, **(held or {}), **_data_tag(ctx)}
     ctx.store.event(T.date(), "train", version, reason=reason, fits=1, fit_seconds=ctx.registry.fit_seconds[version], **details,
                     **({} if apart is None else {"distance": apart}))
     if not good:
@@ -545,17 +545,18 @@ def better(new, old, train, of, days, *, spec: dict, since, trees_added, lag: in
     return lower(a, b * (1 - new["margin_percent"] / 100)), {"new_loss": a, "loss_in_use": b, "holdout_from": str(days[0].date()), "holdout_until": str(days[-1].date()), "holdout_days": len(days)}
 
 
-def _allowed(ctx, T, spec: dict, version: str, reason: str) -> bool:
-    """`update_gate` for the daily models. What it says is an event of the version in use when it stays."""
+def _allowed(ctx, T, spec: dict, version: str, reason: str) -> dict | None:
+    """`update_gate` for the daily models: the numbers for the `train` event of the new version, or None if the version in use stays, which
+    is an event of its own."""
     if (gate := ctx.ops["policy"].get("update_gate")) is None:
-        return True
+        return {}
     known = _train(ctx, T)
     days = known.index[known.index >= T - pd.Timedelta(days=gate["holdout_days"])]
     won, told = better(gate, ctx.registry.model(version), known, lambda model, on: ctx.scorer.period(pd.DataFrame(model.predict(ctx.frame.loc[on]), index=on, columns=ctx.quantiles)),
                        days, spec=model_spec(ctx, spec), since=_as_of(ctx, version), trees_added=trees(ctx.ops, spec["name"]))
     if not won:
         ctx.store.event(T.date(), "update_refused", version, decision="keep the version in use", model=spec["name"], reason=reason, **told)
-    return bool(won)
+    return told if won else None
 
 
 def _end_shadow(ctx, T, s: InUse) -> None:
@@ -636,11 +637,11 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
 def _refit(ctx, T, s: InUse, reason: str = "calendar") -> None:
     """Update the model in use, and one in shadow, with the days before T. Each goes on with the copy it has if the new one
     is not to be used. No shadow for these."""
-    if s.trained_until < T and _allowed(ctx, T, s.champion_spec, s.champion, reason):
-        if version := _register(ctx, T, s.champion_spec, T, reason, "champion", s.champion):
+    if s.trained_until < T and (held := _allowed(ctx, T, s.champion_spec, s.champion, reason)) is not None:
+        if version := _register(ctx, T, s.champion_spec, T, reason, "champion", s.champion, held=held):
             s.champion, s.trained_until = version, T
-    if s.challenger and _as_of(ctx, s.challenger) < T and _allowed(ctx, T, s.challenger_spec, s.challenger, reason):
-        s.challenger = _register(ctx, T, s.challenger_spec, T, reason, "challenger (shadow)", s.challenger) or s.challenger
+    if s.challenger and _as_of(ctx, s.challenger) < T and (held := _allowed(ctx, T, s.challenger_spec, s.challenger, reason)) is not None:
+        s.challenger = _register(ctx, T, s.challenger_spec, T, reason, "challenger (shadow)", s.challenger, held=held) or s.challenger
 
 
 def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
