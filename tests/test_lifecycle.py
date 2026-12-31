@@ -312,3 +312,9 @@ def test_what_a_live_system_issues_too_late_is_no_evidence(play):
     assert len(lifecycle.issued_days(ctx, day(20))) == 20
     ctx.store.set_state({"run_mode": "live"})  # these nights of 2018 were all made today
     assert len(lifecycle.issued_days(ctx, day(20))) == 0
+
+
+def test_a_warm_up_with_too_few_periods_is_refused():
+    assert lifecycle.limit(pd.Series([1.0, 3.0, 5.0]), 2) == 4.0
+    with pytest.raises(ValueError, match="warm-up"):
+        lifecycle.limit(pd.Series([1.0, np.nan, 5.0]), 2)

@@ -66,7 +66,10 @@ def check(policy: dict, monitoring: dict, warm_up_days: int, longest: int = 1) -
 
 def limit(losses: pd.Series, periods: int) -> float:
     """What a high error is higher than: every stretch of `periods` in a row of the warm-up."""
-    return float(losses.rolling(periods).mean().max())
+    highest = float(losses.rolling(periods).mean().max())
+    if not np.isfinite(highest):  # otherwise no error would ever be high, and nobody would know
+        raise ValueError(f"The warm-up has no {periods} finished periods in a row, so nobody knows what a high error is. Begin it earlier")
+    return highest
 
 
 def loss(y, quantiles, levels) -> np.ndarray:

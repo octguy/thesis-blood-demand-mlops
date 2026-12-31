@@ -33,6 +33,7 @@ from .store import _now, issued_late
 DAY = pd.Timedelta(days=1)
 PAST = 365  # finished periods that move an interval: they overlap, so 56 of 30 days are hardly two independent ones (run_horizon_choice.py)
 LOG = logging.getLogger("bloodcast.night")
+TOLD = 1000  # decisions and versions kept: several years, so that nothing has to be counted twice
 DONE = 60  # finished periods kept with who forecast them: enough for a comparison and for a version that is watched
 
 
@@ -167,7 +168,7 @@ def _issue(ctx, name: str, T, made: dict) -> dict:
 
 
 def _decided(lane: dict, T, what: str, **told) -> None:
-    lane["decisions"] = [*lane["decisions"], {"date": str(T.date()), "event": what, **told}][-60:]
+    lane["decisions"] = [*lane["decisions"], {"date": str(T.date()), "event": what, **told}][-TOLD:]
 
 
 def _use(lane: dict, made: dict, T) -> dict:
@@ -197,7 +198,7 @@ class Period:
         _decided(lane, T, "promote" if won else "reject", version=trial["version"], model=trial["model"], against=lane["version"], periods=len(trial["pairs"]), loss_in_use=ours, new_loss=theirs)
         if won:
             lane = _use(lane, trial, T)
-            lane["log"] = [*lane["log"], _entry(T, trial, "trial won")][-60:]
+            lane["log"] = [*lane["log"], _entry(T, trial, "trial won")][-TOLD:]
         self.lane = {**lane, "trial": None}
 
     def may_compare(self) -> bool:
@@ -218,7 +219,7 @@ class Period:
         made = _register(ctx, self.name, kind, T, reason, self.rows, lane)
         _decided(lane, T, "updated", version=made["version"], against=lane["version"], reason=reason, **told)
         self.lane = _use(lane, made, T)
-        self.lane["log"] = [*self.lane["log"], _entry(T, made, reason)][-60:]
+        self.lane["log"] = [*self.lane["log"], _entry(T, made, reason)][-TOLD:]
         return True
 
     def compare(self, why: str, called: list[str]) -> None:
@@ -332,7 +333,7 @@ def rollback(ctx, name: str, T, *, reason: str, operator: str) -> dict:
     _registry(ctx, name).predict(old["version"], ctx.frame.tail(1))  # one that cannot be read fails here and not at night
     replaced = lane["version"]
     lane = {**lane, **old, "previous": None, "trial": None, "watch": None, "request": None, "in_use_since": str(pd.Timestamp(T).date())}
-    lane["log"] = [*lane["log"], _entry(T, old, f"rollback: {reason}")][-60:]
+    lane["log"] = [*lane["log"], _entry(T, old, f"rollback: {reason}")][-TOLD:]
     _decided(lane, T, "rollback", version=old["version"], replaced=replaced, reason=reason, operator=operator)
     ctx.store.set_state({"horizons_in_use": {**lanes, name: lane}})
     return {"restored": old["version"], "replaced": replaced}

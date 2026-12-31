@@ -318,7 +318,8 @@ def look_at_newest(ctx, T, day=None) -> dict | None:
         return None
     value, level = found
     said = received.confirmation(ctx.store.path, day, T)
-    if said is None or (said["emergency"], said["regular"]) != tuple(received.both_numbers(ctx.pcfg["source"], ctx.data.demand).loc[day]):
+    now = received.both_numbers(ctx.pcfg["source"], ctx.data.demand).loc[day]
+    if said is None or (said["emergency"], said["regular"]) != tuple(int(v) for v in now):  # an entry holds whole units, a public series may not
         raise UnusualValue(day, value, level, ratio)
     return {"day": str(day.date()), "value": value, "level": level, "ratio": ratio, "by": said["entered_by"], "at": said["entered_at"]}
 
