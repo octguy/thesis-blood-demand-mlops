@@ -5,8 +5,8 @@
         --config configs/public/ops_zenodo_daily.yaml [--refit]
 
 Nothing here imports bloodcast. Only the standard library, numpy, pandas, yaml and (for --refit) scikit-learn, LightGBM and XGBoost.
-Two designs can be checked: the present one, a pool of models (`policy.kind: pool`, docs/van-hanh.md), and the earlier one with a
-`retraining` block. The names of the checks are those of the earlier one; for a pool "gate" is the comparison of all models and
+The checker covers a pool of models (`policy.kind: pool`, docs/van-hanh.md), including automatic selection, change alarms,
+holdout gates and longer forecasts, and the earlier design with a `retraining` block. The names of the checks are those of the earlier one; for a pool "gate" is the comparison of all models and
 the check of a scheduled refit against the copy before it.
 Every rule below is written again from its definition (the docs in src/bloodcast/ops/*.py), not copied from the code,
 so a design error in the system shows up as a mismatch instead of being reproduced by the checker.
@@ -32,6 +32,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")  # as in the Docker image; more th
 
 import argparse
 import hashlib
+import itertools
 import re
 import sqlite3
 import subprocess
@@ -50,6 +51,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+DAY = pd.Timedelta(days=1)
 TOL = 1e-9  # relative and absolute tolerance for recomputed numbers (CSV round-trip, float order)
 PSI = {"psi_every_days": 7, "psi_window_days": 56, "psi_reference_days": 365, "psi_bins": 5}  # where a policy leaves them out (docs/van-hanh.md)
 REFIT_TOL = 1e-8  # tolerance for retrained forecasts, as agreed
@@ -120,6 +122,11 @@ CHECKS = [
     "release: every decision has its MLflow run, from a clean known commit with the expected configuration and data",
     "night runs: every forecast day has exactly one successful attempt (times are never compared)",
     "night details: inputs, imputation and features equal the raw source",
+    "starting models: pre-operation comparisons and first training",
+    "changes: error tests, named features and update dates",
+    "updates: training windows and holdout decisions",
+    "outlook: daily bags, nested totals and model history",
+    "refit: longer forecasts, intervals, losses and decisions",
 ]
 
 
@@ -396,13 +403,13 @@ def cal_update(alpha, scores, y, raw_lo, raw_hi, s_lo, s_hi, target, gamma, wind
     return alpha + gamma * (target - err), (list(scores) + [max(raw_lo - y, y - raw_hi)])[-window:]
 
 
-def cal_run(raw, y, target, gamma, window):
+def cal_run(raw, y, target, gamma, window, *, bounds=False):
     alpha, scores, out = target, [], np.empty((len(raw), 2))
     for i, (lo, mid, hi) in enumerate(raw):
         out[i] = serve(lo, mid, hi, conformal_q(scores, alpha))
         if not np.isnan(y[i]):
             alpha, scores = cal_update(alpha, scores, y[i], lo, hi, out[i, 0], out[i, 1], target, gamma, window)
-    return alpha, scores
+    return out if bounds else (alpha, scores)
 
 
 def evaluate_rules(date, stats, rules):
@@ -794,7 +801,7 @@ def check_versions(R, name, versions, received, start, last):
     R.note(name, f"{len(nights)} data versions equal the source before each night")
 
 
-def check_release(R, runs, registry, names, data, state, cfg_files, source, commits, received=None):
+def check_release(R, runs, registry, names, data, state, cfg_files, source, commits, received=None, horizon_runs=()):
     """Every decision of the history must have its own Production run, and every such run a real, clean release.
     `registry` ({version: run ID}) says which training run made each version; a tag or a list in the store does not.
 
@@ -858,6 +865,13 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
             if (required or det.get(k) is not None) and not finite(det.get(k)):
                 fail(f"{what}: the history has no usable {k} (stored {det.get(k)!r})")
         return [(k, det[k]) for k in keys if finite(det.get(k))]
+
+    for days, version, day, rid in horizon_runs:
+        what = f"{day} training run of {model}-{days}d v{version}"
+        if not rid:
+            fail(f"{what}: version missing from the MLflow registry")
+        else:
+            find(what, names[4], True, run_id=rid, run_type="training", horizon_days=str(days), day=day)
 
     events = [dict(e, det=json_object(e["details"]) or {})
               for e in data["model_events"].to_dict("records")]
@@ -1089,21 +1103,44 @@ def anchored(spec, X, y, base, quantiles):
 
                 members.append(XGBRegressor(**{"n_jobs": 1, "tree_method": "hist", **p}, objective="reg:quantileerror", quantile_alpha=q).fit(X, off).predict)
         raw = lambda rows: np.column_stack([np.asarray(m(rows), dtype=float) for m in members])  # noqa: E731
+    if kind == "xgboost":
+        raw.boosters = [predict.__self__.get_booster() for predict in members]
     return with_level(raw)
 
 
 def more_trees(spec, model, rows: pd.DataFrame, trees: int, quantiles):
-    """A fine-tuned LightGBM, written without its own way of going on from a model: the trees so far are a fixed starting score, and
-    the new ones learn from `rows` what is left. `model`: (columns with the usual level last, function to raw quantiles). None if
-    the rows are too few to give every quantile all its trees: the model is then fitted again."""
+    """Add trees on the newly labelled rows. If any quantile lacks a full new stage, the caller fits again."""
+    kind, p = spec["kind"], spec.get("params") or {}
+    leaf = {"lightgbm": p.get("min_child_samples", 20), "gradient_boosting": p.get("min_samples_leaf", 20),
+            "xgboost": p.get("min_child_weight", 1)}[kind]
+    if len(rows) < 2 * (leaf or 1):
+        return None
+    cols, old = model[0], model[1].raw
+    X, off = rows[cols[:-1]].to_numpy(float), rows["y"].to_numpy(float) - rows[cols[-1]].to_numpy(float)
+    if kind == "xgboost":
+        from xgboost import XGBRegressor
+
+        settings = {"n_jobs": 1, "tree_method": "hist", **p, "n_estimators": trees}
+        models = [XGBRegressor(**settings, objective="reg:quantileerror", quantile_alpha=q).fit(X, off, xgb_model=b)
+                  for q, b in zip(quantiles, old.boosters)]
+        def raw(x):
+            return np.column_stack([m.predict(x) for m in models]).astype(float)
+        raw.boosters = [m.get_booster() for m in models]
+        if any(b.num_boosted_rounds() - a.num_boosted_rounds() != trees for a, b in zip(old.boosters, raw.boosters)):
+            return None
+        return cols, with_level(raw)
+    if kind == "gradient_boosting":
+        from sklearn.ensemble import HistGradientBoostingRegressor
+
+        residual = off[:, None] - old(X)
+        stages = [HistGradientBoostingRegressor(**{**p, "loss": "quantile", "quantile": q, "max_iter": trees}).fit(X, residual[:, i])
+                  for i, q in enumerate(quantiles)]
+        if any(m.n_iter_ != trees for m in stages):
+            return None
+        return cols, with_level(lambda x: old(x) + np.column_stack([m.predict(x) for m in stages]))
+
     from lightgbm import LGBMRegressor
 
-    if spec["kind"] != "lightgbm":
-        raise ValueError(f"{spec['kind']} cannot be fine-tuned")
-    if len(rows) < 2 * (spec.get("params") or {}).get("min_child_samples", 20):
-        return None
-    (cols, _), old = model, model[1].raw
-    X, off = rows[cols[:-1]].to_numpy(float), rows["y"].to_numpy(float) - rows[cols[-1]].to_numpy(float)
     settings, start = {"n_jobs": 1, "verbosity": -1, **(spec.get("params") or {}), "n_estimators": trees}, old(X)
     new = [LGBMRegressor(**settings, objective="quantile", alpha=q).fit(X, off, init_score=start[:, i]) for i, q in enumerate(quantiles)]
     if any(m.booster_.num_trees() != trees for m in new):
@@ -1173,8 +1210,8 @@ class Refit:
         return np.clip(np.sort(out, axis=1), 0, None)
 
     def train_rows(self, cutoff):
-        f = self.frame(pd.Timestamp(cutoff) - pd.Timedelta(days=1))
-        return f[(f.index < pd.Timestamp(cutoff)) & ~f.index.isin(list(self.imputed))].dropna(subset=["y"])
+        f = self.frame(pd.Timestamp(cutoff) - DAY)
+        return known_rows(self.ops, f[~f.index.isin(self.imputed)], pd.Timestamp(cutoff))
 
     def model_for(self, version, spec, cutoff):
         if version not in self.models:
@@ -1185,7 +1222,7 @@ class Refit:
         frame = self.frame(pd.Timestamp(target) - pd.Timedelta(days=1))
         return self.predict(self.models[version], frame.loc[[pd.Timestamp(target)]])[0]
 
-    def backtest(self, spec, hist, start, refit_days, end=None, trees=None):
+    def backtest(self, spec, hist, start, refit_days, end=None, trees=None, days=1):
         """Rolling origin as documented in backtest.py: refit every refit_days on rows before the origin, or add `trees` to the model."""
         frame = hist if end is None else hist[hist.index <= pd.Timestamp(end)]
         dates = frame.index[frame.index >= pd.Timestamp(start)]
@@ -1196,13 +1233,13 @@ class Refit:
             block = dates[(dates >= origin) & (dates < origin + step)]
             if block.empty:
                 continue
-            known = frame[(frame.index < origin) & observed]
-            model = (more_trees(spec, before[0], known[known.index >= before[1]], trees, self.q) if trees and before else None) or self.fit(spec, known)
-            before = model, origin
+            known = known_rows(self.ops, frame[observed], origin, days)
+            model = (more_trees(spec, before[0], known[known.index > before[1]], trees, self.q) if trees and before else None) or self.fit(spec, known)
+            before = model, origin - days * DAY
             parts.append(pd.DataFrame(self.predict(model, frame.loc[block]), index=block, columns=self.q))
         out = pd.concat(parts)
         out["y"] = frame.loc[out.index, "y"].to_numpy()
-        return out[~out.index.isin(list(self.imputed))]
+        return out[~out.index.isin(list(self.imputed))].dropna(subset=["y"])
 
 
 # ----------------------------------------------------------------------------------------------- the replay
@@ -1212,6 +1249,79 @@ TIE = 400 * 40 * np.finfo(float).eps  # 400 days, 40 rounding steps a day: two l
 
 def below(a, b) -> bool:
     return bool(a < b) and not math.isclose(a, b, rel_tol=TIE)
+
+
+def known_rows(ops, rows, before, days=1):
+    """A label becomes available after the entire period, even for overlapping forecasts."""
+    window = (ops.get("policy") or {}).get("training_window", "all")
+    first = None if window == "all" else before - window * DAY
+    return rows.loc[first:before - days * DAY].dropna(subset=["y"])
+
+
+def learned(rows):
+    return hashlib.sha256("".join(f"{day:%Y%m%d}={float(y)!r};" for day, y in rows["y"].items()).encode()).hexdigest()
+
+
+def compare_record(R, check, path, got, expected):
+    """Check nested JSON records including their shape. Report the first different field."""
+    if isinstance(expected, dict) and isinstance(got, dict) and got.keys() == expected.keys():
+        for k, want in expected.items():
+            compare_record(R, check, f"{path}.{k}", got[k], want)
+    elif isinstance(expected, list) and isinstance(got, list) and len(got) == len(expected):
+        for i, (a, b) in enumerate(zip(got, expected)):
+            compare_record(R, check, f"{path}[{i}]", a, b)
+    elif not (finite(got) and close(got, expected, REFIT_TOL) if isinstance(expected, float)
+              else type(got) is type(expected) and got == expected):
+        R.fail(CHECKS[check], f"{path}: stored {str(got)[:160]}, expected {str(expected)[:160]}")
+
+
+def best_model(models, scores):
+    lowest = min(scores.values())
+    return next(m for m in models if not below(lowest, scores[m]))
+
+
+def error_tests(errors, inputs, columns, T, threshold):
+    """Test a persistent bias with all weekly sign flips, weekday effects with within-week permutations,
+    and other effects by shifting the errors against the inputs by at least one week."""
+    e = errors.to_numpy()
+    weeks = e.reshape(-1, 7).mean(axis=1)
+    flips = np.array(list(itertools.product([-1, 1], repeat=len(weeks))))
+    p = {"level": float(np.mean(abs(flips @ weeks / len(weeks)) >= abs(weeks.mean()) - 1e-12))}
+    rng = np.random.default_rng(T.toordinal())
+    order = rng.random((499, len(weeks), 7)).argsort(axis=-1)
+    shuffled = e.reshape(-1, 7)[np.arange(len(weeks))[:, None], order]
+    shifted = np.stack([np.roll(e, k) for k in range(7, len(e) - 6)])
+
+    def explained(features, samples):
+        centered = samples - samples.mean(axis=1, keepdims=True)
+        u, s, _ = np.linalg.svd(features - features.mean(axis=0), full_matrices=False)
+        projection = centered @ u[:, s > max(1e-12, s[0]) * 1e-9]
+        variance = np.sum(centered ** 2, axis=1)
+        return np.divide(np.sum(projection ** 2, axis=1), variance, where=variance > 0, out=np.zeros(len(samples)))
+
+    weekday = errors.index.day_of_week
+    groups = {"weekday": [], "recent_demand": [c for c in columns if c.startswith(("dev_", "lag_", "roll_"))],
+              "weather": [c for c in columns if c.startswith("exog_")]}
+    for group, cols in groups.items():
+        if group == "weekday":
+            x, null = np.eye(7)[weekday], shuffled.reshape(499, -1)
+        elif cols:
+            x, null = inputs[cols].to_numpy(float), shifted
+        else:
+            continue
+        r2 = explained(x, np.vstack([e, null]))
+        p[group] = float(np.mean(r2 >= r2[0] - 1e-12))
+    names = sorted((g for g in p if p[g] <= threshold), key=p.get)
+    strongest = {}
+    for group in names:
+        if group == "level":
+            strongest[group] = "level_up" if e.mean() > 0 else "level_down"
+        elif group == "weekday":
+            worst = (errors - errors.mean()).groupby(weekday).mean().abs().idxmax()
+            strongest[group] = WEEKDAYS[worst].lower()
+        else:
+            strongest[group] = max(groups[group], key=lambda c: explained(inputs[[c]].to_numpy(float), e[None])[0])
+    return dict(p=p, unexplained=names, strongest=strongest)
 
 
 class Replay:
@@ -1233,6 +1343,75 @@ class Replay:
         self.compared = None  # the last comparison of a pool
         self.skipped_cal = 0
         self.checked_cal = 0
+        self.frame = None
+        self.changes, self.last_change, self.reasons, self.paused = [], {}, {}, set()
+        self.horizon_fits = {}
+
+    def configure(self, frame, level):
+        """Resolve the configuration independently, before replaying the first night."""
+        p = self.policy
+        self.frame = frame.assign(y=frame.y.mask(frame.index.isin(self.imputed)))
+        self.level = level
+        self.tables = {1: self.frame}
+        for h in self.ops.get("horizons", {}).values():
+            n = h["days"]
+            self.tables[n] = self.frame.assign(y=self.frame.y.rolling(n).sum().shift(1 - n) / n)
+        if (way := p.get("update")) and way["trees"] == "fine-tune":
+            p["finetune"] = {m: way["trees_added"] for m, s in p["models"].items()
+                             if s["kind"] in ("lightgbm", "gradient_boosting", "xgboost")}
+        for key in ("starting_model", "starting_days", "training_window", "update", "retrain_on_change", "update_gate", "compare_on"):
+            if p.get(key) != self.state.get("policy", {}).get(key):
+                self.R.fail(CHECKS[13], f"state.policy.{key} differs from configuration")
+
+    def compare_past(self, days, T, back, stored, check):
+        rows, models = self.tables[days], self.policy["models"]
+        first = max(T - back * DAY, rows.y.first_valid_index() + (180 + days) * DAY)
+        last = T - days * DAY
+        on = rows.y.loc[first:last].dropna().index
+        scores = {}
+        if first > last - 27 * DAY or on.empty:
+            self.R.fail(CHECKS[check], f"{T.date()}: insufficient history for a {days}-day comparison")
+            return dict.fromkeys(models, 0.0), pd.DatetimeIndex([last])
+        if self.rf:
+            for m, spec in models.items():
+                result = self.rf.backtest(spec, rows, first, self.policy["cadence_days"], last, self.trees(m), days)
+                scores[m] = float(np.mean([pinball_day(y * days, *(pred * days), self.q)
+                                           for y, pred in zip(result.y, result[self.q].to_numpy())]))
+        elif isinstance(stored, dict) and set(stored) == set(models) and all(map(finite, stored.values())):
+            scores = stored
+        else:
+            self.R.fail(CHECKS[check], f"{T.date()}: invalid scores for {days} days")
+            scores = dict.fromkeys(models, 0.0)
+        return scores, on
+
+    def starting_models(self):
+        p, made = self.policy, self.state.get("starting_models") or {}
+        if not isinstance(made, dict) or not all(isinstance(v, dict) for v in made.values()):
+            self.R.fail(CHECKS[19], "invalid state.starting_models")
+            made = {}
+        asked = {"day": {"model": p.get("starting_model") or self.ops["model"]["name"], "days": 1},
+                 **self.ops.get("horizons", {})}
+        self.first = {}
+        for name, h in asked.items():
+            m, days = h["model"], h["days"]
+            if m == "auto":
+                if not self.rf:
+                    self.R.skip(CHECKS[19], "run with --refit to reproduce pre-operation scores")
+                scores, on = self.compare_past(days, self.start, p["starting_days"], made.get(name, {}).get("scores"), 19)
+                m = best_model(p["models"], scores)
+                self.first[name] = dict(model=m, chosen_by="system", scores=scores, compared=len(on),
+                                        first_day=str(on[0].date()), last_day=str((on[-1] + (days - 1) * DAY).date()))
+            else:
+                self.first[name] = dict(model=m, chosen_by="configuration")
+        compare_record(self.R, 19, "state.starting_models", made, self.first)
+        initial = [e["det"] for e in self.events if e["event"] == "train" and e["date"] == str(self.start.date())
+                   and e["model_version"] == self.state["initial_version"]]
+        chosen = self.first["day"]
+        self.ops["model"] = p["models"][chosen["model"]]
+        if len(initial) != 1 or initial[0].get("reason") != "initial" or initial[0].get("model") != chosen["model"]:
+            self.R.fail(CHECKS[19], "first train event missing or names another model")
+        else:
+            compare_record(self.R, 19, "initial train.starting_model", initial[0].get("starting_model"), chosen)
 
     # -- helpers on the stored tables
     def index_tables(self):
@@ -1261,6 +1440,8 @@ class Replay:
     def run(self):
         R, st = self.R, self.state
         self.index_tables()
+        if (self.policy or {}).get("starting_model") or self.ops.get("horizons"):
+            self.starting_models()
         q, mon_cfg, rt = self.q, self.mon_cfg, self.rt
         window, psi_cfg = mon_cfg["window_days"], {**PSI, **{k: mon_cfg[k] for k in PSI if k in mon_cfg}}
         rules = {**mon_cfg["rules"], **st.get("rule_thresholds", {}),
@@ -1291,7 +1472,8 @@ class Replay:
             evs = self.by_date.get(ts, [])
 
             # ---- before the night: manual interventions written between nights
-            pre = [e for e in evs if e["event"] in ("rollback", "pause", "resume", "shadow_abort")
+            faults = [e for e in evs if e["event"] == "shadow_abort" and e["det"].get("reason") == "no valid forecast"]
+            pre = [e for e in evs if (e["event"] in ("rollback", "pause", "resume", "shadow_abort") and e not in faults)
                    or (e["event"] in ("gate_pass", "gate_fail") and not self.is_auto_gate(e))
                    or (e["event"] == "train" and not self.policy and "manual" == self.train_kind(e))]
             for e in pre:
@@ -1381,7 +1563,10 @@ class Replay:
                 # shadow pair
                 ch = self.fc.get((yd, "challenger"))
                 if challenger and ch is not None and ch.model_version == challenger:
-                    pairs.append((score, pinball_day(y, ch.lower, ch.forecast, ch.upper, q)))
+                    if (self.policy or {}).get("compare_on") == "shown" and all(nn(r.served_lower) is not None for r in (f, ch)):
+                        pairs.append(tuple(pinball_day(y, r.served_lower, r.forecast, r.served_upper, q) for r in (f, ch)))
+                    else:
+                        pairs.append((score, pinball_day(y, ch.lower, ch.forecast, ch.upper, q)))
                 # calibration updates (only roles whose forecast came from the version now holding the role)
                 if self.cal:
                     for role, version in (("champion", champion), ("challenger", challenger)):
@@ -1519,6 +1704,15 @@ class Replay:
                                 challenger, shadow_start, pairs = tr["model_version"], T, []
                                 cal["challenger"] = self.new_cal(challenger, "gate", T, g)
 
+            if paused:
+                self.paused.add(T)
+            for e in faults:
+                replayed_events_seen.add(e["rowid"])
+                d = e["det"]
+                if not challenger or e["model_version"] != challenger or d.get("shadow_days") != len(pairs) or not said(d.get("fault")) or d.get("decision") != "end the trial":
+                    R.fail(CHECKS[10], f"{ts}: invalid trial failure for v{e['model_version']}")
+                R.skip(CHECKS[10], f"{ts}: the failed prediction was not stored, only the abort and its timing can be checked")
+                challenger, shadow_start, pairs, cal["challenger"] = None, None, [], None
             # ---- 5. forecasts for T
             for role, version in (("champion", champion), ("challenger", challenger)):
                 row = self.fc.get((ts, role))
@@ -1547,6 +1741,8 @@ class Replay:
             elif count > 1:
                 R.fail(CHECKS[4], f"{day}: {count} monitoring rows")
         for e in self.events:
+            if self.frame is not None and e["event"] == "train" and e["model_version"] not in self.versions:
+                R.fail(CHECKS[8], f"{e['date']}: unrequested training of v{e['model_version']}")
             if e["rowid"] not in replayed_events_seen and e["event"] != "train" and not is_initial_promotion(e, st):
                 R.fail(CHECKS[11], f"{e['date']}: event {e['event']} v{e['model_version']} not explained by the replay")
         if self.list_problem:
@@ -1566,6 +1762,101 @@ class Replay:
                           paused=paused, active=sorted([list(x) for x in active]), psi=last_psi, psi_date=psi_date,
                           incidents=incidents, shadow_pairs=pairs, cal=cal)
         return self
+
+    def change_alarm(self, T, champion, due, evs, seen):
+        rule, ts = self.policy["retrain_on_change"], str(T.date())
+        age = (T - self.start).days
+        if age % rule["every_days"]:
+            return None
+        check = dict(date=ts, version=champion, update=None)
+        previous = self.changes[-1] if self.changes and self.changes[-1]["date"] == str((T - rule["every_days"] * DAY).date()) else {}
+        spec = self.versions[champion]["spec"]
+        groups, error, rise = [], rule["error"], rule["rise"]
+        if age >= (n := error["window_days"]):
+            rows = self.frame.loc[T - n * DAY:T - DAY]
+            values = [getattr(self.fc.get((str(d.date()), "champion")), "forecast", np.nan) for d in rows.index]
+            errors = (rows.y - values) / rows[f"level_{self.level}"]
+            if errors.isna().sum() <= n // 28:
+                check.update(error_tests(errors.fillna(0), rows, spec.get("columns") or rows.columns, T, error["p"]))
+                if (T - self.last_change.get("error", self.start - 10000 * DAY)).days >= error["rest_days"]:
+                    groups = [g for g in check["unexplained"] if g in previous.get("unexplained", [])]
+        if age >= (n := rise["window_days"]):
+            losses = []
+            for d, y in self.frame.y.loc[T - n * DAY:T - DAY].dropna().items():
+                if f := self.fc.get((str(d.date()), "champion")):
+                    losses.append(pinball_day(y, f.lower, f.forecast, f.upper, self.q))
+            if len(losses) >= n - 1:
+                ratio = float(np.mean(losses)) / self.state["reference_score"]
+                check.update(error_ratio=ratio, risen=ratio > rise["ratio"])
+                last = max([self.versions[champion]["cutoff"], *self.last_change.values()])
+                if not groups and check["risen"] and previous.get("risen") and (T - last).days >= rise["rest_days"]:
+                    groups = check.get("unexplained", [])[:1] or ["error_rise"]
+        self.changes.append(check)
+        events = [e for e in evs if e["event"] == "feature_change"]
+        if len(events) != int(bool(groups) and not due):
+            self.R.fail(CHECKS[20], f"{ts}: unexpected or missing feature_change, groups {groups}, calendar {due}")
+        if not groups or due:
+            return None
+        group = check["update"] = groups[0]
+        self.last_change["rise" if group == "error_rise" else "error"] = T
+        if events:
+            e = events[0]
+            seen.add(e["rowid"])
+            want = dict(decision="train again", group=group, features=groups)
+            if group != "error_rise":
+                want["feature"] = check["strongest"][group]
+            want.update({k: check[k] for k in ("p", "error_ratio") if k in check})
+            compare_record(self.R, 20, f"{ts} feature_change", [e["model_version"], e["det"]], [champion, want])
+        return "change:" + group
+
+    def holdout(self, T, days, model, since, old, recorded):
+        """Use only labels known at the first test date, with the same lag as the target."""
+        gate = self.policy["update_gate"]
+        known = known_rows(self.ops, self.tables[days], T, days)
+        n = gate["holdout_days"]
+        test = known.loc[T - n * DAY:] if days == 1 else known.tail(n)
+        if test.empty or test.index[0] < since:
+            return False, {"why": "the version in use is too new to be held against another"}
+        train = known.loc[:test.index[0] - days * DAY]
+        fresh = train.loc[train.index > since - days * DAY]
+        if len(fresh) < 14:
+            return False, {"why": "too few new days since the version in use"}
+        if self.rf and old is not None:
+            spec, trees = self.policy["models"][model], self.trees(model)
+            tuned = more_trees(spec, old, fresh, trees, self.q) if trees else None
+            def loss(fit):
+                return float(np.mean([pinball_day(y, *r, self.q) for y, r in zip(test.y, self.rf.predict(fit, test))]))
+            new, used = loss(tuned or self.rf.fit(spec, train)), loss(old)
+        else:
+            new, used = recorded.get("new_loss"), recorded.get("loss_in_use")
+            if self.rf:
+                self.R.skip(CHECKS[21], f"{T.date()}: cannot retrain {model} for the holdout")
+            if not all(finite(x) and x >= 0 for x in (new, used)):
+                self.R.fail(CHECKS[21], f"{T.date()}: no usable holdout losses for {days} days")
+                return False, {}
+        return below(new, used * (1 - gate["margin_percent"] / 100)), dict(
+            new_loss=new, loss_in_use=used, holdout_from=str(test.index[0].date()),
+            holdout_until=str(test.index[-1].date()), holdout_days=len(test))
+
+    def check_holdout(self, T, version, reason, trained, evs, seen):
+        v = self.versions[version]
+        refused = [e for e in evs if e["event"] == "update_refused" and e["model_version"] == version]
+        if len(refused) + int(trained is not None) != 1:
+            self.R.fail(CHECKS[21], f"{T.date()}: expected exactly one update or refusal for v{version}")
+            return
+        event = trained or refused[0]
+        d = event["det"]
+        won, evidence = self.holdout(T, 1, v["model"], v["cutoff"], self.model(version), d)
+        if won != bool(trained):
+            self.R.fail(CHECKS[21], f"{T.date()}: holdout for v{version} contradicts {event['event']}")
+        want = dict(model=v["model"], reason=reason, **evidence)
+        if refused:
+            seen.add(event["rowid"])
+            want["decision"] = "keep the version in use"
+        else:
+            want["as_of"] = str(T.date())
+        keys = {*want, "why", "new_loss", "loss_in_use", "holdout_from", "holdout_until", "holdout_days"}
+        compare_record(self.R, 21, f"{T.date()} v{version} {event['event']}", {k: d[k] for k in keys if k in d}, want)
 
     # -- a pool of models
     def policy_night(self, T, evs, champion, challenger, trained_until, shadow_start, pairs, cal, incidents, seen):
@@ -1613,16 +1904,27 @@ class Replay:
                 R.fail(CHECKS[8], f"{ts}: {e['event']} that nothing asked for")
                 seen.add(e["rowid"])
 
-        trains = [e for e in of("train") if e["det"].get("reason") == "calendar"]
-        if (T - self.start).days % p["cadence_days"] == 0 and T > self.start:
+        calendar = (T - self.start).days % p["cadence_days"] == 0
+        reason = "calendar" if calendar else None
+        if p.get("retrain_on_change"):
+            reason = self.change_alarm(T, champion, calendar, evs, seen) or reason
+        self.reasons[T] = reason
+        trains = [e for e in of("train") if str(e["det"].get("reason")).startswith(("calendar", "change:"))]
+        if reason and T > self.start:
             for role, version in (("champion", champion), ("challenger (shadow)", challenger)):
                 if version is None or self.versions[version]["cutoff"] >= T:
                     continue
                 e = next((x for x in trains if x["det"].get("role") == role), None)
+                if p.get("update_gate"):
+                    self.check_holdout(T, version, reason, e, evs, seen)
+                    if e is None:
+                        continue
                 if e is None:
                     R.fail(CHECKS[8], f"{ts}: the calendar asks for a refit of v{version} and none was recorded")
                     continue
                 trains.remove(e)
+                if e["det"].get("reason") != reason:
+                    R.fail(CHECKS[8], f"{ts}: refit reason {e['det'].get('reason')}, expected {reason}")
                 if self.check_refit(e, T, version, evs, seen):
                     if role == "champion":
                         champion, trained_until = e["model_version"], T
@@ -1630,9 +1932,10 @@ class Replay:
                         challenger = e["model_version"]
         for e in trains:
             R.fail(CHECKS[8], f"{ts}: v{e['model_version']} was trained by the calendar, which has no such day")
-        for e in of("refit_blocked", "refit_invalid"):
+        for e in of("refit_blocked", "refit_invalid", "update_refused", "feature_change"):
             if e["rowid"] not in seen:
-                R.fail(CHECKS[8], f"{ts}: {e['event']} of v{e['model_version']} without a refit")
+                check = 20 if e["event"] == "feature_change" and p.get("retrain_on_change") else 21 if e["event"] == "update_refused" and p.get("update_gate") else 8
+                R.fail(CHECKS[check], f"{ts}: {e['event']} of v{e['model_version']} without a refit")
                 seen.add(e["rowid"])
         return champion, challenger, trained_until, shadow_start, pairs
 
@@ -1665,7 +1968,11 @@ class Replay:
         if again:
             want["because"] = because
         elif due and after:
-            new = real(self.versions[after]["cutoff"])
+            start = self.versions[after]["cutoff"]
+            window = self.policy.get("training_window", "all")
+            new = real(start if window == "all" else max(start, cutoff - window * DAY))
+            if not new:
+                return self.R.fail(CHECKS[9], f"{e['date']}: v{v} claims an update but there were no new labels")
             want = {"update": "fine-tuned", "continues": after, "trees_added": n, "new_days": len(new), "new_from": str(new[0].date()), "new_until": str(new[-1].date())}
         elif due:
             want = {"update": "fine-tuned", "trees_added": n}
@@ -1679,6 +1986,8 @@ class Replay:
         R, d, p, ts, active = self.R, e["det"], self.policy, str(T.date()), self.versions[champion]["model"]
         scores = d.get("scores") or {}
         want = {"active_model": active, "first_day": str(days[0].date()), "last_day": str(days[-1].date()), "alert_level": alert["threshold"], "misses": alert["value"], "alert_since": alert["first_seen"]}
+        if p.get("compare_on") == "shown":
+            want["compared_on"] = "shown interval"
         if wrong := [k for k, v in want.items() if d.get(k) != v]:
             R.fail(CHECKS[8], f"{ts}: the comparison stores {wrong[0]} = {d.get(wrong[0])!r}, expected {want[wrong[0]]!r}")
         if set(scores) != set(p["models"]) or not all(map(finite, scores.values())):
@@ -1944,7 +2253,7 @@ class RefitReplay(Replay):
                 if after := v.get("after"):
                     old, rows = self.model(after), self.rf.train_rows(v["cutoff"])
                     if v.get("because") == CORRECTED:
-                        if self.unchanged(after, rows):
+                        if self.unchanged(after, self.rf.train_rows(self.versions[after]["cutoff"])):
                             self.R.fail(CHECKS[15], f"v{version}: fitted again because a day was corrected, but the days that v{after} learned are the same")
                         return self.rf.model_for(version, spec, v["cutoff"])
                     tuned = more_trees(spec, old, rows[rows.index >= self.versions[after]["cutoff"]], n, self.q)
@@ -1963,9 +2272,7 @@ class RefitReplay(Replay):
     def unchanged(self, version, rows):
         """Whether the days this version learned still have the numbers it learned, by the fingerprint the store kept of them.
         The export has only the last number of each day, so a correction can be told from the fingerprint but not undone."""
-        y = rows["y"][rows.index < self.versions[version]["cutoff"]]
-        text = "".join(f"{day:%Y%m%d}={float(v)!r};" for day, v in y.items())
-        return self.state.get("runs", {}).get(version, {}).get("learned_days") in (None, hashlib.sha256(text.encode()).hexdigest())
+        return self.state.get("runs", {}).get(version, {}).get("learned_days") in (None, learned(rows))
 
     def hist(self, T):
         f = self.rf.frame(T - pd.Timedelta(days=1))
@@ -2022,7 +2329,15 @@ class RefitReplay(Replay):
         return pd.concat(parts).sort_index(), held
 
     def calendar_scores(self, m, days):
-        made, held = self.calendar_forecasts(m, days)
+        if self.policy.get("compare_on") == "shown":
+            w = self.cal["window_days"]
+            prior = self.total.loc[:days[0] - DAY].drop(index=list(self.imputed), errors="ignore").index[-w:]
+            made, held = self.calendar_forecasts(m, [*prior, *days])
+            made[[self.q[0], self.q[-1]]] = cal_run(made.to_numpy(), self.total.loc[made.index].to_numpy(),
+                                                     1 - (self.q[-1] - self.q[0]), self.cal["gamma"], w, bounds=True)
+            made = made.loc[days]
+        else:
+            made, held = self.calendar_forecasts(m, days)
         return self.period(made, self.total.loc[made.index]), held
 
     def period(self, preds, y):
@@ -2062,7 +2377,8 @@ class RefitReplay(Replay):
         if how == "proposal":  # the interval starts from the errors that this model's own past forecasts would have had
             if not all(self.rf.supported(s) for s in self.policy["models"].values()):
                 return None
-            known = [d for d in pd.date_range(self.ops["initial_validation"]["start"], T - pd.Timedelta(days=1)) if d not in self.imputed][-w:]
+            seed_days = max(w, self.policy["comparison_days"]) if self.policy.get("compare_on") == "shown" else w
+            known = [d for d in pd.date_range(self.ops["initial_validation"]["start"], T - pd.Timedelta(days=1)) if d not in self.imputed][-seed_days:]
             made, _ = self.calendar_forecasts(self.versions[version]["model"], known)
             return cal_run(made.to_numpy(), self.total.loc[made.index].to_numpy(), target, gm, w)
         if how == "gate":
@@ -2080,6 +2396,275 @@ class RefitReplay(Replay):
         return None
 
 
+def whole_day(row):
+    """The nearest whole bag inside the displayed range, or the nearest midpoint for an empty range."""
+    lo, hi = (row.served_lower, row.served_upper) if nn(row.served_lower) is not None else (row.lower, row.upper)
+    if not np.isfinite([lo, hi, row.forecast]).all():
+        return None
+    a, b = max(0, math.ceil(lo)), max(0, math.floor(hi))
+    near = min(max(round(row.forecast), a), b) if a <= b else max(0, round((lo + hi) / 2))
+    return near if abs(near - row.forecast) < 1 else round(row.forecast)
+
+
+def check_verdicts(rep, name, n, decisions, plans):
+    """Even without retraining, the stored verdicts must follow the stored numbers."""
+    models, gate = rep.policy["models"], rep.policy.get("update_gate")
+    for d in decisions:
+        T = pd.to_datetime(d["date"], errors="coerce")
+        kind = d.get("event")
+        if T not in plans or kind not in ("rollback", "trial_failed", "comparison", "promote", "reject", "updated", "update_refused"):
+            return rep.R.fail(CHECKS[22], f"{name}: unexpected decision {kind} on {d['date']}")
+        if kind in ("updated", "update_refused"):
+            if not rep.reasons.get(T) or d.get("reason") != rep.reasons[T]:
+                rep.R.fail(CHECKS[22], f"{T.date()} {name}: unexpected update reason")
+            if not gate or (kind == "update_refused" and d.get("why")):
+                continue
+        if kind in ("promote", "reject", "updated", "update_refused"):
+            margin = gate["margin_percent"] if kind in ("updated", "update_refused") else 0
+            new, used = d.get("new_loss"), d.get("loss_in_use")
+            if (not all(finite(x) and x >= 0 for x in (new, used))
+                    or below(new, used * (1 - margin / 100)) != (kind in ("promote", "updated"))):
+                rep.R.fail(CHECKS[22], f"{T.date()} {name}: {kind} contradicts the losses")
+        if kind == "comparison":
+            scores = d.get("scores")
+            active = plans[T]["periods"][str(n)].get("model")
+            if not isinstance(scores, dict) or set(scores) != set(models) or not all(map(finite, scores.values())) or active not in models:
+                return rep.R.fail(CHECKS[22], f"{T.date()} {name}: invalid comparison scores")
+            best = best_model(models, scores)
+            decision = f"try {best}" if below(scores[best], scores[active]) else "no better model"
+            compare_record(rep.R, 22, f"{T.date()} {name} comparison", d.get("decision"), decision)
+
+
+def check_outlook(rep):
+    R, horizons, details = rep.R, rep.ops["horizons"], rep.d.get("night_details")
+    if details is None or "outlook" not in details or "forecast_date" not in details:
+        R.fail(CHECKS[22], "no night_details.outlook")
+        return R.skip(CHECKS[23], "no forecasts to compare")
+    if not rep.rf:
+        R.skip(CHECKS[23], "run with --refit to reproduce the longer forecasts and decisions")
+    R.note(CHECKS[23], "raw and adjusted quantiles are retained only for unfinished periods. Completed periods are checked through totals, bounds, scores and decisions")
+    plans = {pd.to_datetime(r.forecast_date, errors="coerce"): json_object(r.outlook) for r in details.itertuples()}
+    lanes = rep.state.get("horizons_in_use") or {}
+    if not isinstance(lanes, dict):
+        R.fail(CHECKS[22], "state.horizons_in_use is not an object")
+        return R.skip(CHECKS[23], "no horizon state to compare")
+    if set(lanes) != set(horizons):
+        R.fail(CHECKS[22], "state.horizons_in_use differs from the configured periods")
+    trains = {e["model_version"]: e for e in rep.events if e["event"] == "train"}
+    lengths = [h["days"] for h in horizons.values()]
+    dates = pd.date_range(rep.start, rep.last)
+    if len(plans) != len(details) or set(plans) != set(dates):
+        R.fail(CHECKS[22], "outlook dates differ from the nights in the history")
+    logs = {name: [] for name in horizons}
+    for T in dates:
+        ts, plan = str(T.date()), plans.get(T) or {}
+        daily, periods, models = (plan.get(k) for k in ("daily", "periods", "models"))
+        if (plan.get("first") != ts or not isinstance(daily, list) or len(daily) != max(lengths)
+                or not all(type(x) is int and x >= 0 for x in daily) or not isinstance(periods, dict)
+                or set(periods) != set(map(str, lengths)) or not isinstance(models, list)
+                or len(models) != len(lengths) + 1 or not all(isinstance(m, dict) for m in models)):
+            R.fail(CHECKS[22], f"{ts}: missing or malformed outlook")
+            return R.skip(CHECKS[23], f"{ts}: no usable outlook")
+        f = rep.fc.get((ts, "champion"))
+        if not f or daily[0] != whole_day(f):
+            R.fail(CHECKS[22], f"{ts}: first day differs from the champion in whole bags")
+        if f and (train := trains.get(f.model_version)):
+            d = train["det"]
+            compare_record(R, 22, f"{ts} daily model", models[0], dict(days=1, date=train["date"], version=f.model_version,
+                           reason=d.get("reason"), model=d.get("model"), update=d.get("update", "fitted again")))
+        change = next((c for c in reversed(rep.changes) if c["date"] <= ts), None)
+        summary = {k: change[k] for k in ("date", "unexplained", "strongest", "risen", "update") if k in change} if change else None
+        compare_record(R, 22, f"{ts} outlook.change", plan.get("change"), summary)
+        for (name, h), model in zip(horizons.items(), models[1:]):
+            n = h["days"]
+            period, total = periods[str(n)], sum(daily[:n])
+            if (not isinstance(period, dict) or period.get("through") != str((T + (n - 1) * DAY).date())
+                    or period.get("total") != total or model.get("days") != n):
+                R.fail(CHECKS[22], f"{ts} {name}: dates, days or total disagree with the daily list")
+                return R.skip(CHECKS[23], f"{ts}: inconsistent periods")
+            if period.get("failed"):
+                R.skip(CHECKS[23], f"{ts} {name}: fallback, no model forecast stored")
+            else:
+                if (not all(type(period.get(k)) is int for k in ("lower", "upper", "total"))
+                        or not 0 <= period["lower"] <= total <= period["upper"]
+                        or any(period.get(k) != model.get(k) for k in ("model", "version"))):
+                    R.fail(CHECKS[22], f"{ts} {name}: invalid interval or model")
+                for item, date in ((period, "trained"), (period.get("trial"), "since")):
+                    if item:
+                        if not isinstance(item, dict) or not said(item.get("version")) or not item["version"].isdigit():
+                            R.fail(CHECKS[22], f"{ts} {name}: invalid model version")
+                            continue
+                        key = (n, item["version"])
+                        fitted = item.get(date)
+                        if not said(fitted) or fitted > ts or rep.horizon_fits.setdefault(key, fitted) != fitted:
+                            R.fail(CHECKS[22], f"{ts} {name}: inconsistent training date")
+            log = logs[name]
+            if not log or log[-1] != model:
+                reason = model.get("reason", "")
+                if (model.get("date") != ts or model.get("model") not in rep.policy["models"]
+                        or (not log and (reason != "initial" or model["model"] != rep.first[name]["model"]))
+                        or (log and not (reason == rep.reasons.get(T) or reason == "trial won"
+                                         or (str(reason).startswith("rollback: ") and T in rep.paused)))):
+                    R.fail(CHECKS[22], f"{ts} {name}: unexplained model change")
+                log.append(model)
+    for name, h in horizons.items():
+        lane = lanes.get(name)
+        if not isinstance(lane, dict) or not all(isinstance(lane.get(k), list) and all(isinstance(d, dict) and said(d.get("date")) for d in lane[k])
+                                                 for k in ("log", "decisions")):
+            R.fail(CHECKS[22], f"missing or invalid state for {name}")
+            R.skip(CHECKS[23], f"no {name} state")
+            continue
+        n = h["days"]
+        records = [dict(days=n, **{k: row.get(k) for k in ("date", "version", "reason", "model", "update")})
+                   for row in lane.get("log", [])]
+        # A promotion followed by an update can produce two entries before the same night's forecast.
+        final = list({r["date"]: r for r in records}.values())
+        if not final or final != logs[name][-len(final):] or (len(records) < 60 and final != logs[name]):
+            R.fail(CHECKS[22], f"{name}: state.log differs from the nightly model history")
+        if (lane.get("model"), lane.get("version")) != (logs[name][-1]["model"], logs[name][-1]["version"]):
+            R.fail(CHECKS[22], f"{name}: final version differs from outlook")
+        check_verdicts(rep, name, n, lane["decisions"], plans)
+        if rep.rf:
+            Horizon(rep, name, n, lane).check(dates, plans)
+
+
+class Horizon:
+    """Reconstruct one period independently. Only operator actions and unavailable forecasts come from the log."""
+
+    def __init__(self, rep, name, days, stored):
+        self.rep, self.name, self.days, self.stored = rep, name, days, stored
+        self.rf, self.rows, self.rule = rep.rf, rep.tables[days], rep.ops.get("horizon_rules")
+        self.fits, self.log, self.decisions = {}, [], []
+        self.losses, self.issued = [], []
+        self.previous = self.trial = self.compared = None
+
+    def fit(self, T, model, before=None):
+        spec = self.rep.policy["models"][model]
+        rows = known_rows(self.rep.ops, self.rows, T, self.days)
+        how, fit = {"update": "fitted again"}, None
+        if before and (trees := self.rep.trees(model)):
+            new = rows.loc[rows.index > pd.Timestamp(before["trained"]) - self.days * DAY]
+            fit = more_trees(spec, self.fits[before["version"]], new, trees, self.rep.q)
+            if fit:
+                how = dict(update="fine-tuned", trees_added=trees, new_days=len(new))
+        version = str(len(self.fits) + 1)
+        self.fits[version] = fit or self.rf.fit(spec, rows)
+        return dict(version=version, model=model, trained=str(T.date()), learned_days=learned(rows), how=how)
+
+    def use(self, T, version, reason):
+        self.previous = self.active
+        self.active = {k: version[k] for k in ("model", "trained", "version", "learned_days", "how")}
+        self.active["scores"] = version["scores"] if "scores" in version else self.previous["scores"]
+        self.log.append(dict(date=str(T.date()), version=version["version"], model=version["model"], reason=reason, **version["how"]))
+
+    def finish(self, T, who, pending):
+        """Only periods ending before this forecast contribute to calibration or trial losses."""
+        scores, shown = [], {}
+        while pending and pd.Timestamp(pending[0]["first"]) <= T - self.days * DAY:
+            item = pending.pop(0)
+            y = self.rows.at[pd.Timestamp(item["first"]), "y"]
+            if pd.isna(y):
+                continue
+            lo, _, hi = item["raw"]
+            scores.append(float(max(lo - y, y - hi)))
+            shown[item["first"]] = pinball_day(y, *item["shown"], self.rep.q)
+            if who is self.active:
+                self.losses.append(pinball_day(y, *item["raw"], self.rep.q))
+        who["scores"] = (who["scores"] + scores)[-365:]
+        return shown
+
+    def issue(self, T, who):
+        raw = self.rf.predict(self.fits[who["version"]], self.rows.loc[[T]])[0].tolist()
+        q = conformal_q(who["scores"], self.rep.q[0] + 1 - self.rep.q[-1])
+        lo, hi = serve(*raw, q)
+        return dict(first=str(T.date()), raw=raw, shown=[lo, raw[1], hi])
+
+    def decide(self, T):
+        rule, ts, trial = self.rule, str(T.date()), self.trial
+        if trial and len(trial["pairs"]) >= rule["trial_periods"]:
+            used, new = map(float, np.mean(trial["pairs"], axis=0))
+            won = below(new, used)
+            self.decisions.append(dict(date=ts, event="promote" if won else "reject", version=trial["version"], model=trial["model"],
+                                       against=self.active["version"], periods=len(trial["pairs"]), loss_in_use=used, new_loss=new))
+            if won:
+                self.use(T, trial, "trial won")
+            self.trial = None
+        if rule and not self.trial and len(self.losses) >= rule["window_periods"]:
+            recent = float(np.mean(self.losses[-rule["window_periods"]:]))
+            if (recent > self.reference * rule["error_ratio"]
+                    and (not self.compared or (T - pd.Timestamp(self.compared)).days >= rule["rest_days"])):
+                self.compared = ts
+                scores, _ = self.rep.compare_past(self.days, T, rule["compare_periods"] + self.days, None, 23)
+                best = best_model(self.rep.policy["models"], scores)
+                better = below(scores[best], scores[self.active["model"]])
+                self.decisions.append(dict(date=ts, event="comparison", scores=scores, error_ratio=recent / self.reference,
+                                           decision=f"try {best}" if better else "no better model"))
+                if better:
+                    self.trial = dict(self.fit(T, best), issued=[], pairs=[], scores=self.active["scores"], since=ts)
+        reason, v = self.rep.reasons.get(T), self.active
+        if reason and v["trained"] < ts:
+            won, evidence = True, {}
+            if self.rep.policy.get("update_gate"):
+                won, evidence = self.rep.holdout(T, self.days, v["model"], pd.Timestamp(v["trained"]), self.fits[v["version"]], {})
+            if won:
+                self.use(T, self.fit(T, v["model"], v), reason)
+                self.decisions.append(dict(date=ts, event="updated", version=self.active["version"], against=v["version"], reason=reason, **evidence))
+            else:
+                self.decisions.append(dict(date=ts, event="update_refused", version=v["version"], reason=reason, **evidence))
+
+    def check(self, dates, plans):
+        r, n, name = self.rep, self.days, self.name
+        model, warm = r.first[name]["model"], r.ops["initial_validation"]
+        val = self.rf.backtest(r.policy["models"][model], self.rows, warm["start"], warm["refit_every_days"],
+                               r.start - n * DAY, r.trees(model), n)
+        self.reference = r.period(val[r.q], val.y)
+        scores = np.maximum(val[r.q[0]] - val.y, val.y - val[r.q[-1]]).tail(365).tolist()
+        self.active = None
+        self.use(r.start, dict(self.fit(r.start, model), scores=scores), "initial")
+        for T in dates:
+            ts, plan = str(T.date()), plans[T]
+            period = plan["periods"][str(n)]
+            manual = [d for d in self.stored["decisions"] if d["date"] == ts and d.get("event") == "rollback"]
+            for d in manual:
+                if not self.previous or T not in r.paused or not d.get("reason") or not d.get("operator"):
+                    return r.R.fail(CHECKS[23], f"{ts} {name}: rollback without pause, operator, reason or previous model")
+                self.decisions.append(dict(date=ts, event="rollback", version=self.previous["version"], replaced=self.active["version"],
+                                           operator=d["operator"], reason=d["reason"]))
+                self.use(T, self.previous, "rollback: " + d["reason"])
+                self.previous = self.trial = None
+            if period.get("failed"):
+                continue
+            used = self.finish(T, self.active, self.issued)
+            if self.trial:
+                rival = self.finish(T, self.trial, self.trial["issued"])
+                self.trial["pairs"].extend([used[d], loss] for d, loss in rival.items() if d in used)
+            if T not in r.paused:
+                self.decide(T)
+            self.issued.append(self.issue(T, self.active))
+            if self.trial:
+                fault = next((d for d in self.stored["decisions"] if d["date"] == ts and d.get("event") == "trial_failed"), None)
+                if fault:
+                    r.R.skip(CHECKS[23], f"{ts} {name}: failed trial forecast unavailable")
+                    self.decisions.append(dict(date=ts, event="trial_failed", version=self.trial["version"], fault=fault.get("fault")))
+                    self.trial = None
+                else:
+                    self.trial["issued"].append(self.issue(T, self.trial))
+            low, middle, high = self.issued[-1]["shown"]
+            shorter = max([1, *(h["days"] for h in r.ops["horizons"].values() if h["days"] < n)])
+            total = max(math.floor(n * middle + 0.5), sum(plan["daily"][:shorter]))
+            want = dict(total=total, through=str((T + (n - 1) * DAY).date()), lower=min(max(0, math.floor(n * low + 0.5)), total),
+                        upper=max(math.floor(n * high + 0.5), total), completed=len(self.active["scores"]),
+                        **{k: self.active[k] for k in ("model", "version", "trained")})
+            if len(self.losses) >= 28:
+                want["error_ratio"] = float(np.mean(self.losses[-28:])) / self.reference
+            if self.trial:
+                want["trial"] = dict(periods=len(self.trial["pairs"]), **{k: self.trial[k] for k in ("model", "version", "since")})
+            compare_record(r.R, 23, f"{ts} {name}", period, want)
+        expected = dict(self.active, previous=self.previous, trial=self.trial, issued=self.issued, log=self.log[-60:],
+                        decisions=self.decisions[-60:], losses=self.losses[-365:], reference=self.reference, compared=self.compared)
+        compare_record(r.R, 23, f"state.horizons_in_use.{name}", self.stored, expected)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--export", required=True, help="export.zip of the production history")
@@ -2092,7 +2677,7 @@ def main():
     args = ap.parse_args()
 
     R = Report()
-    for c in CHECKS:
+    for c in CHECKS[:19]:
         R.declare(c)
     data, state, manifest, files = read_export(args.export)
     cfg_path = Path(args.config).resolve()
@@ -2204,8 +2789,32 @@ def main():
     refit = Refit(raw, pcfg, holidays, ops, imputed) if args.refit else None
     cls = RefitReplay if args.refit else Replay
     rep = cls(R, data, state, ops, total, imputed, refit)
+    p = ops.get("policy") or {}
+    checks = [p.get("starting_model") or ops.get("horizons"), p.get("retrain_on_change"),
+              p.get("update_gate") or p.get("training_window") or p.get("update"), ops.get("horizons"), ops.get("horizons")]
+    for index, enabled in enumerate(checks, 19):
+        if enabled:
+            R.declare(CHECKS[index])
+    if any(checks):
+        rep.configure(build_features(total, exog, pcfg["features"], holidays), pcfg["features"].get("level_window"))
     rep.run()
 
+    if checks[1]:
+        compare_record(R, 20, "state.change_checks", state.get("change_checks"), rep.changes[-60:])
+        compare_record(R, 20, "state.last_change_update", state.get("last_change_update", {}),
+                       {k: str(v.date()) for k, v in rep.last_change.items()})
+    if checks[2]:
+        for v, version in rep.versions.items():
+            rows = known_rows(ops, rep.frame, version["cutoff"])
+            run = state.get("runs", {}).get(v, {})
+            for key, value in (("train_start", str(rows.index[0].date())), ("train_end", str(rows.index[-1].date())),
+                               ("as_of", str(version["cutoff"].date())), ("learned_days", learned(rows))):
+                if run.get(key) != value:
+                    R.fail(CHECKS[21], f"v{v} {key} stored {run.get(key)}, expected {value}")
+        if p.get("update_gate") and not refit:
+            R.skip(CHECKS[21], "run with --refit to reproduce holdout losses")
+    if ops.get("horizons"):
+        check_outlook(rep)
     if rep.abandoned:
         R.note(CHECKS[12], "; ".join(rep.abandoned))
 
@@ -2294,7 +2903,15 @@ def main():
         own = ("evaluations", "monitoring") if base == "training" else (base + "-evaluations", base + "-production")
         names = [base, ((ops.get("mlflow_experiments") or {}).get("evaluations") or {}).get("name") or own[0], ops.get("production_experiment") or own[1]]
         names.append(((ops.get("mlflow_experiments") or {}).get("decisions") or {}).get("name") or ("decisions" if base == "training" else base + "-decisions"))
+        horizon_runs = []
         try:
+            if ops.get("horizons"):
+                names.append(((ops.get("mlflow_experiments") or {}).get("horizons") or {}).get("name")
+                             or ("horizons" if base == "training" else base + "-horizons"))
+                for h in ops["horizons"].values():
+                    n = h["days"]
+                    versions = registered_runs(args.mlflow_uri, f"{state['registered_model']}-{n}d")
+                    horizon_runs.extend((days, v, day, versions.get(v)) for (days, v), day in rep.horizon_fits.items() if days == n)
             runs = production_runs(args.mlflow_uri, names)
             registry = registered_runs(args.mlflow_uri, state["registered_model"])
         except (OSError, sqlite3.Error) as exc:
@@ -2304,7 +2921,7 @@ def main():
         if hf:
             cfg_files.append(find_file(hf, cfg_path))
         heads = check_release(R, runs, registry, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir),
-                              received)
+                              received, horizon_runs)
         try:
             check_traces(R, data, ops, args.mlflow_uri)
         except (OSError, sqlite3.Error) as exc:

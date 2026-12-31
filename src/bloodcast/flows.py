@@ -1271,7 +1271,7 @@ def main() -> None:
         with open(a.candidate_config, encoding="utf-8") as stream:
             _propose(a.config, yaml.safe_load(stream), a.candidate_name, a.reason or "proposal", a.by)
     elif a.command == "rollback":
-        rollback_flow(**params, reason=a.reason, operator=a.by, horizon=a.horizon)
+        rollback_flow(**params, reason=a.reason, operator=a.by, **({"horizon": a.horizon} if a.horizon else {}))
     elif a.command == "pause":
         pause_flow(**params, reason=a.reason, operator=a.by)
     elif a.command == "resume":

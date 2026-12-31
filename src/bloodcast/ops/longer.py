@@ -109,7 +109,7 @@ def bootstrap(ctx, start) -> None:
             for (lo, mid, hi), y in zip(model.predict(over), over["y"]) if len(over) else ():
                 scores.append(_score(lo, hi, y))
                 losses.append(_loss(ctx, lo, mid, hi, y))
-        lanes[name] = {"scores": scores[-PAST:], "issued": [], "log": [], "losses": [], "decisions": [], "reference": float(np.mean(losses)), "trial": None, "previous": None, "compared": None}
+        lanes[name] = {"days": h["days"], "scores": scores[-PAST:], "issued": [], "log": [], "losses": [], "decisions": [], "reference": float(np.mean(losses)), "trial": None, "previous": None, "compared": None}
         lanes[name] |= _register(ctx, name, h["model"], start, "initial", rows)
         lanes[name]["log"] = [_entry(start, lanes[name], "initial")]
     ctx.store.set_state({"horizons_in_use": lanes})

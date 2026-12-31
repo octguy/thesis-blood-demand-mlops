@@ -66,6 +66,7 @@ def test_the_new_configuration_is_the_old_one_and_the_new_choices():
     assert old.pop("model") == old["policy"]["models"]["quantile_regression"] and "model" not in new
     assert set(new.pop("horizons")) == {"week", "month"} and set(new.pop("horizon_rules")) == set(WATCH)
     old["policy"].pop("refit_gate")  # update_gate stands in its place
+    assert "túi" in new["display"].pop("counts")  # says on the page what the number counts
     chosen = {k: new["policy"].pop(k) for k in NEW}
     assert chosen["starting_model"] == "auto" and chosen["update"] == {"linear": "refit", "trees": "fine-tune", "trees_added": 10}
     assert new == old
@@ -200,6 +201,10 @@ def test_a_history_goes_on_only_with_the_same_choices(system):
     for key, value, said in (("training_window", 70, "learns from"), ("retrain_on_change", {**RULE, "every_days": 14}, "changed feature"), ("update", {"linear": "refit", "trees": "refit"}, "fine-tunes")):
         assert any(said in d for d in design.differences(state, {**ops, "policy": {**ops["policy"], key: value}}))
     assert any("longer periods" in d for d in design.differences(state, {k: v for k, v in ops.items() if k != "horizons"}))
+    won = {**state, "horizons_in_use": {k: {**v, "model": "ridge"} for k, v in state["horizons_in_use"].items()}}
+    assert design.differences(won, ops) == []  # another model won its trial: still the same design, also for the one that was named
+    longer_month = {**ops["horizons"], "month": {"days": 7, "model": "lightgbm"}}
+    assert any("longer periods" in d for d in design.differences(state, {**ops, "horizons": longer_month}))
 
 
 def test_no_number_of_the_change_rule_is_guessed():

@@ -51,8 +51,11 @@ def differences(state: dict, ops: dict) -> list[str]:
         found.append(f"the history learns from {old} days, the configuration from {new}")
     if theirs is not None and (theirs.get("retrain_on_change") or {}) != (ours.get("retrain_on_change") or {}):
         found.append("the two start an update after a changed feature by other rules")
-    if (old := {k: v["model"] for k, v in (state.get("horizons_in_use") or {}).items()}) != (new := {k: old.get(k) if v["model"] == "auto" else v["model"] for k, v in (ops.get("horizons") or {}).items()}):
-        found.append(f"the history has these models for longer periods: {old or 'none'}, the configuration {new or 'none'}")
+    # What the history began with, not what serves now: a model that won its trial is no other design.
+    began = {k: (v["days"], state.get("starting_models", {}).get(k, {}).get("model")) for k, v in (state.get("horizons_in_use") or {}).items()}
+    asked = {k: (v["days"], began.get(k, (None, None))[1] if v["model"] == "auto" else v["model"]) for k, v in (ops.get("horizons") or {}).items()}
+    if theirs is not None and began != asked:
+        found.append(f"the history has these models for longer periods (days, first model): {began or 'none'}, the configuration {asked or 'none'}")
     if (name := state.get("registered_model")) and name != ops["registered_model"]:
         found.append(f"its model is registered as {name!r}, not {ops['registered_model']!r}")
     return found
@@ -66,6 +69,6 @@ def check(place, ops: dict, what: str = "This history") -> None:
     with contextlib.closing(database.connect(place, stores.BUSY_TIMEOUT_SECONDS)) as conn:
         if not stores.has_table(conn, "state"):
             return
-        state = {r["key"]: json.loads(r["value"]) for r in database.query(conn, "SELECT key, value FROM state WHERE key IN ('policy', 'registered_model', 'horizons_in_use')")}
+        state = {r["key"]: json.loads(r["value"]) for r in database.query(conn, "SELECT key, value FROM state WHERE key IN ('policy', 'registered_model', 'horizons_in_use', 'starting_models')")}
     if found := differences(state, ops):
         raise OtherDesign(f"{what} was made by another design: {'; '.join(found)}. {WHAT_TO_DO}.")
