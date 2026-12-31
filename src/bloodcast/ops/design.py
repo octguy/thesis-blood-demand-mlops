@@ -49,8 +49,8 @@ def differences(state: dict, ops: dict) -> list[str]:
                      else "the two add another number of trees when they fine-tune")
     if theirs is not None and (old := theirs.get("training_window", "all")) != (new := ours.get("training_window", "all")):
         found.append(f"the history learns from {old} days, the configuration from {new}")
-    if theirs is not None and (theirs.get("retrain_on_change") or {}) != (ours.get("retrain_on_change") or {}):
-        found.append("the two start an update after a changed feature by other rules")
+    if theirs is not None and (theirs.get("life_cycle") or {}) != (ours.get("life_cycle") or {}):
+        found.append("the two find a problem and act on it by other rules")
     # What the history began with, not what serves now: a model that won its trial is no other design.
     began = {k: (v["days"], state.get("starting_models", {}).get(k, {}).get("model")) for k, v in (state.get("horizons_in_use") or {}).items()}
     asked = {k: (v["days"], began.get(k, (None, None))[1] if v["model"] == "auto" else v["model"]) for k, v in (ops.get("horizons") or {}).items()}

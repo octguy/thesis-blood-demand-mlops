@@ -237,6 +237,18 @@ class Store:
         with self.conn:
             yield
 
+    @contextmanager
+    def attempt(self):
+        """Part of a transaction that can fail on its own: all it wrote is taken back, and what came before stays."""
+        self.conn.execute("SAVEPOINT attempt")
+        try:
+            yield
+        except BaseException:
+            self.conn.execute("ROLLBACK TO SAVEPOINT attempt")
+            self.conn.execute("RELEASE SAVEPOINT attempt")
+            raise
+        self.conn.execute("RELEASE SAVEPOINT attempt")
+
     def insert(self, table: str, row: dict, replace: bool = False) -> None:
         if table in RECORDED:
             row = {**row, "recorded_at": _now()}

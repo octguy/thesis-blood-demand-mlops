@@ -14,8 +14,9 @@ import json
 from ..run_tags import rule_words
 from ..tracking import algorithm, model_name
 from . import baseline
+from .lifecycle import CAUSES
 
-DATA_EVENTS = ("value_confirmed", "weather_filled")  # about the data, not about a model
+DATA_EVENTS = ("value_confirmed", "weather_filled", "life_cycle_failed")  # about the data, or about a step that was taken back: no decision
 MANUAL = ("rollback", "pause", "resume")
 
 
@@ -30,14 +31,14 @@ def starts(events: list[dict]) -> dict[int, int]:
         d = json.loads(e["details"] or "{}")
         start = row
         if name == "train":
-            if before and before["event"] in ("gate_pass", "comparison", "feature_change") and before["date"] == e["date"] and d.get("reason") not in ("calendar", "initial"):
+            if before and before["event"] in ("gate_pass", "comparison", "signal") and before["date"] == e["date"] and d.get("reason") not in ("calendar", "initial"):
                 start = found[before["rowid"]]
             elif d.get("reason") == "calendar" and "challenger" in d.get("role", "") and proposed is not None and version not in refused:
                 start = proposed
             by_version[version] = start
-        elif name == "update_refused":  # answers the change that asked for it, or stands alone on a calendar day
-            start = found[before["rowid"]] if before and before["event"] in ("feature_change", "update_refused", "train") and before["date"] == e["date"] and str(d.get("reason", "")).startswith("change:") else row
-        elif name not in ("gate_pass", "gate_fail", "comparison", "feature_change", *MANUAL):
+        elif name == "update_refused":  # answers the signal that asked for it, or stands alone on a calendar day
+            start = found[before["rowid"]] if before and before["event"] == "signal" and before["date"] == e["date"] else row
+        elif name not in ("gate_pass", "gate_fail", "comparison", "signal", *MANUAL):
             start = by_version.get(version, row)
             if name == "proposal":
                 proposed = start
@@ -110,12 +111,14 @@ def service_periods(store) -> list[dict]:
 
 
 def _why(first: str, d: dict, follows: str | None) -> str:
+    if first == "comparison" and "opened_by" in d:
+        return f"alert: {rule_words(','.join(d['signals']))} · {CAUSES[d['opened_by']]}"
     if first == "comparison":
         return f"alert: {rule_words('upper_misses')} since {d['alert_since']} ({d['misses']:g} nights, limit {d['alert_level']:g})"
     if first in MANUAL:
         return " · ".join(filter(None, ("manual", d.get("operator"), d.get("reason"))))
-    if first == "feature_change":
-        return f"feature change: {rule_words(','.join(d['features']))}"
+    if first == "signal":
+        return f"alert: {rule_words(','.join(d['signals']))}"
     kind, _, rule = str(d.get("reason", "")).partition(":")
     if kind == "alert":
         return f"alert: {rule_words(rule)}" + (f", tried again after the decision of {follows}" if d.get("retry") and follows else "")
@@ -211,8 +214,8 @@ def build(store) -> list[dict]:
         head, trains = details[first], [e for e in events if e["event"] == "train"]
         versions = [e["model_version"] for e in trains]
         lead = trains[0]["d"] if trains else {}
-        initial, manual, calendar = lead.get("reason") == "initial", first in MANUAL, lead.get("reason") == "calendar" or first == "feature_change"
-        against = head.get("champion_version") or (events[0]["model_version"] if first in ("comparison", "feature_change", "update_refused") else None) or lead.get("replaced") or lead.get("kept") or (
+        initial, manual, calendar = lead.get("reason") == "initial", first in MANUAL, lead.get("reason") == "calendar" or first == "signal"
+        against = head.get("champion_version") or (events[0]["model_version"] if first in ("comparison", "signal", "update_refused") else None) or lead.get("replaced") or lead.get("kept") or (
             head.get("replaced") if manual else None)
         used = [n for n in ("refit_invalid", "refit_blocked") if n in details and len(versions) <= 1]
         check = _check(first, events, details, tolerance(state, day), (state.get("policy") or {}).get("refit_gate"))
@@ -262,10 +265,10 @@ def build(store) -> list[dict]:
         out.append({
             "id": decisions.id[start], "started": day, "versions": versions, "kind": _name(lead) or _name(head) if not manual else "", "why": _why(first if first != "train" else "train", head, gates[-1] if gates else None),
             "trigger": "manual" if manual else {"alert": "alert", "schedule": "schedule", "calendar": "schedule", "initial": "initial", "change": "feature change"}.get(
-                "alert" if first == "comparison" else "change" if first == "feature_change" else str(head.get("reason", "")).partition(":")[0], "manual"),
+                "alert" if first in ("comparison", "signal") else str(head.get("reason", "")).partition(":")[0], "manual"),
             "compared_with": against, "check": check, "trial": trial, "status": status, "outcome": outcome, "on": on, "service": service,
             "dataset": known, "through": data.get(day, (None, None))[1], "manual": manual, "initial": initial,
-            "first": first, "rule": "upper_misses" if first == "comparison" else str(head.get("reason", "")).partition(":")[2] if str(head.get("reason", "")).startswith("alert:") else "",
+            "first": first, "rule": ",".join(head.get("signals") or ["upper_misses"]) if first in ("comparison", "signal") else str(head.get("reason", "")).partition(":")[2] if str(head.get("reason", "")).startswith("alert:") else "",
             "follows": gates[-1] if head.get("retry") and gates else None,
             "steps": [f"{e['date']} {e['event']}" + (f" v{e['model_version']}" if str(e["model_version"]).isdigit() else "") for e in events],
             "rows": [e["rowid"] for e in events],

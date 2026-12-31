@@ -15,11 +15,7 @@ refit. That holds for the model in use, the one in shadow and every model of a c
 With `training_window` (optional) every fit learns from that many of the last days; `all`, or nothing, is the whole history.
 With `update` (optional) the way of updating follows the kind of the model: `linear` and `trees` are each `refit` or `fine-tune`, and
 `trees_added` says how many trees fine-tuning adds. `resolve` turns it into `finetune`.
-With `retrain_on_change` (optional) a feature that changed starts an update by itself, between those of the calendar (ops/change.py).
-With `update_gate` (optional, instead of `refit_gate`) a new version replaces the one in use only if it forecasts better. The same way of
-updating is tried without the last `holdout_days` days, and both forecast those: neither has learned them. No better: the version in
-use stays, and nothing is registered.
-With `compare_on: shown` (optional) models are compared, before and during a trial, on the interval that people see, not on the raw one.
+With `life_cycle` (optional, instead of `refit_gate`) signals, updates, comparisons and trials follow ops/lifecycle.py and not the rules above.
 With `finetune` (optional; {model: trees}) an update of that model does not fit it again from nothing: it keeps the trees it has and
 adds this many, learned from the days since the fit before. A held-back update is not built on. It is fitted again from nothing, like
 every other model, at the first fit of the warm-up and of operation, when the new days do not give all the trees
@@ -58,7 +54,7 @@ from mlflow.entities import Metric, Param
 
 from .. import development
 from ..models import TREE_KINDS, finetuned, make_model
-from ..policy import ROUNDING, beyond_rounding, lowest, served_quantiles
+from ..policy import ROUNDING, beyond_rounding, lowest
 from ..run_tags import HIDDEN
 from ..tracking import FINISHED
 from ..validate import DataValidationError
@@ -83,7 +79,6 @@ ALERT = "upper_misses"  # the only alert that a policy acts on: it opens a compa
 LEVELS = {"error": ("score_ratio_warning", "score_ratio_critical"), "coverage": ("coverage_drop", "coverage_drop_critical")}
 SHIFT = ("psi_warning", "psi_critical")  # both or neither
 INFORMATION = {*LEVELS["error"], *LEVELS["coverage"], *SHIFT, "lower_misses"}
-LEAST_HELD_OUT = 14  # days a version must have been in use before a new one can be held against it
 RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
@@ -99,10 +94,10 @@ def _at_level(ops: dict) -> None:
         raise ValueError("policy: give `level` or `kind`, not both")
     policy["kind"] = kind
     if kind != "pool":
-        for key in ("retrain_on_change", "compare_on", *(("update_gate",) if kind in FIXED else ()), *(("extreme_value_ratio",) if kind == "once" else ())):
+        for key in (*(("life_cycle",) if kind in FIXED else ()), *(("extreme_value_ratio",) if kind == "once" else ())):
             policy.pop(key, None)
-        ops.pop("horizon_rules", None)
-        ops["monitoring"]["rules"].pop(ALERT, None)
+        if "life_cycle" in policy:
+            policy["life_cycle"] = {k: v for k, v in policy["life_cycle"].items() if k != "signals"}  # the calendar and the gate remain
     if kind in RAW:
         ops["calibration"] = None
 
@@ -118,6 +113,10 @@ def resolve(ops: dict) -> None:
             raise ValueError("policy.starting_model is `auto` or a name in policy.models")
         # With `auto` this is only a place holder until ops/starting.py has compared them, or has read what it chose.
         ops["model"] = policy["models"][next(iter(policy["models"])) if first == "auto" else first]
+    if rule := policy.get("life_cycle"):  # one number of periods for the gate, the comparison and the trial, and no margin: a tie keeps what is there
+        said = {"comparison_days": rule["periods"], "recheck_days": rule["periods"], "shadow_days": rule["periods"], "margin_percent": 0}
+        if wrong := [k for k, v in said.items() if policy.setdefault(k, v) != v]:
+            raise ValueError(f"policy: {', '.join(wrong)} follow from life_cycle.periods, leave them out")
     if (way := policy.get("update")) is None:
         return
     if set(way) - {"trees_added"} != {"linear", "trees"} or way["linear"] != "refit" or way["trees"] not in ("refit", "fine-tune"):
@@ -163,20 +162,13 @@ def check(ops: dict, start=None) -> None:
             window = policy["training_window"]
             if window != "all" and not (type(window) is int and window >= policy["cadence_days"]):
                 raise ValueError("policy.training_window is `all` or a whole number of days, no shorter than cadence_days")
-        if "compare_on" in given:
-            given.remove("compare_on")
-            if policy["compare_on"] not in ("raw", "shown") or (policy["compare_on"] == "shown" and not ops.get("calibration")):
-                raise ValueError("policy.compare_on is `raw`, or `shown` where there is a calibration")
-        if "update_gate" in given:
-            given.remove("update_gate")
-            gate = policy["update_gate"]
-            if "refit_gate" in policy or set(gate) != {"holdout_days", "margin_percent"} or type(gate["holdout_days"]) is not int or gate["holdout_days"] < LEAST_HELD_OUT or not 0 <= gate["margin_percent"] < 100:
-                raise ValueError(f"policy.update_gate needs holdout_days of at least {LEAST_HELD_OUT} and a margin_percent, and stands instead of refit_gate")
-        if "retrain_on_change" in given:
-            from . import change
+        if "life_cycle" in given:
+            given.remove("life_cycle")
+            from . import lifecycle
 
-            given.remove("retrain_on_change")
-            change.check(policy["retrain_on_change"])
+            if policy.get("refit_gate") or not ops.get("calibration"):
+                raise ValueError("policy.life_cycle stands instead of refit_gate, and needs a calibration")
+            lifecycle.check(policy, ops["monitoring"], len(pd.date_range(warm_up["start"], warm_up["end"])), max((h["days"] for h in (ops.get("horizons") or {}).values()), default=1))
     if wanted != given:
         raise ValueError(f"policy: missing {sorted(wanted - given)}, unknown {sorted(given - wanted)}")
     if not 0 < policy.get("extreme_value_ratio", 1) < math.inf:
@@ -190,7 +182,7 @@ def check(ops: dict, start=None) -> None:
     if missing:
         raise ValueError(f"Missing in the configuration: {', '.join(missing)}")
     monitoring, rules = ops["monitoring"], {k for k, v in ops["monitoring"]["rules"].items() if v is not None}
-    known = INFORMATION | ({ALERT} if policy["kind"] == "pool" else set())
+    known = INFORMATION | ({ALERT} if policy["kind"] == "pool" or by_level else set())  # by level, people see this alert whatever acts on it
     if len(rules & {*SHIFT}) == 1:
         raise ValueError(f"monitoring.rules: the alert about the shift of demand needs both {' and '.join(SHIFT)}")
     for name, pair in LEVELS.items():
@@ -396,7 +388,7 @@ class InUse:
     shadow_start: pd.Timestamp | None
     shadow_scores: list
     cal_state: dict
-    update_reason: str | None = None  # why the models are updated tonight, if they are
+    rang: list | None = None  # the signals that started something tonight (ops/lifecycle.py)
 
 
 def _as_of(ctx, version: str) -> pd.Timestamp:
@@ -508,7 +500,7 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
     """Fit and register one version, then check its forecast for T, and hold it against the version it `replaces` if there
     is a gate. None if it is not to be used. The version keeps the files that the first one has, except those of the
     evaluation that came before that one (protocol, change 47). `made`: the copy of a fine-tuned model that the comparison made.
-    A refit of such a model goes on from the version it replaces. `held`: what `update_gate` found, for the event."""
+    A refit of such a model goes on from the version it replaces. `held`: what the gate of the life cycle found, for the event."""
     train, n = _train(ctx, as_of), trees(ctx.ops, spec["name"])
     # Both ways of updating carry their name, so that the records of a model show which one it had.
     fitted, how = None, {"update": "fitted again"} if ctx.ops["policy"].get("finetune") else {}
@@ -557,35 +549,6 @@ def _adopt(ctx, s: InUse) -> None:
     s.trained_until = _as_of(ctx, s.champion)
 
 
-def better(new, old, train, of, days, *, spec: dict, since, trees_added, lag: int = 1) -> tuple[bool | None, dict]:
-    """Would an update have forecast `days` better than the version in use? `train`: every labelled row by its first day, `of`: rows to
-    their mean loss. The update is made as it would have been on the first of these days. None: the version in use has learned some of
-    them, or an update then would have had nothing new, so nobody can say. `lag`: days until the label of a row is known."""
-    if not len(days) or since > days[0]:
-        return None, {"why": "the version in use is too new to be held against another"}
-    known = train[train.index <= days[0] - lag * pd.Timedelta(days=1)]
-    fresh = known[known.index > since - lag * pd.Timedelta(days=1)]
-    if len(fresh) < LEAST_HELD_OUT:
-        return None, {"why": "too few new days since the version in use"}
-    tried = (finetuned(old, fresh, trees_added) if trees_added else None) or make_model(spec).fit(known)
-    a, b = of(tried, days), of(old, days)
-    return lower(a, b * (1 - new["margin_percent"] / 100)), {"new_loss": a, "loss_in_use": b, "holdout_from": str(days[0].date()), "holdout_until": str(days[-1].date()), "holdout_days": len(days)}
-
-
-def _allowed(ctx, T, spec: dict, version: str, reason: str) -> dict | None:
-    """`update_gate` for the daily models: the numbers for the `train` event of the new version, or None if the version in use stays, which
-    is an event of its own."""
-    if (gate := ctx.ops["policy"].get("update_gate")) is None:
-        return {}
-    known = _train(ctx, T)
-    days = known.index[known.index >= T - pd.Timedelta(days=gate["holdout_days"])]
-    won, told = better(gate, ctx.registry.model(version), known, lambda model, on: ctx.scorer.period(pd.DataFrame(model.predict(ctx.frame.loc[on]), index=on, columns=ctx.quantiles)),
-                       days, spec=model_spec(ctx, spec), since=_as_of(ctx, version), trees_added=trees(ctx.ops, spec["name"]))
-    if not won:
-        ctx.store.event(T.date(), "update_refused", version, decision="keep the version in use", model=spec["name"], reason=reason, **told)
-    return told if won else None
-
-
 def _end_shadow(ctx, T, s: InUse) -> None:
     margin = ctx.ops["policy"]["margin_percent"]
     active, candidate = (float(np.mean(x)) for x in zip(*s.shadow_scores))
@@ -615,20 +578,11 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     days, cost, active = scored[-p["comparison_days"]:], {"fits": 0, "fit_seconds": 0.0}, s.champion_spec["name"]
     copies = {name: {} for name in p["models"]}
     forecasts = {name: _calendar_forecasts(ctx, spec, days, cost, copies[name]) for name, spec in p["models"].items()}
-    shown = p.get("compare_on") == "shown"
-    if shown:  # what people would have seen: each interval moved by the errors of the same model before that day
-        window, scores = ctx.ops["calibration"]["window_days"], {}
-        whole = scored[-(p["comparison_days"] + window):]
-        for name, spec in p["models"].items():
-            earlier = whole.difference(forecasts[name].index)
-            raw = pd.concat([_calendar_forecasts(ctx, spec, earlier, cost), forecasts[name]]) if len(earlier) else forecasts[name]
-            scores[name] = ctx.scorer.period(served_quantiles(raw, ctx.total.reindex(raw.index), window, ctx.ops["calibration"]["gamma"]).loc[days])
-    else:
-        scores = {name: ctx.scorer.period(f) for name, f in forecasts.items()}
+    scores = {name: ctx.scorer.period(f) for name, f in forecasts.items()}
     best = next(iter(lowest({name: loss for name, loss in scores.items() if name != active})), None)
     better = best is not None and lower(scores[best], scores[active])
     found = {"active_model": active, "scores": scores, "misses": alert["value"], "alert_level": alert["threshold"],
-             "alert_since": alert["first_seen"], "first_day": str(days[0].date()), "last_day": str(days[-1].date()), **({"compared_on": "shown interval"} if shown else {}), **_data_tag(ctx)}
+             "alert_since": alert["first_seen"], "first_day": str(days[0].date()), "last_day": str(days[-1].date()), **_data_tag(ctx)}
     if best is not None:
         y = ctx.total.reindex(days)
         found |= baseline.flat(baseline.certainty(days, *(ctx.scorer._loss(y, forecasts[m].reindex(days).to_numpy(dtype=float)) for m in (best, active))))
@@ -661,34 +615,30 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
         s.cal_state["challenger"] = (None, [])
 
 
-def _refit(ctx, T, s: InUse, reason: str = "calendar") -> None:
-    """Update the model in use, and one in shadow, with the days before T. Each goes on with the copy it has if the new one
-    is not to be used. No shadow for these."""
-    if s.trained_until < T and (held := _allowed(ctx, T, s.champion_spec, s.champion, reason)) is not None:
-        if version := _register(ctx, T, s.champion_spec, T, reason, "champion", s.champion, held=held):
-            s.champion, s.trained_until = version, T
-    if s.challenger and _as_of(ctx, s.challenger) < T and (held := _allowed(ctx, T, s.challenger_spec, s.challenger, reason)) is not None:
-        s.challenger = _register(ctx, T, s.challenger_spec, T, reason, "challenger (shadow)", s.challenger, held=held) or s.challenger
+def _refit(ctx, T, s: InUse) -> None:
+    """Fit the model in use, and one in shadow, on the days before T. Each goes on with the copy it has if the new one is
+    not to be used. No shadow for these."""
+    if s.trained_until < T and (version := _register(ctx, T, s.champion_spec, T, "calendar", "champion", s.champion)):
+        s.champion, s.trained_until = version, T
+    if s.challenger and _as_of(ctx, s.challenger) < T:
+        s.challenger = _register(ctx, T, s.challenger_spec, T, "calendar", "challenger (shadow)", s.challenger) or s.challenger
 
 
 def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
     """The models that forecast T, decided after yesterday was scored. The order is the one of the protocol."""
     policy = ctx.ops["policy"]
+    if policy.get("life_cycle"):
+        from . import lifecycle
+
+        return lifecycle.night(ctx, T, s, target_alpha)
     if policy["kind"] == "pool":
         if s.challenger and len(s.shadow_scores) >= policy["shadow_days"]:
             _end_shadow(ctx, T, s)
         alert = next((a for a in incidents if a["rule"] == ALERT), None)
         if alert and not s.challenger:
             _compare(ctx, T, s, alert, target_alpha)
-    if policy["kind"] in FIXED:
-        return s
-    s.update_reason = "calendar" if refit_day(ctx.ops, T) == T else None
-    if policy.get("retrain_on_change"):
-        from . import change
-
-        s.update_reason = change.look(ctx, T, s, due=s.update_reason is not None) or s.update_reason
-    if s.update_reason:
-        _refit(ctx, T, s, s.update_reason)
+    if policy["kind"] not in FIXED and refit_day(ctx.ops, T) == T:
+        _refit(ctx, T, s)
     return s
 
 

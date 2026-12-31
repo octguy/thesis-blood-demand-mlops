@@ -511,6 +511,20 @@ def _use(seen: rel.Reliability, plan: dict | None, days: int) -> None:
                        f"{len(over)} ngày dùng ít hơn, tổng {sum(over):.0f} túi. Vượt cả mức cao: {seen.above} ngày.")
 
 
+def _life(life: dict) -> str:
+    """What the system has noticed about the forecasts for tomorrow, what it does about it, and when it looks again."""
+    look, found = life.get("look") or {}, []
+    for g in life.get("still_open") or []:
+        named = (look.get("strongest") or {}).get(g)
+        found.append({"upper_misses": "nhiều ngày dùng vượt mức cao", "error_rise": "sai số cao hơn bình thường"}.get(g) or f"sai số còn phụ thuộc vào {rule_words(g, 1)}" + (f" ({rule_words(named, 1)})" if named else ""))
+    said = f'Hệ thống nhận thấy: {"; ".join(found)}. ' if found else "Hệ thống không thấy dấu hiệu bất thường nào ở dự báo ngày mai. "
+    if watch := life.get("watch"):
+        return said + f'Mô hình đã được cập nhật ngày {pd.Timestamp(watch["since"]):%d/%m/%Y} và đang được theo dõi.'
+    if found and life.get("again"):
+        return said + f'Đã so các mô hình nhưng chưa có mô hình nào tốt hơn, nên vấn đề vẫn còn. Sớm nhất {pd.Timestamp(life["again"]):%d/%m/%Y} hệ thống xét lại. Nên kiểm tra thêm trước khi dùng con số.'
+    return said
+
+
 def _models(plan: dict) -> None:
     """Which model answers which question, when it last learned, and why."""
     with st.expander("Mô hình đang dùng", on_change="rerun") as panel:
@@ -519,15 +533,13 @@ def _models(plan: dict) -> None:
         st.dataframe([{"Dự báo": {1: "Ngày mai"}.get(m["days"], f'{m["days"]} ngày tới'), "Mô hình": MODEL_WORDS.get(m["model"], m["model"]), "Phiên bản": f'v{m["version"]}',
                        "Cập nhật": f'{pd.Timestamp(m["date"]):%d/%m/%Y}', "Cách cập nhật": {"fine-tuned": "Fine-tune"}.get(m["update"], "Train từ đầu"), "Lý do": _reason_of(m)}
                       for m in plan["models"]], hide_index=True, width="stretch")
-        if seen := plan.get("change"):
-            found = [f'{rule_words(g, 1)} ({rule_words(seen["strongest"][g], 1)})' if seen.get("strongest", {}).get(g, g) != g else rule_words(g, 1) for g in seen.get("unexplained") or []]
-            st.caption(f'Lần kiểm tra gần nhất: {pd.Timestamp(seen["date"]):%d/%m/%Y}. '
-                       + (f'Sai số còn phụ thuộc vào: {", ".join(found)}. ' if found else "Sai số không còn phụ thuộc rõ vào nhóm đặc trưng nào. ")
-                       + ("Sai số đang cao hơn bình thường. " if seen.get("risen") else "")
-                       + (f'Hệ thống đã train lại vì {rule_words(seen["update"], 1)}; bản mới chỉ được dùng nếu dự báo tốt hơn.' if seen.get("update") else ""))
+        if life := plan.get("life"):
+            st.caption(_life(life))
         for days, period in plan["periods"].items():
             if trial := period.get("trial"):
                 st.caption(f'Kỳ {days} ngày: {MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["periods"]} kỳ.')
+            if period.get("error_ratio", 0) > 1:
+                st.caption(f"Kỳ {days} ngày: sai số gần đây cao hơn mọi giai đoạn trước khi vận hành." + (f' Hệ thống chưa tìm được mô hình tốt hơn, sớm nhất {pd.Timestamp(period["again"]):%d/%m/%Y} mới xét lại.' if period.get("again") else ""))
 
 
 def _monthly(snap: dict, target: pd.Timestamp) -> None:

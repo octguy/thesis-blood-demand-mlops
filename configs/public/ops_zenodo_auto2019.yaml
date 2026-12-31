@@ -5,8 +5,8 @@
 # - policy.starting_model: mô hình đầu tiên, do người dùng ghi tên hoặc để hệ thống tự chọn chỉ bằng dữ liệu có trước ngày vận hành.
 # - policy.training_window: học từ toàn bộ lịch sử hay chỉ N ngày gần nhất.
 # - policy.update: mô hình tuyến tính thì học lại từ đầu, mô hình cây thì tinh chỉnh. Hệ thống tự chọn theo loại mô hình.
-# - policy.retrain_on_change: tự phát hiện mô hình đang sai vì đâu, ghi tên và train lại ngay, không đợi lịch 90 ngày.
-# - policy.update_gate, compare_on: bản mới chỉ được dùng nếu dự báo tốt hơn; so trên khoảng dự báo người dùng thấy.
+# - policy.life_cycle: một vòng đời cho cả ba tầm: phát hiện mô hình đang sai vì đâu, cập nhật trước, kiểm tra, và chỉ đổi mô hình khi cập nhật
+#   không đủ (docs/dac-ta-vong-doi.md).
 # - horizons: mô hình riêng cho 7 và 30 ngày tới, chạy mỗi đêm trong cùng quy trình với mô hình của ngày mai.
 #
 # Lịch sử của thiết kế khác không nối tiếp được bằng tệp này (src/bloodcast/ops/design.py): phải bắt đầu từ kho trống.
@@ -26,8 +26,8 @@ display:
 quantiles: [0.1, 0.5, 0.9]   # thesis_study.yaml: quantiles
 
 # Cách vận hành (ops/policies.py). Mỗi đêm hệ thống xem dữ liệu trước và dừng lại để hỏi người khi thiếu số hoặc số bất thường.
-# Mô hình đang dùng được huấn luyện lại theo lịch. Khi cảnh báo upper_misses mở, bảy mô hình được so trên những ngày gần nhất;
-# mô hình tốt nhất, nếu tốt hơn mô hình đang dùng, chạy thử song song rồi mới thay nếu vẫn tốt hơn.
+# Mô hình đang dùng được cập nhật theo lịch và khi có tín hiệu. Chỉ khi cập nhật không đủ thì bảy mô hình mới được so trên những ngày gần
+# nhất; mô hình tốt nhất, nếu tốt hơn mô hình đang dùng, chạy song song rồi mới thay nếu vẫn tốt hơn.
 policy:
   # Hệ thống tự động đến đâu, cho cả ba tầm dự báo. Mỗi mức có mọi thứ của mức trước (src/bloodcast/ops/policies.py, _at_level):
   # A: mô hình cố định, không kiểm tra số liệu. S1: kiểm tra số liệu mỗi tối. S2: chỉnh khoảng dự báo. B: cập nhật theo lịch.
@@ -38,22 +38,16 @@ policy:
   starting_days: 365
   training_window: all   # all, hoặc số ngày gần nhất dùng để học, ví dụ 365
   update: {linear: refit, trees: fine-tune, trees_added: 10}   # trees_2017.csv: 10 cây là mức thấp nhất trong các mức tinh chỉnh
-  # Mỗi 7 ngày xem một lần sai số của những dự báo đã dùng; phải thấy hai lần liên tiếp mới train lại.
-  # error: sai số còn phụ thuộc vào mức nhu cầu chung, thứ, nhu cầu gần đây hay thời tiết (p); ghi tên nhóm và đặc trưng rõ nhất.
-  # rise: sai số trung bình cao hơn mức lúc khởi động (ratio). rest_days: nghỉ sau lần cập nhật trước.
-  retrain_on_change:
-    every_days: 7
-    error: {window_days: 84, p: 0.02, rest_days: 84}
-    rise: {window_days: 28, ratio: 1.1, rest_days: 28}
-  # Bản mới chỉ được dùng nếu dự báo tốt hơn bản đang dùng trên những ngày cả hai chưa học.
-  update_gate: {holdout_days: 28, margin_percent: 0}
-  compare_on: shown   # so mô hình trên khoảng dự báo mà người dùng nhìn thấy
+  # Vòng đời của mô hình (src/bloodcast/ops/lifecycle.py). periods: số kỳ để kiểm tra bản cập nhật, theo dõi nó, so bảy mô hình và chạy song song.
+  # new_days: bản đang dùng phải có ít nhất chừng ấy ngày mới thì mới thử cập nhật được. Tốt hơn hẳn mới thay, bằng nhau thì giữ.
+  life_cycle:
+    periods: 28   # 4_selected_thresholds.yaml: monitor_days, shadow_days
+    new_days: 14   # hai tuần: mỗi thứ trong tuần có mặt hai lần
+    # Ba tín hiệu của dự báo ngày mai: vượt cận trên (monitoring.rules.upper_misses, xem mỗi đêm), sai số cao, và sai số còn phụ thuộc vào mức chung,
+    # thứ, nhu cầu gần đây hay thời tiết. Hai tín hiệu sau xem mỗi every_days ngày, phải thấy hai lần liên tiếp.
+    signals: {every_days: 7, rest_days: 28, depends: {window_days: 84, p: 0.02, rest_days: 84}}
   cadence_days: 90   # 3_selected_cadence.yaml: chosen_cadence_days
   extreme_value_ratio: 5   # basis/verdicts.yaml: extreme_value_ratio.chosen
-  comparison_days: 28   # 4_selected_thresholds.yaml: monitor_days
-  recheck_days: 28   # 4_selected_thresholds.yaml: recheck_days
-  shadow_days: 28   # 4_selected_thresholds.yaml: shadow_days
-  margin_percent: 0   # 4_selected_thresholds.yaml: minimum_margin_percent; phải thấp hơn hẳn, hòa thì giữ mô hình cũ
   # 2_selected_models.yaml: pool (biến và thông số của từng mô hình). Thứ tự được giữ: hai mô hình bằng điểm thì lấy mô hình đứng trước.
   models:
     ridge:
@@ -105,9 +99,6 @@ policy:
 horizons:
   week: {days: 7, model: auto}
   month: {days: 30, model: auto}
-# Theo dõi các mô hình này: sai số của window_periods kỳ gần nhất cao hơn error_ratio lần lúc khởi động thì so lại bảy mô hình;
-# mô hình tốt nhất chạy thử song song trial_periods kỳ rồi mới được thay.
-horizon_rules: {error_ratio: 1.25, window_periods: 56, compare_periods: 90, trial_periods: 28, rest_days: 90}
 
 # Khởi động: threshold_study.yaml, warm_up dài 112 ngày, ngay trước ngày vận hành đầu tiên. Đo mức tham chiếu của cảnh báo và mồi
 # phép chỉnh khoảng dự báo. Huấn luyện lại cùng nhịp với khi vận hành.
@@ -133,9 +124,9 @@ monitoring:
   psi_reference_days: 365
   psi_every_days: 7
   rules:
-    # Cảnh báo duy nhất làm hệ thống hành động: mở thì so bảy mô hình. 4_selected_thresholds.yaml: alert_level.
+    # Người thấy cảnh báo này ở mọi mức. Ở mức C nó còn là một tín hiệu của vòng đời. 4_selected_thresholds.yaml: alert_level.
     upper_misses: 7
-    # Các cảnh báo còn lại CHỈ BÁO NGƯỜI: không bao giờ mở, chặn hay đổi một lần so sánh, huấn luyện lại, chạy thử hay thay mô hình.
+    # Các cảnh báo còn lại CHỈ BÁO NGƯỜI. Riêng mức "sai số cao" (score_ratio_critical) cùng nghĩa với tín hiệu sai số cao của vòng đời.
     # Chúng tả những tuần vừa qua, không báo trước: trong nghiên cứu, những ngày sau khi chúng mở không được dự báo tệ hơn rõ ràng,
     # còn PSI 0,25 mở quá ít lần để kết luận (reports/thesis_study/basis/extra_alerts.csv).
     lower_misses: 6

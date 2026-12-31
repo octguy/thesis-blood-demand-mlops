@@ -865,6 +865,13 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         ]
     )
 
+    share = {}  # with a life cycle an error counts as a share of the usual level of demand, and what is high is measured here
+    if policy and policy.get("life_cycle") or policy and policy.get("level"):
+        from . import lifecycle
+
+        level = ctx.frame[f"level_{ctx.pcfg['features']['level_window']}"].reindex(preds.index)
+        errors = pd.Series(ctx.scorer._loss(val["y_true"].to_numpy(dtype=float), preds.to_numpy(dtype=float)), preds.index) / level
+        share = {"reference_error": float(errors.mean()), "error_limit": lifecycle.limit(errors, ctx.ops["monitoring"]["window_days"])}
     thresholds = _rule_thresholds(
         ctx,
         preds,
@@ -872,6 +879,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         float(summary.loc[0, f"{ctx.scorer.key}_per_day"]),
         float(summary.loc[0, "coverage"]),
     )
+    if share and isinstance(ctx.ops["monitoring"]["rules"].get("score_ratio_critical"), str):
+        thresholds["score_ratio_critical"] = share["error_limit"] / share["reference_error"]
     for k, v in thresholds.items():
         summary[k] = v
 
@@ -939,6 +948,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "last_run_day": None,
             "quantiles": ctx.quantiles,
             "reference_score": float(row[f"{ctx.scorer.key}_per_day"]),
+            **share,
             "reference_mae": float(row["mae_point"]),
             "reference_coverage": float(row["coverage"]),
             "nominal_coverage": float(row["nominal_coverage"]),
@@ -1243,7 +1253,7 @@ def _run_day(ctx: Context, T) -> dict:
 
             ch = by_role.get("challenger")
             if challenger and ch and ch["model_version"] == challenger:
-                if (ctx.ops.get("policy") or {}).get("compare_on") == "shown" and None not in (f["served_lower"], ch["served_lower"]):
+                if (ctx.ops.get("policy") or {}).get("life_cycle") and None not in (f["served_lower"], ch["served_lower"]):
                     shadow_scores.append(tuple(scorer.day([r["served_lower"], r["forecast"], r["served_upper"]], y_day) for r in (f, ch)))
                 else:
                     shadow_scores.append(
@@ -1253,6 +1263,10 @@ def _run_day(ctx: Context, T) -> dict:
             stats = {}  # a policy may be without the alerts that only tell people (policies.INFORMATION)
             if not ctx.ops.get("policy") or any(rules_cfg.get(k) is not None for pair in policies.LEVELS.values() for k in pair):
                 stats |= {"rolling_score": float(np.mean(scores)) if full else None, "rolling_coverage": float(np.mean(covs)) if full else None}
+            if "rolling_score" in stats and "reference_error" in st:  # one meaning of a high error, for people and for the system
+                from . import lifecycle
+
+                stats["rolling_score"], rules_cfg["reference_score"] = lifecycle.scaled_error(ctx, T, mon["window_days"], st)
             if not ctx.ops.get("policy") or rules_cfg.get("psi_warning") is not None:
                 stats["psi_demand"] = None
             if full and "upper_misses" in rules_cfg:
@@ -1424,12 +1438,12 @@ def _run_day(ctx: Context, T) -> dict:
             cal_state["challenger"] = _challenger_calibration(ctx, cand, target_alpha)
         last_train = T
 
-    update_reason = None
+    rang = None
     if ctx.ops.get("policy") and not paused:
         now = policies.step(ctx, T, policies.InUse(champion, champion_spec, champion_trained_until, challenger,
                                                    challenger_spec, shadow_start, shadow_scores, cal_state), incidents, target_alpha)
         champion, champion_spec, champion_trained_until = now.champion, now.champion_spec, now.trained_until
-        challenger, challenger_spec, update_reason = now.challenger, now.challenger_spec, now.update_reason
+        challenger, challenger_spec, rang, cal_state = now.challenger, now.challenger_spec, now.rang, now.cal_state
         shadow_start, shadow_scores, last_train = now.shadow_start, now.shadow_scores, champion_trained_until
 
     # 5. Dự báo cho ngày T
@@ -1498,7 +1512,7 @@ def _run_day(ctx: Context, T) -> dict:
     if ctx.ops.get("horizons") and not ctx.study_protocol:
         from . import longer
         champion_day = [out["champion"][k] if out["champion"].get(f"served_{k}") is None else out["champion"][f"served_{k}"] for k in ("lower", "upper")]
-        plan = longer.night(ctx, T, plan, int(whole_bags(out["champion"]["forecast"], *champion_day)[1]), update_reason, champion)
+        plan = longer.night(ctx, T, plan, int(whole_bags(out["champion"]["forecast"], *champion_day)[1]), rang, champion)
     if plan and ctx.ops.get("multi_horizon") and evidence.public(ctx):
         from . import horizons
         horizon_review = horizons.nightly(ctx, T, plan, st)

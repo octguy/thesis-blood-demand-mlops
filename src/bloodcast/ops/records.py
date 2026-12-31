@@ -504,6 +504,9 @@ def night(ctx, row: dict, recipe: dict) -> tuple[dict, list]:
     return tags, earlier_dataset(ctx, row["dvc_md5"], "inference", last=None if last == pd.Timestamp(row["last_data_date"]) else last)
 
 
+OPENED = {"update_refused": "bản cập nhật của mô hình đang dùng không dự báo tốt hơn", "still_wrong": "bản cập nhật đã dùng mà vẫn sai", "cannot_judge": "mô hình đang dùng còn quá mới để thử cập nhật"}
+
+
 def _decision_text(ctx, event: str, d: dict, version: str, old: str, new: str) -> str:
     policy, window = ctx.ops["policy"], ctx.ops["monitoring"]["window_days"]
     old_name, new_name = model_name(old), model_name(new)
@@ -523,7 +526,9 @@ def _decision_text(ctx, event: str, d: dict, version: str, old: str, new: str) -
     better = event == "proposal" or d["decision"].startswith("propose")
     then = ("Không mô hình nào tốt hơn, nên giữ mô hình đang dùng." if not better else f"Vì vậy {new_name} được đề xuất." if event == "comparison"
             else f"Sau {policy['shadow_days']} ngày mới quyết định có thay hay không." if policy["shadow_days"] else "")
-    return (f"{title} Cảnh báo mở ngày {d['alert_since']}: {d['misses']:g} trong {window} ngày vượt mức cao.\n\n"
+    opened = (f"Lý do: {rule_words(','.join(d['signals']), 1)}; {OPENED[d['opened_by']]}." if "opened_by" in d
+              else f"Cảnh báo mở ngày {d['alert_since']}: {d['misses']:g} trong {window} ngày vượt mức cao.")
+    return (f"{title} {opened}\n\n"
             f"Trên {d['first_day']} – {d['last_day']}, {new_name} có pinball {number(d['scores'][new])}, mô hình đang dùng ({old_name}) {number(d['scores'][old])}. {then}").rstrip()
 
 
