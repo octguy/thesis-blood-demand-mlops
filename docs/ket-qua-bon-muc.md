@@ -80,7 +80,51 @@ Nhu cầu xe buýt giảm khoảng 70 % từ tháng 2 đến tháng 4/2020, tàu
 - Kiểm tra số liệu hỏi lại 28 lần trên chuỗi tàu, 2 lần trên xe buýt và không lần nào trên điện. Tất cả đều là số thật; 26 trong 28 lần của tàu rơi vào đợt sụt từ tháng 3 đến tháng 6/2020.
 - Trên 24 năm giả lập không có thay đổi: trung bình 2,5 tín hiệu dẫn đến hành động mỗi năm. 18 trên 24 năm có ít nhất một lần thay mô hình không cần thiết ở một trong ba tầm, trung bình 1,8 lần mỗi năm; riêng ngày mai là 11 trên 24 năm, 0,5 lần mỗi năm. Các năm này không có ngày lễ và thời tiết, nên thực tế có thể nhiều hơn.
 
+## Nhớ dài hay nhớ ngắn (thăm dò)
+
+Các phép ở phần này được nghĩ ra sau khi đã thấy điểm chính, nên không có p, không dùng chữ "rõ" và không đổi kết quả ở trên. Luật viết trước khi có điểm: [đặc tả, mục 3.5 và 3.6](dac-ta-vong-doi.md).
+Bảng đầy đủ: `reports/thesis_study/exploratory/memory/`.
+
+Mức C, pinball ngày mai (thấp hơn là tốt hơn). Tiểu cầu tính bằng túi; ba chuỗi kia bằng phần trăm mức nhu cầu 2013–2016:
+
+| Chuỗi | Giai đoạn | Nhớ tất cả (kết quả chính) | Luôn nhớ 365 ngày | Chọn một lần, giữ mãi | Chọn lại ở mỗi bước |
+|---|---|---:|---:|---:|---:|
+| Tiểu cầu | 2018 và 2019 | 4,40 | 4,67 | 4,40 | **4,39** |
+| Xe buýt | 2018–2019 | 1,64 | **1,55** | **1,55** | 1,59 |
+| Xe buýt | 2020–2022 | 1,98 | 1,54 | 1,54 | **1,50** |
+| Tàu | 2018–2019 | 1,80 | **1,69** | **1,69** | **1,69** |
+| Tàu | 2020–2022 | 2,22 | **1,52** | **1,52** | 1,57 |
+| Điện | 2018–2019 | **0,91** | 0,93 | **0,91** | 0,92 |
+| Điện | 2020–2022 | **0,88** | **0,88** | **0,88** | 0,89 |
+
+- **Không trí nhớ nào tốt nhất ở mọi chuỗi.** Nhớ 365 ngày giảm pinball của xe buýt và tàu trong 2020–2022 đi 0,45 [0,29; 0,61] và 0,70 [0,54; 0,84], nhưng làm tiểu cầu kém đi 0,27 túi [0,15; 0,39].
+- **Chọn một lần là đủ trên các chuỗi này.** Trước ngày vận hành, hệ thống chọn 365 ngày cho xe buýt và tàu, và tất cả cho tiểu cầu và điện. Chọn lại ở mỗi bước không tốt hơn: so với chọn một lần, chênh lệch là 0,03 [−0,06; 0,12] với xe buýt 2020–2022, −0,05 [−0,10; −0,01] với tàu 2020–2022, và 0,01 [−0,02; 0,04] với tiểu cầu.
+- **Nhưng lựa chọn đầu có thể sai và không tự sửa được.** Lần chọn đầu chỉ cách nhau 4 % với xe buýt và 2 % với tàu. Mô hình nhỏ ở đặc tả 3.6 luôn chọn "tất cả" và mất hơn 500 ngày mới tốt lại. Chưa có chuỗi nào ở đây mà lựa chọn đầu của hệ thống đầy đủ tỏ ra sai, nên lợi ích của việc chọn lại chưa được chứng minh.
+- **Cái giá của việc chọn lại:** trên 24 năm giả lập không có thay đổi, trí nhớ bị đổi thừa trung bình 4,1 lần mỗi năm ở cả ba tầm cộng lại, ít nhất một lần trong 22 năm. Yêu cầu 84 ngày bằng chứng không đủ để chặn may rủi. Bù lại, số lần thay mô hình thừa giảm từ 1,8 xuống 1,0 lần mỗi năm; chưa kiểm tra vì sao.
+- Số ngày để tốt lại như trước cú sốc 2020: xe buýt 202 (tất cả), 154 (365 ngày và chọn một lần), 142 (chọn lại); tàu 209, 196, 203.
+
+### Trí nhớ ngắn thay được phần lớn việc phát hiện và thay mô hình
+
+| Pinball ngày mai, 2020–2022 | B, chỉ học theo lịch | C, thêm phát hiện và thay | C giảm so với B |
+|---|---:|---:|---:|
+| Xe buýt, nhớ tất cả | 2,81 | 1,98 | 0,83 [0,64; 1,02] |
+| Xe buýt, nhớ 365 ngày | 1,58 | 1,54 | 0,04 [−0,03; 0,12] |
+| Tàu, nhớ tất cả | 3,09 | 2,22 | 0,87 [0,70; 1,03] |
+| Tàu, nhớ 365 ngày | 1,58 | 1,52 | 0,06 [−0,04; 0,18] |
+
+- Kết luận chính "C tốt hơn rõ B" trên xe buýt và tàu **chỉ đúng khi mô hình học từ toàn bộ lịch sử**. Khi chỉ nhớ 365 ngày, phần lợi còn lại nhỏ và khoảng 95 % chứa 0.
+- B nhớ 365 ngày còn tốt hơn C nhớ tất cả: 0,41 [0,27; 0,55] với xe buýt, 0,64 [0,48; 0,79] với tàu. Trên hai chuỗi này, học từ dữ liệu nào quan trọng hơn phát hiện lúc nào.
+- Trên điện, B và C gần như trùng nhau với cả hai trí nhớ. Mức B nhớ 365 ngày không được chạy trên tiểu cầu.
+
+### Hai tầm dài: chỉ mô tả
+
+Tín hiệu của ngày mai cũng khởi động việc cập nhật ở kỳ 7 và 30 ngày. Vì vậy một tầm dài có thể đổi điểm dù trí nhớ của chính nó không đổi. Với xe buýt, kỳ 7 ngày, 2020–2022, hai lượt chạy đều nhớ tất cả nhưng được 1,59 và 1,39, chỉ vì
+cập nhật và thay mô hình vào những ngày khác nhau. Với tàu, kỳ 30 ngày, 2018–2019, chênh lệch cùng kiểu là 0,17 [0,01; 0,42]: khoảng này không chứa 0 dù trí nhớ giống hệt nhau. Khoảng bootstrap không đo được loại dao động này,
+nên không kết luận gì về trí nhớ ở hai tầm dài. Các phép so giữa những mức có hành động ở kỳ 7 và 30 ngày trong phần chính cũng nên được đọc với lưu ý này.
+
 ## Kiểm chứng
 
 - Chương trình độc lập tính lại từ số liệu gốc: 23 trên 24 phép đạt ở cả tám lượt tiểu cầu. Phép còn lại không đạt vì các lượt này không bật lưu trace; bỏ riêng câu hỏi về trace thì phép đó đạt ở cả tám lượt (`*-khong-hoi-trace.txt`, cùng thư mục kiểm chứng).
-- Ba chuỗi ngoài y tế: S2 trùng khít bản tính riêng sau 56 ngày đầu; trước đó lệch tối đa 0,04 vì cách khởi động khoảng khác nhau. Chương trình độc lập đã tính lại bốn lượt B và C của xe buýt và tàu, mỗi lượt 1.826 đêm: 22 phép đạt, không phép nào không đạt, 2 phép bỏ qua vì chế độ chạy một phiên không lưu nhật ký từng đêm và hồ sơ MLflow. Các lượt còn lại đang được tính.
+- Ba chuỗi ngoài y tế: S2 trùng khít bản tính riêng sau 56 ngày đầu; trước đó lệch tối đa 0,04 vì cách khởi động khoảng khác nhau. Chương trình độc lập đã tính lại cả 12 lượt của ba chuỗi này: mỗi lượt 22 phép đạt, không phép nào không đạt, 2 phép bỏ qua vì chế độ chạy một phiên không lưu nhật ký từng đêm và hồ sơ MLflow.
+- Chạy lại từ một bản sao trống theo đúng `experiments/README.md`: cả 20 lượt ra cùng dự báo (lệch tối đa 5e-08) và cùng quyết định.
+- Các lượt về trí nhớ chưa được chương trình độc lập tính lại. Phép kiểm tra đã có: "chọn một lần" ra "tất cả" ở cả ba tầm trên tiểu cầu 2019 và điện, và hai lượt đó trùng từng số với lượt chính.

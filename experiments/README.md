@@ -147,6 +147,27 @@ python tools/run_false_alarms.py "du-lieu/zenodo/All16-19_feature+demand.csv" --
 
 Mỗi năm giả lập dùng một hạt giống cố định, từ 0 đến 23, nên lần nào chạy cũng ra cùng kết quả.
 
+## Bước 9. Nhớ dài hay nhớ ngắn (tùy chọn, khoảng nửa ngày)
+
+Bước này trả lời: học từ toàn bộ lịch sử, từ 365 ngày gần nhất, chọn một lần, hay chọn lại ở mỗi bước. Cần có kết quả của bước 4 và 5.
+
+```bash
+F="du-lieu/zenodo/All16-19_feature+demand.csv"
+python tools/run_levels.py prepare ket-qua/nho365 --source platelets --file "$F" --levels C --window 365
+python tools/run_levels.py prepare ket-qua/nho365 --source changed --file du-lieu/transport --levels B C --window 365
+for cach in once both; do
+  python tools/run_levels.py prepare ket-qua/nho-chon --source platelets --file "$F" --levels C --memory $cach
+  python tools/run_levels.py prepare ket-qua/nho-chon --source changed --file du-lieu/transport --levels C --memory $cach
+done
+for d in ket-qua/nho365/*-w365/ ket-qua/nho-chon/*-w*/; do python tools/run_levels.py run $d --light; done
+python tools/compare_memories.py ket-qua "$F" --out reports/thesis_study/exploratory/memory
+python tools/run_false_alarms.py "$F" --years 24 --workers 2 --memory both --out reports/thesis_study/exploratory/memory/false_alarms_chosen.csv
+git status --short reports
+```
+
+**Đúng khi** `compare_memories.py` in `not finished: nothing` và lệnh cuối không in gì. `memory_scores.csv` là điểm của từng cách, `memory_gains.csv` là chênh lệch và khoảng 95 %, `memory_signals.csv` so mức B và C với từng trí nhớ,
+`memory_choices.csv` ghi mỗi lần học dùng trí nhớ nào.
+
 ## Mở notebook trên máy
 
 Dùng một môi trường riêng để không đụng tới thư viện đã khóa:
@@ -201,6 +222,7 @@ Bản kiểm chứng độc lập chạy bằng `tools/verify_production.py --re
 | Mức nền có làm thay việc học lại không | `compare_refit_gain.py $F --out …` | `exploratory/updates/refit_gain.csv` | [hai chuỗi](../docs/khac-biet-giua-hai-chuoi.md) | theo tài liệu |
 | Khi nhịp tuần bị đổi | `run_changed_demand_study.py $F --out …` | `exploratory/updates/` | như dòng cửa sổ học | theo tài liệu |
 | Đầu vào dịch chuyển có báo được gì không | `run_feature_drift.py`, `run_relation_drift.py` | `exploratory/updates/` | [dịch chuyển](../docs/dich-chuyen-dac-trung.md) | theo tài liệu |
+| Nhớ dài hay nhớ ngắn, chọn một lần hay chọn lại | `run_levels.py prepare … --window 365`, `--memory once`, `--memory both`; `compare_memories.py` | `exploratory/memory/` | [đặc tả 3.5, 3.6](../docs/dac-ta-vong-doi.md), [kết quả](../docs/ket-qua-bon-muc.md) | theo tài liệu |
 | Người chọn lại mô hình theo năm, quý | `run_changed_pattern_study.py` | `exploratory/changed_pattern/` | [giao thức](../docs/giao-thuc-quy-luat-thay-doi.md) | **đã chạy lại** |
 | Tổng 7 và 30 ngày so với cách đơn giản | `run_horizon_replication.py $F --out …` | `exploratory/updates/horizon_*` | [nhiều kỳ](../docs/du-bao-nhieu-ky.md) | theo tài liệu |
 | Lượt thuê xe đạp | `run_bike_trial.py` | `exploratory/bikes.csv` | [chuỗi khác](../docs/thu-tren-chuoi-khac.md) | theo tài liệu |

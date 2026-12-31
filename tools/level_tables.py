@@ -84,7 +84,23 @@ def collect() -> dict[str, str]:
     acted, swapped = f[[c for c in f if c.startswith("signal ")]].sum(axis=1), f[["promote", "week promote", "month promote"]]
     out |= {"nham/nam": str(len(f)), "nham/tin-hieu": number(acted.mean(), 1), "nham/nam-co-tin-hieu": str(int((acted > 0).sum())), "nham/nam-thay": str(int((swapped.sum(axis=1) > 0).sum())), "nham/thay": number(swapped.sum(axis=1).mean(), 1),
             "nham/thay-ngay-mai": number(f["promote"].mean(), 1), "nham/thu": str(int(f["proposal"].sum())), "nham/thay-tong": str(int(f["promote"].sum())), "nham/phu": number(100 * f["coverage"].mean(), 1), "nham/tong-tin-hieu": str(int(acted.sum()))}
-    return out
+    return out | memory()
+
+
+def memory() -> dict[str, str]:
+    """The exploratory runs on how much history to learn from (tools/compare_memories.py), tomorrow only."""
+    home, out = ROOT / "reports/thesis_study/exploratory/memory", {}
+    ways = {"whole history": "tat-ca", "365 days": "365", "chosen once": "mot-lan", "chosen at every step": "moi-buoc"}
+    for r in pd.read_csv(home / "memory_scores.csv").query("days == 1").itertuples():
+        out[f"nho/{SERIES.get(r.series, 'tc')}/{'ca' if r.series == 'platelets' else r.part}/{ways[r.way]}"] = number(r.pinball, 2)
+    for r in pd.read_csv(home / "memory_adaptation.csv").to_dict("records"):
+        out[f"nho/{SERIES[r['series']]}/hoi-phuc/{ways[r['way']]}"] = number(r["days until as good as before"], 0)
+    for r in pd.read_csv(home / "memory_signals.csv").itertuples():
+        key = f"nho/{SERIES[r.series]}/{r.part}/{r.new[0]}-{ways[r.new[2:]]}-{r.old[0]}-{ways[r.old[2:]]}"
+        out |= {f"{key}/{k}": number(getattr(r, k), 2) for k in ("gain", "low", "high")} | {f"nho/{SERIES[r.series]}/{r.part}/{r.new[0]}-{ways[r.new[2:]]}": number(r.new_pinball, 2)}
+    f = pd.read_csv(home / "false_alarms_chosen.csv")
+    changed, swapped = f[["memory changed", "week memory changed", "month memory changed"]].sum(axis=1), f[["promote", "week promote", "month promote"]].sum(axis=1)
+    return out | {"nho/nham/doi": number(changed.mean(), 1), "nho/nham/nam-doi": str(int((changed > 0).sum())), "nho/nham/thay": number(swapped.mean(), 1), "nho/nham/nam-thay": str(int((swapped > 0).sum()))}
 
 
 def figure() -> None:

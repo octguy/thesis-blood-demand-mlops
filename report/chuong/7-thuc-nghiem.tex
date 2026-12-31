@@ -97,6 +97,8 @@ Trên hai chuỗi giao thông, mức C tốt hơn rõ mức B: pinball giảm \s
 
 So với con người, kết quả khiêm tốn hơn. C tốt hơn rõ người chọn lại mỗi năm trên chuỗi tàu, nhưng chưa đủ bằng chứng trên chuỗi xe buýt ($p$ Holm bằng \so{muc/bus/C-nam/holm}). So với người chọn lại mỗi quý, C kém hơn một chút trên cả hai chuỗi, chưa phép nào rõ. So với trung bình bốn tuần cùng thứ, C chưa hơn rõ khi tính cả năm năm; riêng giai đoạn 2020--2022, cách đơn giản này có pinball thấp hơn C, \so{muc/bus/2020-2022/tuan/1/pinball} so với \so{muc/bus/2020-2022/C/1/pinball} với xe buýt và \so{muc/tau/2020-2022/tuan/1/pinball} so với \so{muc/tau/2020-2022/C/1/pinball} với tàu. Hai chuỗi này cùng chịu một biến cố trong cùng thành phố nên không phải hai bằng chứng độc lập.
 
+Phần hơn của C so với B còn phụ thuộc vào lượng dữ liệu mà mô hình học. Khi chỉ học từ 365 ngày gần nhất, phần hơn này gần như không còn (Mục~\ref{sec:nhobaolau}).
+
 \textbf{Đối chiếu tiểu cầu và hồng cầu.} Câu hỏi vì sao học lại giúp ít trên tiểu cầu có thể trả lời theo loại thay đổi. Nhu cầu tiểu cầu chủ yếu thay đổi về mức chung, một cách chậm, trong khi nhịp tuần yếu; phần việc này đã được mức nền đảm nhận. Trên chuỗi hồng cầu của bệnh viện, các phép thử trước cho thấy sai lệch còn lại nằm ở thứ trong tuần, là quan hệ mà mức nền không sửa được (Bảng~\ref{tab:haichuoi}).
 
 \begin{table}[!htb]\caption{Kết quả của các phép thử trước trên hai chuỗi chế phẩm}\label{tab:haichuoi}\small\singlespacing
@@ -198,7 +200,7 @@ Chỉ con người & Định nghĩa nhu cầu, cấu hình, sự kiện biết t
 \end{tabularx}\nguon{\tutao}\end{table}
 
 \section{Đánh đổi và tác dụng phụ}\label{sec:updates}
-\subsection{Nhớ lâu hay quên nhanh}
+\subsection{Nhớ lâu hay quên nhanh}\label{sec:nhobaolau}
 Bảng~\ref{tab:cuasokq} so việc học trên toàn bộ lịch sử với việc chỉ giữ một số ngày gần nhất. Cửa sổ 90 và 180 ngày làm dự báo kém đi rõ. Với cửa sổ 365 ngày, kết quả nghiêng về toàn bộ lịch sử nhưng chưa đủ bằng chứng sau hiệu chỉnh. Một lý do là các dịp hiếm như Tết: cửa sổ 90 ngày có lúc không chứa dịp nào.
 
 \begin{table}[!htb]\caption{Mức giảm pinball của toàn bộ lịch sử so với cửa sổ ngắn (túi)}\label{tab:cuasokq}\small\centering
@@ -209,7 +211,27 @@ Cửa sổ được so & Mức giảm & Khoảng tin cậy 95\% & $p$ Holm & K�
 365 ngày & \so{nam/1/365/estimate} & $[\so{nam/1/365/low};\,\so{nam/1/365/high}]$ & \so{nam/1/365/holm} & Chưa đủ bằng chứng\\\bottomrule
 \end{tabular}\nguon{kết quả của khóa luận, trung bình hồi quy phân vị và LightGBM, 729 ngày của 2018--2019.}\end{table}
 
-Kết quả này đúng khi quy luật ổn định. Trong cú sốc năm 2020, cách quên nhanh nhất lại hồi phục sớm nhất (Mục~\ref{sec:cusoc}). Hệ thống vì vậy kết hợp hai loại trí nhớ: toàn bộ lịch sử cho trọng số, 90 ngày cho mức nền. Độ dài cửa sổ học là một giá trị cấu hình.
+Kết quả này đúng khi quy luật ổn định. Trong cú sốc năm 2020, cách quên nhanh nhất lại hồi phục sớm nhất (Mục~\ref{sec:cusoc}). Thiết kế chính vì vậy kết hợp hai loại trí nhớ: toàn bộ lịch sử cho trọng số, 90 ngày cho mức nền.
+
+Để xem lựa chọn này ảnh hưởng đến cả hệ thống ra sao, khóa luận chạy lại mức C theo ba cách khác: luôn học từ 365 ngày gần nhất; chọn giữa toàn bộ và 365 ngày một lần trước khi vận hành; và chọn lại ở mỗi lần huấn luyện, trong đó cửa sổ đang dùng chỉ bị đổi khi cửa sổ kia có pinball thấp hơn trên 84 ngày gần nhất (Bảng~\ref{tab:nho}). Các lượt này được đặt ra sau khi đã biết kết quả chính nên chỉ mang tính thăm dò, và khóa luận không dùng chữ ``rõ'' cho chúng.
+
+\begin{table}[!htb]\caption{Pinball ngày mai của mức C theo cách chọn dữ liệu học (tiểu cầu: túi; ba chuỗi khác: phần trăm của mức nhu cầu 2013--2016)}\label{tab:nho}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}Y rrrr@{}}\toprule
+Chuỗi và giai đoạn & Toàn bộ & 365 ngày & Chọn một lần & Chọn lại\\\midrule
+Tiểu cầu, 2018--2019 & \nho{tc/ca}\\
+Xe buýt, 2018--2019 & \nho{bus/2018-2019}\\
+Xe buýt, 2020--2022 & \nho{bus/2020-2022}\\
+Tàu, 2018--2019 & \nho{tau/2018-2019}\\
+Tàu, 2020--2022 & \nho{tau/2020-2022}\\
+Điện, 2018--2019 & \nho{dien/2018-2019}\\
+Điện, 2020--2022 & \nho{dien/2020-2022}\\\bottomrule
+\end{tabularx}\nguon{kết quả của khóa luận, thăm dò. Càng thấp càng tốt.}\end{table}
+
+Không cửa sổ nào tốt nhất ở mọi chuỗi. Học từ 365 ngày giúp nhiều trên xe buýt và tàu sau năm 2020 nhưng làm dự báo tiểu cầu kém đi. Khi được chọn một lần trước ngày vận hành, hệ thống chọn 365 ngày cho xe buýt và tàu, chọn toàn bộ cho tiểu cầu và điện, và nhờ đó tránh được lựa chọn kém trên cả bốn chuỗi. Việc chọn lại ở mỗi bước không cho thấy lợi ích thêm so với chọn một lần, trong khi có tác dụng phụ: trên \so{muc/nham/nam} năm giả lập không có thay đổi, cửa sổ bị đổi thừa trung bình \so{muc/nho/nham/doi} lần mỗi năm ở cả ba tầm, và \so{muc/nho/nham/nam-doi} năm có ít nhất một lần. Đổi lại, số lần thay mô hình thừa giảm từ \so{muc/nham/thay} xuống \so{muc/nho/nham/thay} lần mỗi năm. Chọn một lần cũng có rủi ro: nếu lựa chọn đầu sai, hệ thống không tự sửa được. Trường hợp đó chưa xảy ra trong các chuỗi này.
+
+Phép thử này cũng cho thấy một điều kiện của kết quả ở Mục~\ref{sec:quyluat}. Trong 2020--2022, khi học từ toàn bộ lịch sử, C giảm pinball so với B \so{muc/nho/bus/2020-2022/C-tat-ca-B-tat-ca/gain} điểm phần trăm $[\so{muc/nho/bus/2020-2022/C-tat-ca-B-tat-ca/low};\,\so{muc/nho/bus/2020-2022/C-tat-ca-B-tat-ca/high}]$ trên xe buýt và \so{muc/nho/tau/2020-2022/C-tat-ca-B-tat-ca/gain} $[\so{muc/nho/tau/2020-2022/C-tat-ca-B-tat-ca/low};\,\so{muc/nho/tau/2020-2022/C-tat-ca-B-tat-ca/high}]$ trên tàu. Khi cả hai chỉ học từ 365 ngày, mức giảm còn \so{muc/nho/bus/2020-2022/C-365-B-365/gain} $[\so{muc/nho/bus/2020-2022/C-365-B-365/low};\,\so{muc/nho/bus/2020-2022/C-365-B-365/high}]$ và \so{muc/nho/tau/2020-2022/C-365-B-365/gain} $[\so{muc/nho/tau/2020-2022/C-365-B-365/low};\,\so{muc/nho/tau/2020-2022/C-365-B-365/high}]$. Như vậy, trên hai chuỗi này, một mô hình học lại theo lịch từ dữ liệu gần đây đã thích nghi được phần lớn; việc phát hiện và thay mô hình có giá trị nhất khi mô hình còn mang nhiều dữ liệu cũ.
+
+Với kỳ 7 và 30 ngày, khóa luận không kết luận về cửa sổ học. Tín hiệu của dự báo ngày mai cũng khởi động việc cập nhật hai kỳ này, nên điểm của chúng có thể thay đổi dù cửa sổ học của chính chúng giữ nguyên, và khoảng tin cậy không đo được dao động đó.
 
 \subsection{Học lại hay tinh chỉnh}
 Hệ thống học lại từ đầu với mô hình tuyến tính và tinh chỉnh với mô hình cây, tức giữ các cây cũ rồi thêm cây từ những ngày mới. Trên năm 2017, tinh chỉnh không giúp mô hình cây nào chính xác hơn học lại: LightGBM gần như không đổi, còn HistGBDT và XGBoost kém 1--2\%. Lý do dùng cả hai là để hệ thống vận hành được nhiều cơ chế cập nhật trong cùng một quy trình, không phải để tăng độ chính xác.

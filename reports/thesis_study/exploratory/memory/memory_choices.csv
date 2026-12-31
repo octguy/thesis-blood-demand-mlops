@@ -1,0 +1,659 @@
+run,forecast,date,model,update,learns_from,reason,way
+cta_bus,1,2018-01-01,quantile_regression,,365,initial,365 days
+cta_bus,1,2018-06-30,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,1,2018-09-10,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_bus,1,2020-01-13,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_bus,1,2020-04-27,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,1,2020-06-15,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_bus,1,2020-08-10,lightgbm,fitted again,365,alert:upper_misses,365 days
+cta_bus,1,2020-08-24,lightgbm,fitted again,365,change:weekday,365 days
+cta_bus,1,2020-10-19,elasticnet,fitted again,365,change:weekday,365 days
+cta_bus,1,2020-11-23,elasticnet,fitted again,365,change:error_rise,365 days
+cta_bus,1,2021-01-07,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_bus,1,2021-01-25,quantile_regression,fitted again,365,change:level,365 days
+cta_bus,1,2021-03-16,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,1,2021-06-14,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,1,2021-08-30,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,1,2021-10-11,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_bus,1,2021-12-06,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,1,2022-01-31,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_bus,1,2022-03-14,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,1,2022-04-25,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,1,2022-06-09,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,1,2022-08-22,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,1,2022-10-03,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,1,2022-11-14,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,7,2018-01-01,lightgbm,fitted again,365,initial,365 days
+cta_bus,7,2018-04-03,lightgbm,fine-tuned,365,calendar,365 days
+cta_bus,7,2018-08-13,lightgbm,fine-tuned,365,change:weekday,365 days
+cta_bus,7,2018-12-10,lightgbm,fine-tuned,365,change:weekday,365 days
+cta_bus,7,2019-02-16,lightgbm,fine-tuned,365,change:error_rise,365 days
+cta_bus,7,2019-09-23,lightgbm,fine-tuned,365,calendar,365 days
+cta_bus,7,2019-12-14,hist_gbdt,fitted again,365,trial won,365 days
+cta_bus,7,2020-03-21,hist_gbdt,fine-tuned,365,calendar,365 days
+cta_bus,7,2020-05-08,hist_gbdt,fine-tuned,365,change:error_rise,365 days
+cta_bus,7,2020-07-15,lasso,fitted again,365,trial won,365 days
+cta_bus,7,2020-08-24,lasso,fitted again,365,change:weekday,365 days
+cta_bus,7,2020-10-11,lasso,fitted again,365,calendar,365 days
+cta_bus,7,2021-01-01,quantile_regression,fitted again,365,trial won,365 days
+cta_bus,7,2021-01-25,quantile_regression,fitted again,365,change:level,365 days
+cta_bus,7,2021-03-16,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,7,2021-05-03,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_bus,7,2021-08-30,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,7,2021-12-06,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,7,2022-04-25,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,7,2022-08-22,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,7,2022-10-09,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_bus,7,2022-11-26,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,30,2018-01-01,xgboost,fitted again,365,initial,365 days
+cta_bus,30,2018-08-13,xgboost,fine-tuned,365,change:weekday,365 days
+cta_bus,30,2018-12-05,ridge,fitted again,365,trial won,365 days
+cta_bus,30,2019-04-12,quantile_regression,fitted again,365,trial won,365 days
+cta_bus,30,2019-09-30,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,30,2020-03-10,hist_gbdt,fitted again,365,trial won,365 days
+cta_bus,30,2020-05-26,lasso,fitted again,365,trial won,365 days
+cta_bus,30,2020-06-15,lasso,fitted again,365,alert:upper_misses,365 days
+cta_bus,30,2020-10-07,quantile_regression,fitted again,365,trial won,365 days
+cta_bus,30,2020-11-23,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_bus,30,2021-06-14,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,30,2021-08-30,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,30,2021-11-09,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_bus,30,2022-02-02,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,30,2022-04-28,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,30,2022-07-08,quantile_regression,fitted again,365,calendar,365 days
+cta_bus,30,2022-11-14,quantile_regression,fitted again,365,change:weekday,365 days
+cta_bus,1,2018-01-01,quantile_regression,,365,initial,chosen once
+cta_bus,1,2018-06-30,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,1,2018-09-10,quantile_regression,fitted again,365,alert:upper_misses,chosen once
+cta_bus,1,2020-01-13,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_bus,1,2020-04-27,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,1,2020-06-15,quantile_regression,fitted again,365,alert:upper_misses,chosen once
+cta_bus,1,2020-08-10,lightgbm,fitted again,365,alert:upper_misses,chosen once
+cta_bus,1,2020-08-24,lightgbm,fitted again,365,change:weekday,chosen once
+cta_bus,1,2020-10-19,elasticnet,fitted again,365,change:weekday,chosen once
+cta_bus,1,2020-11-23,elasticnet,fitted again,365,change:error_rise,chosen once
+cta_bus,1,2021-01-07,quantile_regression,fitted again,365,alert:upper_misses,chosen once
+cta_bus,1,2021-01-25,quantile_regression,fitted again,365,change:level,chosen once
+cta_bus,1,2021-03-16,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,1,2021-06-14,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,1,2021-08-30,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,1,2021-10-11,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_bus,1,2021-12-06,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,1,2022-01-31,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_bus,1,2022-03-14,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,1,2022-04-25,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,1,2022-06-09,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,1,2022-08-22,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,1,2022-10-03,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,1,2022-11-14,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,7,2018-01-01,lightgbm,fitted again,all,initial,chosen once
+cta_bus,7,2018-02-28,lightgbm,fine-tuned,all,alert:upper_misses,chosen once
+cta_bus,7,2018-08-13,lightgbm,fine-tuned,all,change:weekday,chosen once
+cta_bus,7,2019-03-17,hist_gbdt,fitted again,all,trial won,chosen once
+cta_bus,7,2019-09-23,hist_gbdt,fine-tuned,all,calendar,chosen once
+cta_bus,7,2019-11-10,hist_gbdt,fine-tuned,all,change:weekday,chosen once
+cta_bus,7,2019-12-28,hist_gbdt,fine-tuned,all,calendar,chosen once
+cta_bus,7,2020-02-14,hist_gbdt,fine-tuned,all,change:error_rise,chosen once
+cta_bus,7,2020-04-02,hist_gbdt,fine-tuned,all,change:error_rise,chosen once
+cta_bus,7,2020-06-09,quantile_regression,fitted again,all,trial won,chosen once
+cta_bus,7,2020-08-24,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_bus,7,2020-10-11,quantile_regression,fitted again,all,calendar,chosen once
+cta_bus,7,2020-11-28,quantile_regression,fitted again,all,change:error_rise,chosen once
+cta_bus,7,2021-01-15,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_bus,7,2021-03-24,quantile_regression,fitted again,all,change:level,chosen once
+cta_bus,7,2021-05-11,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_bus,7,2021-08-30,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_bus,7,2021-10-17,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_bus,7,2021-12-06,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_bus,7,2022-01-23,quantile_regression,fitted again,all,calendar,chosen once
+cta_bus,7,2022-06-09,quantile_regression,fitted again,all,calendar,chosen once
+cta_bus,7,2022-08-22,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_bus,7,2022-10-09,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_bus,7,2022-11-26,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_bus,30,2018-01-01,xgboost,fitted again,365,initial,chosen once
+cta_bus,30,2018-08-13,xgboost,fine-tuned,365,change:weekday,chosen once
+cta_bus,30,2018-12-05,ridge,fitted again,365,trial won,chosen once
+cta_bus,30,2019-04-12,quantile_regression,fitted again,365,trial won,chosen once
+cta_bus,30,2019-09-30,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,30,2020-03-10,hist_gbdt,fitted again,365,trial won,chosen once
+cta_bus,30,2020-05-26,lasso,fitted again,365,trial won,chosen once
+cta_bus,30,2020-06-15,lasso,fitted again,365,alert:upper_misses,chosen once
+cta_bus,30,2020-10-07,quantile_regression,fitted again,365,trial won,chosen once
+cta_bus,30,2020-11-23,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_bus,30,2021-06-14,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,30,2021-08-30,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,30,2021-11-09,quantile_regression,fitted again,365,alert:upper_misses,chosen once
+cta_bus,30,2022-02-02,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,30,2022-04-28,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,30,2022-07-08,quantile_regression,fitted again,365,calendar,chosen once
+cta_bus,30,2022-11-14,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_bus,1,2018-01-01,quantile_regression,,365,initial,chosen at every step
+cta_bus,1,2018-02-28,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+cta_bus,1,2018-04-11,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_bus,1,2018-06-04,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2018-09-24,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2018-11-05,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_bus,1,2018-12-27,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2019-03-27,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_bus,1,2019-06-25,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2019-08-12,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2019-12-09,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2020-01-20,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2020-03-30,quantile_regression,fitted again,all,change:error_rise,chosen at every step
+cta_bus,1,2020-05-25,lasso,fitted again,365,change:error_rise,chosen at every step
+cta_bus,1,2020-06-08,lasso,fitted again,365,change:level,chosen at every step
+cta_bus,1,2020-08-03,elasticnet,fitted again,365,change:level,chosen at every step
+cta_bus,1,2020-09-07,elasticnet,fitted again,365,change:error_rise,chosen at every step
+cta_bus,1,2020-10-19,elasticnet,fitted again,365,calendar,chosen at every step
+cta_bus,1,2020-11-30,elasticnet,fitted again,365,change:level,chosen at every step
+cta_bus,1,2021-01-16,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_bus,1,2021-02-22,quantile_regression,fitted again,365,change:error_rise,chosen at every step
+cta_bus,1,2021-04-05,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2021-06-14,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2021-08-30,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2021-10-11,quantile_regression,fitted again,365,change:error_rise,chosen at every step
+cta_bus,1,2021-12-06,elasticnet,fitted again,all,change:error_rise,chosen at every step
+cta_bus,1,2021-12-20,elasticnet,fitted again,all,change:weekday,chosen at every step
+cta_bus,1,2022-04-12,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_bus,1,2022-05-09,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2022-06-20,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2022-08-22,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,1,2022-10-03,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,1,2022-11-14,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,7,2018-01-01,lightgbm,fitted again,all,initial,chosen at every step
+cta_bus,7,2018-02-28,lightgbm,fitted again,all,alert:upper_misses,chosen at every step
+cta_bus,7,2018-04-17,lightgbm,fitted again,365,calendar,chosen at every step
+cta_bus,7,2018-07-08,hist_gbdt,fitted again,all,trial won,chosen at every step
+cta_bus,7,2018-08-26,hist_gbdt,fine-tuned,all,alert:upper_misses,chosen at every step
+cta_bus,7,2018-10-13,hist_gbdt,fitted again,365,change:weekday,chosen at every step
+cta_bus,7,2018-12-17,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_bus,7,2019-02-23,hist_gbdt,fine-tuned,all,change:error_rise,chosen at every step
+cta_bus,7,2019-04-12,hist_gbdt,fitted again,all,calendar,chosen at every step
+cta_bus,7,2019-06-25,hist_gbdt,fitted again,all,calendar,chosen at every step
+cta_bus,7,2019-08-12,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_bus,7,2019-12-09,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_bus,7,2020-05-03,ridge,fitted again,all,trial won,chosen at every step
+cta_bus,7,2020-06-08,ridge,fitted again,all,change:level,chosen at every step
+cta_bus,7,2020-07-26,ridge,fitted again,all,calendar,chosen at every step
+cta_bus,7,2020-09-12,ridge,fitted again,all,change:error_rise,chosen at every step
+cta_bus,7,2020-10-30,ridge,fitted again,all,calendar,chosen at every step
+cta_bus,7,2020-12-17,ridge,fitted again,all,change:level,chosen at every step
+cta_bus,7,2021-02-23,lasso,fitted again,365,trial won,chosen at every step
+cta_bus,7,2021-04-23,quantile_regression,fitted again,all,trial won,chosen at every step
+cta_bus,7,2021-05-07,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_bus,7,2021-08-30,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,7,2021-12-11,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_bus,7,2022-03-03,quantile_regression,fitted again,all,change:error_rise,chosen at every step
+cta_bus,7,2022-05-18,quantile_regression,fitted again,all,change:weekday,chosen at every step
+cta_bus,7,2022-07-05,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_bus,7,2022-08-22,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,7,2022-10-09,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_bus,7,2022-11-26,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_bus,30,2018-01-01,xgboost,fitted again,365,initial,chosen at every step
+cta_bus,30,2018-07-31,xgboost,fine-tuned,365,calendar,chosen at every step
+cta_bus,30,2018-12-06,ridge,fitted again,365,trial won,chosen at every step
+cta_bus,30,2019-02-15,lightgbm,fitted again,all,trial won,chosen at every step
+cta_bus,30,2019-08-12,lightgbm,fine-tuned,all,change:weekday,chosen at every step
+cta_bus,30,2019-12-04,ridge,fitted again,365,trial won,chosen at every step
+cta_bus,30,2020-02-13,xgboost,fitted again,365,trial won,chosen at every step
+cta_bus,30,2020-03-30,xgboost,fine-tuned,365,change:error_rise,chosen at every step
+cta_bus,30,2020-07-22,quantile_regression,fitted again,all,trial won,chosen at every step
+cta_bus,30,2020-09-07,quantile_regression,fitted again,all,change:error_rise,chosen at every step
+cta_bus,30,2020-11-17,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_bus,30,2021-01-27,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+cta_bus,30,2021-04-22,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+cta_bus,30,2021-08-14,lasso,fitted again,365,trial won,chosen at every step
+cta_bus,30,2021-10-26,quantile_regression,fitted again,365,trial won,chosen at every step
+cta_bus,30,2021-12-11,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_bus,30,2022-02-20,quantile_regression,fitted again,all,change:weekday,chosen at every step
+cta_bus,30,2022-05-16,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_bus,30,2022-09-07,ridge,fitted again,all,trial won,chosen at every step
+cta_bus,30,2022-11-14,ridge,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2018-01-01,quantile_regression,,365,initial,365 days
+cta_rail,1,2018-04-01,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2018-09-10,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2018-10-22,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2019-08-05,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_rail,1,2019-09-16,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2019-10-28,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2019-12-09,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2020-01-20,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2020-04-27,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2020-06-19,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2020-08-03,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_rail,1,2020-09-28,lightgbm,fitted again,365,change:error_rise,365 days
+cta_rail,1,2020-10-12,lightgbm,fitted again,365,change:weekday,365 days
+cta_rail,1,2020-12-07,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2020-12-21,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2021-02-01,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_rail,1,2021-03-16,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2021-05-24,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2021-07-05,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2021-09-12,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2021-10-25,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2021-12-11,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2022-02-14,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2022-03-28,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2022-05-09,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_rail,1,2022-06-20,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2022-09-07,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,1,2022-10-24,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,1,2022-12-06,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,7,2018-01-01,hist_gbdt,fitted again,365,initial,365 days
+cta_rail,7,2018-07-22,quantile_regression,fitted again,365,trial won,365 days
+cta_rail,7,2018-09-10,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,7,2018-10-28,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_rail,7,2018-12-15,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,7,2019-02-21,lightgbm,fitted again,365,trial won,365 days
+cta_rail,7,2019-07-28,quantile_regression,fitted again,365,trial won,365 days
+cta_rail,7,2019-10-20,hist_gbdt,fitted again,365,trial won,365 days
+cta_rail,7,2020-03-21,hist_gbdt,fine-tuned,365,calendar,365 days
+cta_rail,7,2020-05-08,hist_gbdt,fine-tuned,365,change:error_rise,365 days
+cta_rail,7,2020-07-15,lasso,fitted again,365,trial won,365 days
+cta_rail,7,2020-08-03,lasso,fitted again,365,change:error_rise,365 days
+cta_rail,7,2020-10-10,hist_gbdt,fitted again,365,trial won,365 days
+cta_rail,7,2020-10-24,hist_gbdt,fine-tuned,365,change:weekday,365 days
+cta_rail,7,2020-12-31,lasso,fitted again,365,trial won,365 days
+cta_rail,7,2021-02-01,lasso,fitted again,365,change:error_rise,365 days
+cta_rail,7,2021-03-21,lasso,fitted again,365,alert:upper_misses,365 days
+cta_rail,7,2021-05-08,lasso,fitted again,365,alert:upper_misses,365 days
+cta_rail,7,2021-07-29,quantile_regression,fitted again,365,trial won,365 days
+cta_rail,7,2021-08-12,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_rail,7,2021-09-29,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,7,2021-11-16,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,7,2022-02-14,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,7,2022-05-09,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_rail,7,2022-06-26,quantile_regression,fitted again,365,change:weekday,365 days
+cta_rail,7,2022-12-06,quantile_regression,fitted again,365,calendar,365 days
+cta_rail,30,2018-01-01,lightgbm,fitted again,365,initial,365 days
+cta_rail,30,2019-02-05,quantile_regression,fitted again,365,trial won,365 days
+cta_rail,30,2019-02-19,quantile_regression,fitted again,365,change:error_rise,365 days
+cta_rail,30,2019-08-20,lightgbm,fitted again,365,trial won,365 days
+cta_rail,30,2019-09-16,lightgbm,fine-tuned,365,change:weekday,365 days
+cta_rail,30,2019-11-26,lightgbm,fine-tuned,365,calendar,365 days
+cta_rail,30,2020-05-26,elasticnet,fitted again,365,trial won,365 days
+cta_rail,30,2020-06-19,elasticnet,fitted again,365,calendar,365 days
+cta_rail,30,2020-10-25,quantile_regression,fitted again,365,trial won,365 days
+cta_rail,30,2021-03-01,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_rail,30,2021-05-25,quantile_regression,fitted again,365,alert:upper_misses,365 days
+cta_rail,30,2021-09-16,hist_gbdt,fitted again,365,trial won,365 days
+cta_rail,30,2022-02-14,hist_gbdt,fine-tuned,365,change:weekday,365 days
+cta_rail,30,2022-06-08,lightgbm,fitted again,365,trial won,365 days
+cta_rail,30,2022-08-18,lasso,fitted again,365,trial won,365 days
+cta_rail,30,2022-09-07,lasso,fitted again,365,calendar,365 days
+cta_rail,30,2022-11-17,lasso,fitted again,365,change:weekday,365 days
+cta_rail,1,2018-01-01,quantile_regression,,365,initial,chosen once
+cta_rail,1,2018-04-01,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2018-09-10,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2018-10-22,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2019-08-05,quantile_regression,fitted again,365,alert:upper_misses,chosen once
+cta_rail,1,2019-09-16,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2019-10-28,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2019-12-09,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2020-01-20,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2020-04-27,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2020-06-19,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2020-08-03,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_rail,1,2020-09-28,lightgbm,fitted again,365,change:error_rise,chosen once
+cta_rail,1,2020-10-12,lightgbm,fitted again,365,change:weekday,chosen once
+cta_rail,1,2020-12-07,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2020-12-21,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2021-02-01,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_rail,1,2021-03-16,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2021-05-24,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2021-07-05,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2021-09-12,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2021-10-25,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2021-12-11,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2022-02-14,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2022-03-28,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2022-05-09,quantile_regression,fitted again,365,change:error_rise,chosen once
+cta_rail,1,2022-06-20,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2022-09-07,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,1,2022-10-24,quantile_regression,fitted again,365,change:weekday,chosen once
+cta_rail,1,2022-12-06,quantile_regression,fitted again,365,calendar,chosen once
+cta_rail,7,2018-01-01,lightgbm,fitted again,all,initial,chosen once
+cta_rail,7,2018-06-18,lightgbm,fine-tuned,all,change:weekday,chosen once
+cta_rail,7,2018-10-14,hist_gbdt,fitted again,all,trial won,chosen once
+cta_rail,7,2019-01-13,lightgbm,fitted again,all,trial won,chosen once
+cta_rail,7,2019-03-02,xgboost,fitted again,all,trial won,chosen once
+cta_rail,7,2019-06-24,xgboost,fine-tuned,all,change:recent_demand,chosen once
+cta_rail,7,2019-10-20,xgboost,fine-tuned,all,calendar,chosen once
+cta_rail,7,2019-12-09,xgboost,fine-tuned,all,change:weekday,chosen once
+cta_rail,7,2020-01-26,xgboost,fine-tuned,all,calendar,chosen once
+cta_rail,7,2020-03-21,xgboost,fine-tuned,all,calendar,chosen once
+cta_rail,7,2020-05-08,xgboost,fine-tuned,all,change:error_rise,chosen once
+cta_rail,7,2020-07-15,ridge,fitted again,all,trial won,chosen once
+cta_rail,7,2020-08-03,ridge,fitted again,all,change:error_rise,chosen once
+cta_rail,7,2020-10-10,lightgbm,fitted again,all,trial won,chosen once
+cta_rail,7,2020-10-24,lightgbm,fitted again,all,change:weekday,chosen once
+cta_rail,7,2020-12-31,hist_gbdt,fitted again,all,trial won,chosen once
+cta_rail,7,2021-04-24,hist_gbdt,fine-tuned,all,alert:upper_misses,chosen once
+cta_rail,7,2021-06-11,hist_gbdt,fine-tuned,all,change:weekday,chosen once
+cta_rail,7,2021-08-18,hist_gbdt,fine-tuned,all,alert:upper_misses,chosen once
+cta_rail,7,2021-10-25,hist_gbdt,fine-tuned,all,change:weekday,chosen once
+cta_rail,7,2021-12-12,hist_gbdt,fine-tuned,all,calendar,chosen once
+cta_rail,7,2022-03-20,lasso,fitted again,all,trial won,chosen once
+cta_rail,7,2022-05-09,lasso,fitted again,all,change:error_rise,chosen once
+cta_rail,7,2022-06-26,lasso,fitted again,all,change:weekday,chosen once
+cta_rail,7,2022-09-07,lasso,fitted again,all,calendar,chosen once
+cta_rail,7,2022-10-25,lasso,fitted again,all,change:weekday,chosen once
+cta_rail,30,2018-01-01,hist_gbdt,fitted again,all,initial,chosen once
+cta_rail,30,2018-08-14,lightgbm,fitted again,all,trial won,chosen once
+cta_rail,30,2018-09-10,lightgbm,fine-tuned,all,change:weekday,chosen once
+cta_rail,30,2019-12-09,lightgbm,fine-tuned,all,change:weekday,chosen once
+cta_rail,30,2020-07-22,quantile_regression,fitted again,all,trial won,chosen once
+cta_rail,30,2020-10-01,quantile_regression,fitted again,all,calendar,chosen once
+cta_rail,30,2020-12-11,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_rail,30,2021-03-06,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_rail,30,2021-05-30,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_rail,30,2021-08-23,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+cta_rail,30,2022-02-10,ridge,fitted again,all,trial won,chosen once
+cta_rail,30,2022-02-24,ridge,fitted again,all,change:weekday,chosen once
+cta_rail,30,2022-06-18,quantile_regression,fitted again,all,trial won,chosen once
+cta_rail,30,2022-07-02,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_rail,30,2022-09-11,quantile_regression,fitted again,all,calendar,chosen once
+cta_rail,30,2022-11-21,quantile_regression,fitted again,all,change:weekday,chosen once
+cta_rail,1,2018-01-01,quantile_regression,,365,initial,chosen at every step
+cta_rail,1,2018-04-01,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2018-09-10,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2018-10-22,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2019-08-05,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_rail,1,2019-09-16,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2019-10-28,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2019-12-09,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2020-01-20,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2020-04-27,ridge,fitted again,all,change:error_rise,chosen at every step
+cta_rail,1,2020-05-11,ridge,fitted again,all,change:weekday,chosen at every step
+cta_rail,1,2020-07-06,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2020-08-10,quantile_regression,fitted again,365,change:error_rise,chosen at every step
+cta_rail,1,2020-10-05,hist_gbdt,fitted again,365,change:error_rise,chosen at every step
+cta_rail,1,2020-10-19,hist_gbdt,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2020-12-14,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2020-12-28,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2021-02-08,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2021-03-22,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2021-05-24,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2021-07-05,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2021-09-12,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2021-10-25,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2021-12-11,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2022-02-14,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2022-03-28,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2022-05-09,quantile_regression,fitted again,365,change:error_rise,chosen at every step
+cta_rail,1,2022-06-20,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2022-09-07,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,1,2022-10-24,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,1,2022-12-06,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,7,2018-01-01,lightgbm,fitted again,all,initial,chosen at every step
+cta_rail,7,2018-06-18,lightgbm,fine-tuned,all,change:weekday,chosen at every step
+cta_rail,7,2018-09-10,lightgbm,fitted again,all,change:weekday,chosen at every step
+cta_rail,7,2018-10-28,lightgbm,fitted again,365,alert:upper_misses,chosen at every step
+cta_rail,7,2018-12-15,lightgbm,fitted again,all,change:weekday,chosen at every step
+cta_rail,7,2019-02-01,lightgbm,fitted again,all,change:error_rise,chosen at every step
+cta_rail,7,2019-04-24,hist_gbdt,fitted again,all,trial won,chosen at every step
+cta_rail,7,2019-06-24,hist_gbdt,fitted again,all,change:recent_demand,chosen at every step
+cta_rail,7,2019-08-11,hist_gbdt,fitted again,all,alert:upper_misses,chosen at every step
+cta_rail,7,2019-09-28,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,7,2020-01-12,hist_gbdt,fitted again,365,calendar,chosen at every step
+cta_rail,7,2020-03-30,hist_gbdt,fitted again,all,change:error_rise,chosen at every step
+cta_rail,7,2020-06-06,lasso,fitted again,365,trial won,chosen at every step
+cta_rail,7,2020-06-20,lasso,fitted again,365,calendar,chosen at every step
+cta_rail,7,2020-08-10,lasso,fitted again,all,change:error_rise,chosen at every step
+cta_rail,7,2020-10-17,lasso,fitted again,all,calendar,chosen at every step
+cta_rail,7,2020-12-04,lasso,fitted again,365,change:weekday,chosen at every step
+cta_rail,7,2021-01-21,lasso,fitted again,365,calendar,chosen at every step
+cta_rail,7,2021-04-13,quantile_regression,fitted again,365,trial won,chosen at every step
+cta_rail,7,2021-04-27,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+cta_rail,7,2021-06-14,quantile_regression,fitted again,365,change:weekday,chosen at every step
+cta_rail,7,2021-09-04,hist_gbdt,fitted again,365,trial won,chosen at every step
+cta_rail,7,2021-12-11,hist_gbdt,fitted again,all,calendar,chosen at every step
+cta_rail,7,2022-02-14,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,7,2022-04-23,hist_gbdt,fitted again,365,calendar,chosen at every step
+cta_rail,7,2022-07-14,lasso,fitted again,all,trial won,chosen at every step
+cta_rail,7,2022-09-07,lasso,fitted again,365,calendar,chosen at every step
+cta_rail,7,2022-10-25,lasso,fitted again,365,change:weekday,chosen at every step
+cta_rail,30,2018-01-01,hist_gbdt,fitted again,all,initial,chosen at every step
+cta_rail,30,2018-04-01,hist_gbdt,fitted again,all,calendar,chosen at every step
+cta_rail,30,2018-06-18,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2018-08-28,hist_gbdt,fitted again,all,calendar,chosen at every step
+cta_rail,30,2018-12-10,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2019-12-09,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2020-04-01,lightgbm,fitted again,all,trial won,chosen at every step
+cta_rail,30,2020-07-07,quantile_regression,fitted again,all,trial won,chosen at every step
+cta_rail,30,2020-09-17,quantile_regression,fitted again,all,calendar,chosen at every step
+cta_rail,30,2020-11-27,quantile_regression,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2021-02-06,quantile_regression,fitted again,365,calendar,chosen at every step
+cta_rail,30,2021-04-18,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+cta_rail,30,2021-08-10,hist_gbdt,fitted again,365,trial won,chosen at every step
+cta_rail,30,2021-09-12,hist_gbdt,fitted again,365,calendar,chosen at every step
+cta_rail,30,2021-11-22,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2022-03-16,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2022-05-26,hist_gbdt,fitted again,365,change:error_rise,chosen at every step
+cta_rail,30,2022-08-05,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+cta_rail,30,2022-10-15,hist_gbdt,fitted again,all,calendar,chosen at every step
+cta_rail,30,2022-12-25,hist_gbdt,fitted again,all,change:weekday,chosen at every step
+gb_power,1,2018-01-01,quantile_regression,,365,initial,365 days
+gb_power,1,2018-04-01,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2018-10-08,quantile_regression,fitted again,365,change:recent_demand,365 days
+gb_power,1,2019-03-27,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2019-06-25,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2019-12-22,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2020-11-26,quantile_regression,fitted again,365,alert:upper_misses,365 days
+gb_power,1,2021-01-07,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2021-03-16,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2021-06-14,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2022-03-11,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2022-06-09,quantile_regression,fitted again,365,calendar,365 days
+gb_power,1,2022-10-24,quantile_regression,fitted again,365,alert:upper_misses,365 days
+gb_power,7,2018-01-01,quantile_regression,fitted again,365,initial,365 days
+gb_power,7,2018-12-27,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2019-02-13,quantile_regression,fitted again,365,change:error_rise,365 days
+gb_power,7,2019-04-02,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2019-07-14,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2019-11-11,quantile_regression,fitted again,365,change:level,365 days
+gb_power,7,2020-04-19,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2020-11-26,quantile_regression,fitted again,365,alert:upper_misses,365 days
+gb_power,7,2021-01-13,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2021-09-12,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2022-03-11,quantile_regression,fitted again,365,calendar,365 days
+gb_power,7,2022-09-05,quantile_regression,fitted again,365,change:weekday,365 days
+gb_power,7,2022-10-23,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2018-01-01,quantile_regression,fitted again,365,initial,365 days
+gb_power,30,2018-06-30,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2018-09-28,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2019-01-14,quantile_regression,fitted again,365,change:error_rise,365 days
+gb_power,30,2019-09-23,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2020-06-15,quantile_regression,fitted again,365,change:weekday,365 days
+gb_power,30,2020-08-25,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2020-11-04,quantile_regression,fitted again,365,alert:upper_misses,365 days
+gb_power,30,2021-06-14,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2022-03-11,quantile_regression,fitted again,365,calendar,365 days
+gb_power,30,2022-12-20,hist_gbdt,fitted again,365,trial won,365 days
+gb_power,1,2018-01-01,quantile_regression,,all,initial,chosen once
+gb_power,1,2018-04-01,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2018-06-30,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2018-09-28,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2018-12-15,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,1,2019-07-15,quantile_regression,fitted again,all,change:weekday,chosen once
+gb_power,1,2019-11-18,quantile_regression,fitted again,all,change:level,chosen once
+gb_power,1,2020-03-16,quantile_regression,fitted again,all,change:recent_demand,chosen once
+gb_power,1,2020-06-08,quantile_regression,fitted again,all,change:weekday,chosen once
+gb_power,1,2020-07-20,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2020-08-31,quantile_regression,fitted again,all,change:weekday,chosen once
+gb_power,1,2020-10-12,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2020-12-25,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2021-08-23,quantile_regression,fitted again,all,change:weekday,chosen once
+gb_power,1,2021-10-04,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2022-09-07,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,1,2022-10-21,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,1,2022-12-18,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,7,2018-01-01,quantile_regression,fitted again,all,initial,chosen once
+gb_power,7,2018-04-01,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,7,2018-06-30,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,7,2018-08-29,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,7,2018-10-16,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,7,2018-12-03,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,7,2019-01-20,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,7,2019-12-22,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,7,2020-03-16,quantile_regression,fitted again,all,change:recent_demand,chosen once
+gb_power,7,2020-12-31,hist_gbdt,fitted again,all,trial won,chosen once
+gb_power,7,2021-03-14,ridge,fitted again,all,trial won,chosen once
+gb_power,7,2021-03-28,ridge,fitted again,all,calendar,chosen once
+gb_power,7,2021-07-04,lasso,fitted again,all,trial won,chosen once
+gb_power,7,2021-08-23,lasso,fitted again,all,change:weekday,chosen once
+gb_power,7,2021-10-10,lasso,fitted again,all,calendar,chosen once
+gb_power,7,2021-11-27,lasso,fitted again,all,alert:upper_misses,chosen once
+gb_power,7,2022-11-24,ridge,fitted again,all,trial won,chosen once
+gb_power,7,2022-12-08,ridge,fitted again,all,calendar,chosen once
+gb_power,30,2018-01-01,quantile_regression,fitted again,all,initial,chosen once
+gb_power,30,2018-04-01,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,30,2018-06-30,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,30,2018-09-28,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,30,2018-12-08,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,30,2019-02-17,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,30,2019-04-29,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,30,2020-01-14,hist_gbdt,fitted again,all,trial won,chosen once
+gb_power,30,2020-05-12,quantile_regression,fitted again,all,trial won,chosen once
+gb_power,30,2020-11-27,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,30,2021-02-06,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,30,2021-04-18,quantile_regression,fitted again,all,change:weekday,chosen once
+gb_power,30,2021-08-24,quantile_regression,fitted again,all,change:weekday,chosen once
+gb_power,30,2021-11-03,quantile_regression,fitted again,all,calendar,chosen once
+gb_power,30,2022-10-21,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+gb_power,1,2018-01-01,quantile_regression,,all,initial,chosen at every step
+gb_power,1,2018-04-01,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2018-06-30,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2018-09-28,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2018-12-27,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,1,2019-03-27,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2019-06-25,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,1,2019-11-11,quantile_regression,fitted again,all,change:level,chosen at every step
+gb_power,1,2020-03-21,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2020-06-01,quantile_regression,fitted again,365,change:weekday,chosen at every step
+gb_power,1,2020-11-23,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+gb_power,1,2021-01-04,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,1,2021-03-16,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,1,2021-06-14,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2021-08-23,quantile_regression,fitted again,365,change:weekday,chosen at every step
+gb_power,1,2021-11-15,quantile_regression,fitted again,all,change:level,chosen at every step
+gb_power,1,2021-12-27,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,1,2022-11-18,ridge,fitted again,all,alert:upper_misses,chosen at every step
+gb_power,1,2022-12-06,ridge,fitted again,all,calendar,chosen at every step
+gb_power,7,2018-01-01,quantile_regression,fitted again,all,initial,chosen at every step
+gb_power,7,2018-10-02,lightgbm,fitted again,all,trial won,chosen at every step
+gb_power,7,2018-10-30,lightgbm,fitted again,all,alert:upper_misses,chosen at every step
+gb_power,7,2018-12-17,lightgbm,fitted again,all,alert:upper_misses,chosen at every step
+gb_power,7,2019-02-03,lightgbm,fitted again,all,calendar,chosen at every step
+gb_power,7,2019-03-27,lightgbm,fitted again,all,calendar,chosen at every step
+gb_power,7,2019-08-12,lightgbm,fitted again,all,change:weekday,chosen at every step
+gb_power,7,2019-11-11,lightgbm,fine-tuned,all,change:level,chosen at every step
+gb_power,7,2020-03-21,lightgbm,fitted again,all,calendar,chosen at every step
+gb_power,7,2020-06-01,lightgbm,fitted again,all,change:weekday,chosen at every step
+gb_power,7,2020-07-19,lightgbm,fitted again,all,calendar,chosen at every step
+gb_power,7,2020-09-17,lightgbm,fitted again,all,calendar,chosen at every step
+gb_power,7,2020-11-23,lightgbm,fitted again,all,alert:upper_misses,chosen at every step
+gb_power,7,2021-06-14,lightgbm,fine-tuned,all,calendar,chosen at every step
+gb_power,7,2021-08-23,lightgbm,fitted again,all,change:weekday,chosen at every step
+gb_power,7,2021-10-10,lightgbm,fitted again,all,calendar,chosen at every step
+gb_power,7,2021-12-31,hist_gbdt,fitted again,all,trial won,chosen at every step
+gb_power,7,2022-06-09,hist_gbdt,fitted again,all,calendar,chosen at every step
+gb_power,7,2022-09-07,hist_gbdt,fitted again,all,calendar,chosen at every step
+gb_power,7,2022-11-28,quantile_regression,fitted again,all,trial won,chosen at every step
+gb_power,30,2018-01-01,quantile_regression,fitted again,all,initial,chosen at every step
+gb_power,30,2018-04-01,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,30,2018-06-30,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,30,2018-09-28,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,30,2018-12-08,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+gb_power,30,2019-04-15,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,30,2019-06-25,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,30,2019-09-04,quantile_regression,fitted again,365,change:weekday,chosen at every step
+gb_power,30,2019-11-14,quantile_regression,fitted again,all,change:level,chosen at every step
+gb_power,30,2020-03-21,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,30,2020-11-23,quantile_regression,fitted again,365,alert:upper_misses,chosen at every step
+gb_power,30,2021-02-02,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+gb_power,30,2021-04-14,quantile_regression,fitted again,365,calendar,chosen at every step
+gb_power,30,2021-06-24,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,30,2021-09-03,quantile_regression,fitted again,all,change:weekday,chosen at every step
+gb_power,30,2021-11-13,quantile_regression,fitted again,all,calendar,chosen at every step
+gb_power,30,2022-03-21,ridge,fitted again,365,trial won,chosen at every step
+gb_power,30,2022-06-09,ridge,fitted again,all,calendar,chosen at every step
+gb_power,30,2022-09-07,ridge,fitted again,all,calendar,chosen at every step
+gb_power,30,2022-11-17,ridge,fitted again,all,alert:upper_misses,chosen at every step
+2018,1,2018-01-01,lightgbm,,365,initial,365 days
+2018,1,2018-04-01,lightgbm,fine-tuned,365,calendar,365 days
+2018,7,2018-01-01,elasticnet,fitted again,365,initial,365 days
+2018,7,2018-02-26,elasticnet,fitted again,365,change:error_rise,365 days
+2018,7,2018-05-05,elasticnet,fitted again,365,calendar,365 days
+2018,30,2018-01-01,ridge,fitted again,365,initial,365 days
+2018,30,2018-03-13,ridge,fitted again,365,change:error_rise,365 days
+2018,30,2018-06-30,ridge,fitted again,365,calendar,365 days
+2019,1,2019-01-01,lasso,,365,initial,365 days
+2019,1,2019-02-12,lasso,fitted again,365,change:error_rise,365 days
+2019,1,2019-04-10,hist_gbdt,fitted again,365,change:error_rise,365 days
+2019,1,2019-05-14,hist_gbdt,fine-tuned,365,change:weather,365 days
+2019,1,2019-06-30,hist_gbdt,fine-tuned,365,calendar,365 days
+2019,1,2019-08-30,hist_gbdt,fine-tuned,365,alert:upper_misses,365 days
+2019,1,2019-11-29,lasso,fitted again,365,alert:upper_misses,365 days
+2019,1,2019-12-20,lasso,fitted again,365,alert:upper_misses,365 days
+2019,7,2019-01-01,ridge,fitted again,365,initial,365 days
+2019,7,2019-03-31,lightgbm,fitted again,365,trial won,365 days
+2019,7,2019-05-14,lightgbm,fine-tuned,365,change:weather,365 days
+2019,7,2019-07-01,lightgbm,fine-tuned,365,calendar,365 days
+2019,7,2019-11-01,lightgbm,fine-tuned,365,alert:upper_misses,365 days
+2019,7,2019-12-20,lightgbm,fitted again,365,alert:upper_misses,365 days
+2019,30,2019-01-01,xgboost,fitted again,365,initial,365 days
+2019,30,2019-11-01,xgboost,fine-tuned,365,alert:upper_misses,365 days
+2018,1,2018-01-01,elasticnet,,all,initial,chosen once
+2018,1,2018-03-26,hist_gbdt,fitted again,all,change:error_rise,chosen once
+2018,1,2018-04-09,hist_gbdt,fine-tuned,all,calendar,chosen once
+2018,1,2018-09-28,hist_gbdt,fine-tuned,all,calendar,chosen once
+2018,7,2018-01-01,elasticnet,fitted again,365,initial,chosen once
+2018,7,2018-02-26,elasticnet,fitted again,365,change:error_rise,chosen once
+2018,7,2018-05-05,elasticnet,fitted again,365,calendar,chosen once
+2018,30,2018-01-01,lasso,fitted again,all,initial,chosen once
+2018,30,2018-03-13,lasso,fitted again,all,change:error_rise,chosen once
+2018,30,2018-06-30,lasso,fitted again,all,calendar,chosen once
+2018,30,2018-09-28,lasso,fitted again,all,calendar,chosen once
+2018,30,2018-12-24,lasso,fitted again,all,alert:upper_misses,chosen once
+2019,1,2019-01-01,quantile_regression,,all,initial,chosen once
+2019,1,2019-02-12,quantile_regression,fitted again,all,change:error_rise,chosen once
+2019,1,2019-04-10,lightgbm,fitted again,all,change:error_rise,chosen once
+2019,1,2019-06-30,lightgbm,fine-tuned,all,calendar,chosen once
+2019,1,2019-12-16,lightgbm,fine-tuned,all,alert:upper_misses,chosen once
+2019,7,2019-01-01,quantile_regression,fitted again,all,initial,chosen once
+2019,7,2019-03-31,lightgbm,fitted again,all,trial won,chosen once
+2019,7,2019-06-30,lightgbm,fine-tuned,all,calendar,chosen once
+2019,7,2019-12-21,hist_gbdt,fitted again,all,trial won,chosen once
+2019,30,2019-01-01,quantile_regression,fitted again,all,initial,chosen once
+2019,30,2019-06-30,quantile_regression,fitted again,all,calendar,chosen once
+2019,30,2019-09-09,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+2019,30,2019-11-19,quantile_regression,fitted again,all,alert:upper_misses,chosen once
+2018,1,2018-01-01,elasticnet,,all,initial,chosen at every step
+2018,1,2018-03-26,hist_gbdt,fitted again,all,change:error_rise,chosen at every step
+2018,1,2018-04-09,hist_gbdt,fitted again,all,calendar,chosen at every step
+2018,1,2018-09-28,hist_gbdt,fine-tuned,all,calendar,chosen at every step
+2018,1,2018-12-24,hist_gbdt,fine-tuned,all,alert:upper_misses,chosen at every step
+2018,7,2018-01-01,elasticnet,fitted again,365,initial,chosen at every step
+2018,7,2018-02-26,elasticnet,fitted again,all,change:error_rise,chosen at every step
+2018,7,2018-09-28,elasticnet,fitted again,365,calendar,chosen at every step
+2018,7,2018-12-24,elasticnet,fitted again,all,alert:upper_misses,chosen at every step
+2018,30,2018-01-01,lasso,fitted again,all,initial,chosen at every step
+2018,30,2018-03-13,lasso,fitted again,all,change:error_rise,chosen at every step
+2018,30,2018-06-30,lasso,fitted again,all,calendar,chosen at every step
+2018,30,2018-09-28,lasso,fitted again,all,calendar,chosen at every step
+2018,30,2018-12-24,lasso,fitted again,all,alert:upper_misses,chosen at every step
+2019,1,2019-01-01,quantile_regression,,all,initial,chosen at every step
+2019,1,2019-02-12,quantile_regression,fitted again,all,change:error_rise,chosen at every step
+2019,1,2019-04-10,lightgbm,fitted again,all,change:error_rise,chosen at every step
+2019,1,2019-06-30,lightgbm,fine-tuned,all,calendar,chosen at every step
+2019,1,2019-09-28,lightgbm,fitted again,all,calendar,chosen at every step
+2019,1,2019-11-17,lightgbm,fitted again,all,alert:upper_misses,chosen at every step
+2019,7,2019-01-01,quantile_regression,fitted again,all,initial,chosen at every step
+2019,7,2019-03-31,lightgbm,fitted again,all,trial won,chosen at every step
+2019,7,2019-06-30,lightgbm,fitted again,365,calendar,chosen at every step
+2019,7,2019-11-17,lightgbm,fitted again,all,alert:upper_misses,chosen at every step
+2019,30,2019-01-01,quantile_regression,fitted again,all,initial,chosen at every step
+2019,30,2019-06-30,quantile_regression,fitted again,all,calendar,chosen at every step
+2019,30,2019-09-09,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step
+2019,30,2019-11-19,quantile_regression,fitted again,all,alert:upper_misses,chosen at every step

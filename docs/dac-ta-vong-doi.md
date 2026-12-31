@@ -162,6 +162,9 @@ Mức 84 ngày được nghĩ ra sau khi đã thấy các chuỗi này, và lợ
 **So sánh, báo cáo đủ kể cả khi bất lợi:** C thử cả hai so với C nhớ tất cả và với C chọn một lần, pinball ngày mai trên tiểu cầu (gộp hai năm), xe buýt, tàu, điện, kèm khoảng 95 %, tách 2018–2019 và 2020–2022; hai tầm dài chỉ mô tả;
 số ngày đến khi tốt lại như trước; mỗi trí nhớ được chọn bao nhiêu lần. Không dùng chữ "rõ". Kết quả chính ở 3.1–3.4 không đổi.
 
+**Đã chạy xong ngày 31/12/2026**, kết quả ở [ket-qua-bon-muc.md](ket-qua-bon-muc.md). Hai điều khác với dự đoán ở trên: hệ thống đầy đủ *không* luôn chọn "tất cả" ở lần đầu (nó chọn 365 ngày cho ngày mai của xe buýt và tàu), và 84 ngày
+bằng chứng không ngăn được việc đổi thừa. Luật được giữ nguyên sau khi thấy điểm.
+
 ## 4. Danh sách nghiệm thu
 
 1. Mỗi lượt so ghi đúng một lý do (a), (b) hoặc (c). Không lượt nào do lịch.
