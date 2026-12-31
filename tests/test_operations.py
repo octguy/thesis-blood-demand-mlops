@@ -710,7 +710,7 @@ def test_the_fine_tuning_option_differs_from_production_only_in_the_way_lightgbm
     """The studies, AWS and ./demo fit all seven models again. Fine-tuning is chosen by PROD_CONFIG in a history of its own."""
     local, prod = _load(PROD.with_name("ops_zenodo_finetune2019.yaml")), _load(PROD)
     assert local["policy"].pop("finetune") == {"lightgbm": 10} and local == prod and "finetune" not in prod["policy"]
-    assert "ops_zenodo_prod2019.yaml" in (ROOT / "infra/ecs/task/main.tf").read_text() and "finetune2019" not in (ROOT / "infra/ecs/make-history.sh").read_text()
+    assert 'config = "configs/public/ops_zenodo_auto2019.yaml"' in (ROOT / "infra/ecs/task/main.tf").read_text() and "finetune2019" not in (ROOT / "infra/ecs/make-history.sh").read_text()
     assert (ROOT / "demo").read_text().count("DEFAULT_PROD_CONFIG=${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}") == 1
 
 
