@@ -73,7 +73,14 @@ Các trang phải đang chạy.
 | `./job.sh night`, `./job.sh run ...`, lịch mỗi đêm | Dừng **trước khi ghi gì** vào kho hay MLflow, in một câu cho biết khác ở đâu và phải làm gì. Ghi lý do (`note`) hay sửa `accepted_changes.yaml` cũng không cho qua |
 | `./job.sh load TỆP` với lịch sử của thiết kế cũ | Từ chối |
 
-Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**. Chuyển AWS sang tinh chỉnh LightGBM (`ops_zenodo_finetune2019.yaml`) cũng phải làm như vậy; hiện AWS giữ cấu hình cũ.
+Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**. 
+
+**Chuyển sang thiết kế có một vòng đời (`ops_zenodo_auto2019.yaml`, viết ngày 31/12/2026, chưa thực hiện).** Lần này đổi cả tên tệp cấu hình, mà tên này nằm trong Terraform, nên CD không tự chuyển được:
+
+1. Merge và để CD đưa image mới lên. AWS vẫn chạy cấu hình cũ, lịch sử cũ và mọi đêm như trước.
+2. Làm tệp lịch sử mới bằng `make-history.sh` với đúng image đó. Script đọc tên cấu hình từ `infra/ecs/task/main.tf`.
+3. Người có quyền Terraform chạy `terraform apply` để đổi `OPS_CONFIG`, rồi nạp lịch sử với `--replace` ngay sau đó. Giữa hai việc này các đêm từ chối chạy, các trang vẫn hiện lịch sử cũ.
+4. Quay về: `terraform apply` với tên cấu hình cũ, rồi nạp bản sao lưu mà lệnh `load` đã in ra.
 
 ### Các bước
 

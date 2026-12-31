@@ -26,7 +26,7 @@ variable "address" {
 }
 
 locals {
-  config = "configs/public/ops_zenodo_prod2019.yaml"
+  config = "configs/public/ops_zenodo_auto2019.yaml"
   # Tên kho và năm lấy từ chính tệp cấu hình, không gõ lại bằng tay.
   ops   = yamldecode(file("${path.module}/../../../${local.config}"))
   store = local.ops.store_name
