@@ -71,9 +71,23 @@ def _previous_champion(ctx: Context, state: dict) -> tuple[str, dict, str]:
     return version, spec, train[0]["date"]
 
 
-def rollback(ctx: Context, *, reason: str, operator: str) -> dict:
-    """Restore the previous champion, stop any shadow and pause automatic model changes."""
+def rollback(ctx: Context, *, reason: str, operator: str, horizon: str = "") -> dict:
+    """Restore the previous champion, stop any shadow and pause automatic model changes. `horizon`: do that for the model of a
+    longer period (`week`, `month`) and leave the one for tomorrow as it is."""
     reason, operator = _required(reason, "lý do"), _required(operator, "người thực hiện")
+    if horizon:
+        from . import longer
+
+        with ctx.store.write():
+            state = _state(ctx)
+            effective = _next_day(state)
+            done = longer.rollback(ctx, horizon, effective, reason=reason, operator=operator)
+            if not state.get("automation_paused"):
+                why = f"quay về v{done['restored']} ({horizon}): {reason}"
+                ctx.store.event(effective.date(), "pause", state["champion"], reason=why, operator=operator)
+                ctx.store.set_state({"automation_paused": {"since": str(effective.date()), "reason": why, "operator": operator}})
+            _commit(ctx, aliases_changed=False)
+        return {**done, "horizon": horizon, "effective_from": str(effective.date())}
     with ctx.store.write():
         state = _state(ctx)
         current, challenger = state["champion"], state["challenger"]

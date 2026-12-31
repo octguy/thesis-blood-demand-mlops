@@ -1,10 +1,11 @@
 # Thiết kế theo yêu cầu ngày 31/12/2026: người dùng quyết định qua cấu hình, hệ thống làm theo.
 #
-# Khác ops_zenodo_prod2019.yaml ở năm khối, mọi thứ còn lại giống hệt (tests/test_config_driven.py kiểm tra):
+# Khác ops_zenodo_prod2019.yaml ở các khối sau, mọi thứ còn lại giống hệt (tests/test_config_driven.py kiểm tra):
 # - policy.starting_model: mô hình đầu tiên, do người dùng ghi tên hoặc để hệ thống tự chọn chỉ bằng dữ liệu có trước ngày vận hành.
 # - policy.training_window: học từ toàn bộ lịch sử hay chỉ N ngày gần nhất.
 # - policy.update: mô hình tuyến tính thì học lại từ đầu, mô hình cây thì tinh chỉnh. Hệ thống tự chọn theo loại mô hình.
-# - policy.retrain_on_change: tự phát hiện đặc trưng thay đổi, ghi tên và cập nhật mô hình ngay, không đợi lịch 90 ngày.
+# - policy.retrain_on_change: tự phát hiện mô hình đang sai vì đâu, ghi tên và train lại ngay, không đợi lịch 90 ngày.
+# - policy.update_gate, compare_on: bản mới chỉ được dùng nếu dự báo tốt hơn; so trên khoảng dự báo người dùng thấy.
 # - horizons: mô hình riêng cho 7 và 30 ngày tới, chạy mỗi đêm trong cùng quy trình với mô hình của ngày mai.
 #
 # Lịch sử của thiết kế khác không nối tiếp được bằng tệp này (src/bloodcast/ops/design.py): phải bắt đầu từ kho trống.
@@ -32,20 +33,22 @@ policy:
   starting_days: 365
   training_window: all   # all, hoặc số ngày gần nhất dùng để học, ví dụ 365
   update: {linear: refit, trees: fine-tune, trees_added: 10}   # trees_2017.csv: 10 cây là mức thấp nhất trong các mức tinh chỉnh
-  # Mỗi 7 ngày xem một lần; phải thấy hai lần liên tiếp mới cập nhật. input: đặc trưng lệch khỏi cùng kỳ năm trước (ks), làm dự báo đổi
-  # (impact, túi) và sai số đã tăng (error_ratio). error: sai số còn phụ thuộc vào một nhóm đặc trưng (p). rest_days: nghỉ sau lần cập nhật trước.
+  # Mỗi 7 ngày xem một lần sai số của những dự báo đã dùng; phải thấy hai lần liên tiếp mới train lại.
+  # error: sai số còn phụ thuộc vào mức nhu cầu chung, thứ, nhu cầu gần đây hay thời tiết (p); ghi tên nhóm và đặc trưng rõ nhất.
+  # rise: sai số trung bình cao hơn mức lúc khởi động (ratio). rest_days: nghỉ sau lần cập nhật trước.
   retrain_on_change:
     every_days: 7
-    input: {window_days: 28, ks: 0.4, impact: 0.5, error_ratio: 1.1, rest_days: 28}
     error: {window_days: 84, p: 0.02, rest_days: 84}
+    rise: {window_days: 28, ratio: 1.1, rest_days: 28}
+  # Bản mới chỉ được dùng nếu dự báo tốt hơn bản đang dùng trên những ngày cả hai chưa học.
+  update_gate: {holdout_days: 28, margin_percent: 0}
+  compare_on: shown   # so mô hình trên khoảng dự báo mà người dùng nhìn thấy
   cadence_days: 90   # 3_selected_cadence.yaml: chosen_cadence_days
   extreme_value_ratio: 5   # basis/verdicts.yaml: extreme_value_ratio.chosen
   comparison_days: 28   # 4_selected_thresholds.yaml: monitor_days
   recheck_days: 28   # 4_selected_thresholds.yaml: recheck_days
   shadow_days: 28   # 4_selected_thresholds.yaml: shadow_days
   margin_percent: 0   # 4_selected_thresholds.yaml: minimum_margin_percent; phải thấp hơn hẳn, hòa thì giữ mô hình cũ
-  # Bản huấn luyện lại chỉ được dùng nếu dự báo của nó cho 28 ngày gần nhất không lệch bản trước quá mức này (túi).
-  refit_gate: {tolerance: 2.595800950768448, window_days: 28}   # method_review/II/result.yaml: gate.tolerance.G2; method_review.yaml: part_II.window_days
   # 2_selected_models.yaml: pool (biến và thông số của từng mô hình). Thứ tự được giữ: hai mô hình bằng điểm thì lấy mô hình đứng trước.
   models:
     ridge:
@@ -97,6 +100,9 @@ policy:
 horizons:
   week: {days: 7, model: auto}
   month: {days: 30, model: auto}
+# Theo dõi các mô hình này: sai số của window_periods kỳ gần nhất cao hơn error_ratio lần lúc khởi động thì so lại bảy mô hình;
+# mô hình tốt nhất chạy thử song song trial_periods kỳ rồi mới được thay.
+horizon_rules: {error_ratio: 1.25, window_periods: 56, compare_periods: 90, trial_periods: 28, rest_days: 90}
 
 # Khởi động: threshold_study.yaml, warm_up dài 112 ngày, ngay trước ngày vận hành đầu tiên. Đo mức tham chiếu của cảnh báo và mồi
 # phép chỉnh khoảng dự báo. Huấn luyện lại cùng nhịp với khi vận hành.

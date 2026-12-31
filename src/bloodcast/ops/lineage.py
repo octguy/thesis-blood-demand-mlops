@@ -35,6 +35,8 @@ def starts(events: list[dict]) -> dict[int, int]:
             elif d.get("reason") == "calendar" and "challenger" in d.get("role", "") and proposed is not None and version not in refused:
                 start = proposed
             by_version[version] = start
+        elif name == "update_refused":  # answers the change that asked for it, or stands alone on a calendar day
+            start = found[before["rowid"]] if before and before["event"] in ("feature_change", "update_refused", "train") and before["date"] == e["date"] and str(d.get("reason", "")).startswith("change:") else row
         elif name not in ("gate_pass", "gate_fail", "comparison", "feature_change", *MANUAL):
             start = by_version.get(version, row)
             if name == "proposal":
@@ -202,10 +204,11 @@ def build(store) -> list[dict]:
         versions = [e["model_version"] for e in trains]
         lead = trains[0]["d"] if trains else {}
         initial, manual, calendar = lead.get("reason") == "initial", first in MANUAL, lead.get("reason") == "calendar" or first == "feature_change"
-        against = head.get("champion_version") or (events[0]["model_version"] if first == "comparison" else None) or lead.get("replaced") or lead.get("kept") or (
+        against = head.get("champion_version") or (events[0]["model_version"] if first in ("comparison", "feature_change", "update_refused") else None) or lead.get("replaced") or lead.get("kept") or (
             head.get("replaced") if manual else None)
         used = [n for n in ("refit_invalid", "refit_blocked") if n in details and len(versions) <= 1]
         check = _check(first, events, details, tolerance(state, day), (state.get("policy") or {}).get("refit_gate"))
+        kept = details.get("update_refused")
         promote, ended = details.get("promote"), next((e for e in events if e["event"] in ("reject", "shadow_abort")), None)
         promoted_on = next((e["date"] for e in events if e["event"] == "promote"), None)
         trial, status, on, outcome = {"text": NOT_USED}, "kept", None, ""
@@ -220,6 +223,8 @@ def build(store) -> list[dict]:
             status, outcome, on = "discarded", "discarded at the quality check", day
             if first == "comparison" and check["verdict"] == "none better":
                 status, outcome = "kept", f"kept v{against}"
+        elif kept and not versions:
+            status, outcome, on = "kept", f"kept v{events[-1]['model_version']}: {kept.get('why') or 'the new one did not forecast better'}", day
         elif manual:
             outcome = {"rollback": f"v{events[0]['model_version']} back in service", "pause": "automatic changes paused", "resume": "automatic changes allowed again"}[first]
             status, on, trial = first, day, {"text": "not used, a person decided"}

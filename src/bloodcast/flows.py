@@ -642,9 +642,10 @@ def _control(config: str, action, **details) -> dict:
 
 
 @flow(name="rollback")
-def rollback_flow(config: str, reason: str, operator: str) -> dict:
-    """Restore the previous champion from the next forecast and pause automatic model changes."""
-    return _control(config, controls.rollback, reason=reason, operator=operator)
+def rollback_flow(config: str, reason: str, operator: str, horizon: str = "") -> dict:
+    """Restore the previous champion from the next forecast and pause automatic model changes. `horizon`: week or month, for the
+    model of a longer period."""
+    return _control(config, controls.rollback, reason=reason, operator=operator, **({"horizon": horizon} if horizon else {}))
 
 
 @flow(name="pause")
@@ -1178,6 +1179,7 @@ def main() -> None:
         default="",
         help="challenger, rollback, pause: reason recorded in model events",
     )
+    p.add_argument("--horizon", default="", help="rollback: week or month, the model of a longer period instead of the one for tomorrow")
     p.add_argument("--by", default="", help="rollback, pause, resume: who made the decision")
     p.add_argument(
         "--candidate-name", default="", help="Approved entry in a candidate catalog"
@@ -1228,7 +1230,7 @@ def main() -> None:
         with open(a.candidate_config, encoding="utf-8") as stream:
             _propose(a.config, yaml.safe_load(stream), a.candidate_name, a.reason or "proposal", a.by)
     elif a.command == "rollback":
-        rollback_flow(**params, reason=a.reason, operator=a.by)
+        rollback_flow(**params, reason=a.reason, operator=a.by, horizon=a.horizon)
     elif a.command == "pause":
         pause_flow(**params, reason=a.reason, operator=a.by)
     elif a.command == "resume":

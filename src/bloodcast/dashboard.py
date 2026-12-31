@@ -455,7 +455,8 @@ CHOICES = {"Ngày mai": 1, "7 ngày tới": 7, "30 ngày tới": 30}
 
 def _reason_of(model: dict) -> str:
     kind, _, what = model["reason"].partition(":")
-    return {"initial": "Bản đầu tiên", "calendar": "Đến lịch cập nhật", "alert": "Có cảnh báo sai số"}.get(kind) or f"{rule_words(what, 1).capitalize()} thay đổi"
+    return {"initial": "Bản đầu tiên", "calendar": "Đến lịch cập nhật", "alert": "Có cảnh báo sai số", "trial won": "Thắng khi chạy thử", "rollback": "Người vận hành quay lại bản này"}.get(kind) or (
+        rule_words(what, 1).capitalize() + ("" if what == "error_rise" else " thay đổi"))
 
 
 def _longer(plan: dict, first: pd.Timestamp, days: int, recent: float | None) -> None:
@@ -483,10 +484,14 @@ def _models(plan: dict) -> None:
                        "Cập nhật": f'{pd.Timestamp(m["date"]):%d/%m/%Y}', "Cách cập nhật": {"fine-tuned": "Fine-tune"}.get(m["update"], "Train từ đầu"), "Lý do": _reason_of(m)}
                       for m in plan["models"]], hide_index=True, width="stretch")
         if seen := plan.get("change"):
-            names = [rule_words(n, 1) for n in dict.fromkeys([*(seen.get("unexplained") or []), *(seen.get("moved") or [])])]
-            st.caption(f'Lần kiểm tra thay đổi gần nhất: {pd.Timestamp(seen["date"]):%d/%m/%Y}. '
-                       + (f'Có thay đổi ở: {", ".join(names)}. ' if names else "Không thấy đặc trưng nào thay đổi. ")
-                       + (f'Hệ thống đã cập nhật mô hình vì {rule_words(seen["update"], 1)}.' if seen.get("update") else "Chưa đến mức phải cập nhật mô hình." if names else ""))
+            found = [f'{rule_words(g, 1)} ({rule_words(seen["strongest"][g], 1)})' if seen.get("strongest", {}).get(g, g) != g else rule_words(g, 1) for g in seen.get("unexplained") or []]
+            st.caption(f'Lần kiểm tra gần nhất: {pd.Timestamp(seen["date"]):%d/%m/%Y}. '
+                       + (f'Sai số còn phụ thuộc vào: {", ".join(found)}. ' if found else "Sai số không còn phụ thuộc rõ vào nhóm đặc trưng nào. ")
+                       + ("Sai số đang cao hơn bình thường. " if seen.get("risen") else "")
+                       + (f'Hệ thống đã train lại vì {rule_words(seen["update"], 1)}; bản mới chỉ được dùng nếu dự báo tốt hơn.' if seen.get("update") else ""))
+        for days, period in plan["periods"].items():
+            if trial := period.get("trial"):
+                st.caption(f'Kỳ {days} ngày: {MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["periods"]} kỳ.')
 
 
 def _monthly(snap: dict, target: pd.Timestamp) -> None:

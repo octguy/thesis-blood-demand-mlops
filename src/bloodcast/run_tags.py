@@ -68,6 +68,12 @@ RULES = {
     "weekday": ("day of the week", "thứ trong tuần"),
     "recent_demand": ("recent demand", "nhu cầu gần đây"),
     "weather": ("weather", "thời tiết"),
+    "level": ("overall level of demand", "mức nhu cầu chung"),
+    "level_up": ("demand above the forecasts", "nhu cầu cao hơn dự báo"),
+    "level_down": ("demand below the forecasts", "nhu cầu thấp hơn dự báo"),
+    "error_rise": ("error has risen, no single cause", "sai số tăng, chưa rõ do đâu"),
+    **{en: (en.capitalize(), vi) for en, vi in zip(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+                                                  ("thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"))},
 }
 HIDDEN = "mlflow.bloodcast."  # MLflow's pages do not list a tag that begins with "mlflow.": for keys that only the code needs
 NONE = "none"  # the name has no meaning for this record

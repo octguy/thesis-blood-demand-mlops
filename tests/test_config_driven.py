@@ -18,8 +18,9 @@ from bloodcast.run_tags import rule_words
 
 Q = [0.1, 0.5, 0.9]
 USED = {k: MODELS[k] for k in ("ridge", "quantile_regression", "lightgbm")}
-RULE = {"every_days": 7, "input": {"window_days": 14, "ks": 0.4, "impact": 0.5, "error_ratio": 1.1, "rest_days": 14}, "error": {"window_days": 28, "p": 0.02, "rest_days": 28}}
-NEW = {"starting_model": "auto", "starting_days": 60, "training_window": "all", "update": {"linear": "refit", "trees": "fine-tune", "trees_added": 3}, "retrain_on_change": RULE}
+RULE = {"every_days": 7, "error": {"window_days": 28, "p": 0.02, "rest_days": 28}, "rise": {"window_days": 14, "ratio": 1.5, "rest_days": 14}}
+WATCH = {"error_ratio": 1.3, "window_periods": 10, "compare_periods": 30, "trial_periods": 6, "rest_days": 30}
+NEW = {"starting_model": "auto", "starting_days": 60, "training_window": "all", "update": {"linear": "refit", "trees": "fine-tune", "trees_added": 3}, "retrain_on_change": RULE, "update_gate": {"holdout_days": 14, "margin_percent": 0}, "compare_on": "shown"}
 
 
 def demand(until, *, busy_from=None, seed=1):
@@ -44,6 +45,7 @@ def system(make, monkeypatch):  # noqa: F811
         ops["policy"] = {k: v for k, v in ops["policy"].items() if v is not None}
         if horizons:
             ops["horizons"] = {"week": {"days": 3, "model": "auto"}, "month": {"days": 6, "model": "lightgbm"}}
+            ops["horizon_rules"] = dict(WATCH)
         open(path, "w").write(yaml.safe_dump(ops, sort_keys=False))
         pipe = yaml.safe_load(open(ops["pipeline_config"]))
         pipe["features"]["weekday_indicators"] = True
@@ -57,12 +59,13 @@ def system(make, monkeypatch):  # noqa: F811
     return run
 
 
-def test_the_new_configuration_is_the_old_one_and_the_five_choices():
+def test_the_new_configuration_is_the_old_one_and_the_new_choices():
     old, new = (yaml.safe_load((ROOT / "configs/public" / f"ops_zenodo_{n}2019.yaml").read_text(encoding="utf-8")) for n in ("prod", "auto"))
     policies.check(copy.deepcopy(new))
     longer.check({**new, "policy": {**new["policy"]}})
     assert old.pop("model") == old["policy"]["models"]["quantile_regression"] and "model" not in new
-    assert set(new.pop("horizons")) == {"week", "month"}
+    assert set(new.pop("horizons")) == {"week", "month"} and set(new.pop("horizon_rules")) == set(WATCH)
+    old["policy"].pop("refit_gate")  # update_gate stands in its place
     chosen = {k: new["policy"].pop(k) for k in NEW}
     assert chosen["starting_model"] == "auto" and chosen["update"] == {"linear": "refit", "trees": "fine-tune", "trees_added": 10}
     assert new == old
@@ -130,21 +133,21 @@ def test_a_named_first_model_is_used_as_it_is(system):
 
 def test_a_changed_week_is_found_named_and_learned_by_all_three_models(system):
     until = 75
-    ctx = system("change", until, demand(until, busy_from=20), cadence=200)  # the calendar would not come before the end
+    # Without the gate every alarm ends in an update, so this shows the way from the alarm to all three models.
+    ctx = system("change", until, demand(until, busy_from=20), cadence=200, update_gate=None)  # the calendar would not come before the end
     nights(ctx, until)
     found = happened(ctx, "feature_change")
-    assert found and found[0][2]["feature"] == "weekday" and 34 <= found[0][1] <= 62
-    night = found[0][1]
-    trained = [(n, d) for _, n, d in happened(ctx, "train") if n == night]
-    assert [d["reason"] for _, d in trained] == ["change:weekday"]
-    lanes = ctx.store.get_state()["horizons_in_use"]
-    for lane in lanes.values():
-        assert [e["reason"] for e in lane["log"]][:2] == ["initial", "change:weekday"] and lane["log"][1]["date"] == str(day(night).date())
-    assert lanes["month"]["log"][1]["update"] == "fine-tuned"  # trees go on, the linear model of the week is solved again
-    assert lanes["week"]["model"] == "lightgbm" or lanes["week"]["log"][1]["update"] == "fitted again"
+    named = next(e for e in found if e[2]["group"] == "weekday")
+    night = named[1]
+    assert 28 <= night <= 62 and named[2]["feature"] in ("monday", "tuesday", "saturday", "sunday")  # the days that did change
+    trained = [d for _, n, d in happened(ctx, "train") if n == night]
+    assert trained and {d["reason"] for d in trained} == {"change:weekday"}
+    for lane in ctx.store.get_state()["horizons_in_use"].values():
+        mine = next(e for e in lane["log"] if e["date"] == str(day(night).date()))
+        assert mine["reason"] == "change:weekday" and mine["update"] == ("fine-tuned" if mine["model"] == "lightgbm" else "fitted again")
     plan = json.loads(ctx.store.query("SELECT outlook FROM night_details WHERE forecast_date = ?", (str(day(night).date()),))[0]["outlook"])
     assert [m["days"] for m in plan["models"]] == [1, 3, 6] and {m["reason"] for m in plan["models"]} == {"change:weekday"}
-    assert rule_words("weekday", 1) == "thứ trong tuần"
+    assert plan["change"]["strongest"]["weekday"] == named[2]["feature"] and rule_words("weekday", 1) == "thứ trong tuần"
 
 
 def test_a_steady_demand_starts_no_update_by_itself(system):
@@ -221,3 +224,79 @@ def test_a_failing_longer_model_never_takes_the_forecast_for_tomorrow_with_it(sy
     monkeypatch.setattr(longer, "_forecast", real)
     nights(ctx, 6, since=5)
     assert "failed" not in json.loads(ctx.store.query("SELECT outlook FROM night_details WHERE forecast_date = ?", (str(day(5).date()),))[0]["outlook"])["periods"]["6"]
+
+
+def test_a_new_version_serves_only_if_it_would_have_forecast_better():
+    days = pd.date_range("2018-01-01", periods=120)
+    rng = np.random.default_rng(0)
+    rows = pd.DataFrame({"a": rng.normal(size=120), "level": 50.0}, days)
+    spec = quantile_model_spec({"name": "ridge", "kind": "quantile_regression", "params": {"alpha": 0.001}, "columns": ["a"], "target_anchor": "level"}, Q)
+    gate = {"holdout_days": 14, "margin_percent": 0}
+
+    def asked(y, since=days[60]):
+        known = rows.assign(y=y)
+        used = make_model(spec).fit(known[:60])
+        loss = lambda m, on: float(np.abs(m.predict(known.loc[on])[:, 1] - known.loc[on, "y"]).mean())  # noqa: E731
+        return policies.better(gate, used, known, loss, days[-14:], spec=spec, since=since, trees_added=None)
+    noise = rng.normal(size=120)
+    won, told = asked(50 + 5 * rows["a"] + noise + np.where(np.arange(120) >= 60, 8.0, 0))
+    assert won and told["new_loss"] < told["loss_in_use"] and told["holdout_days"] == 14
+    worse = 50 + 5 * rows["a"] + noise + np.where((np.arange(120) >= 60) & (np.arange(120) < 106), 60.0, 0)  # what is new is gone again
+    assert asked(worse)[0] is False
+    assert asked(50 + noise, since=days[110])[0] is None  # it has learned some of the days it would be judged on
+
+
+def test_a_refused_update_leaves_the_version_in_use_and_says_so(system, monkeypatch):
+    monkeypatch.setattr(policies, "better", lambda *a, **k: (False, {"new_loss": 2.0, "loss_in_use": 1.0}))
+    ctx = system("refused", 20, cadence=15)
+    nights(ctx, 20)
+    refused = happened(ctx, "update_refused")
+    assert refused[0][1] == 15 and refused[0][2]["reason"] == "calendar" and not any(n == 15 for _, n, _ in happened(ctx, "train"))
+    lanes = ctx.store.get_state()["horizons_in_use"]
+    assert all(lane["decisions"][0]["event"] == "update_refused" and lane["version"] == "1" for lane in lanes.values())
+
+
+def test_a_broken_model_on_trial_ends_its_trial_and_nothing_else(system, monkeypatch):
+    ctx = system("trial", 12, horizons=False, cadence=60)
+    nights(ctx, 8)
+    state = ctx.store.get_state()
+    ctx.store.set_state({"challenger": state["champion"] + "9", "challenger_spec": state["champion_spec"], "shadow_start": str(day(7).date()), "shadow_scores": [], "challenger_cal_scores": [], "challenger_cal_alpha": 0.2})
+    ctx.store.commit()
+    real = ctx.registry.predict
+
+    def predict(version, frame):
+        if version == state["champion"] + "9":
+            return np.array([[1.0, np.nan, 3.0]])
+        return real(version, frame)
+    monkeypatch.setattr(ctx.registry, "predict", predict)
+    monkeypatch.setattr(policies, "_end_shadow", lambda *a: None)
+    nights(ctx, 9, since=8)
+    assert [r["role"] for r in ctx.store.query("SELECT role FROM forecasts WHERE target_date = ?", (str(day(8).date()),))] == ["champion"]
+    assert happened(ctx, "shadow_abort")[0][2]["reason"] == "no valid forecast" and ctx.store.get_state()["challenger"] is None
+
+
+def test_a_person_can_put_the_model_of_a_longer_period_back(system):
+    from bloodcast.ops import controls
+
+    ctx = system("back", 24, cadence=15, update_gate=None)
+    nights(ctx, 17)
+    assert ctx.store.get_state()["horizons_in_use"]["week"]["version"] == "2"
+    done = controls.rollback(ctx, reason="wrong totals", operator="lan", horizon="week")
+    state = ctx.store.get_state()
+    assert done["restored"] == "1" and state["horizons_in_use"]["week"]["version"] == "1" and state["horizons_in_use"]["month"]["version"] == "2"
+    assert state["automation_paused"]["operator"] == "lan" and state["champion"] == ctx.store.get_state()["champion"]
+    nights(ctx, 19, since=17)
+    assert json.loads(ctx.store.query("SELECT outlook FROM night_details ORDER BY forecast_date DESC LIMIT 1")[0]["outlook"])["periods"]["3"]["version"] == "1"
+    with pytest.raises(ValueError, match="phiên bản trước"):
+        controls.rollback(ctx, reason="again", operator="lan", horizon="week")
+
+
+def test_a_risen_error_makes_another_model_run_beside_the_one_in_use(system, monkeypatch):
+    ctx = system("beside", 50, demand(50, busy_from=8), cadence=200, retrain_on_change=None)
+    monkeypatch.setattr(starting, "compared", lambda *a: ({"ridge": 1.0, "quantile_regression": 3.0, "lightgbm": 2.0}, None))
+    nights(ctx, 50)
+    lane = ctx.store.get_state()["horizons_in_use"]["month"]
+    told = [d["event"] for d in lane["decisions"]]
+    assert told[0] == "comparison" and ("promote" in told or "reject" in told or lane["trial"])
+    ended = next((d for d in lane["decisions"] if d["event"] in ("promote", "reject")), None)
+    assert ended and ended["periods"] == WATCH["trial_periods"] and (ended["event"] == "promote") == (ended["new_loss"] < ended["loss_in_use"])

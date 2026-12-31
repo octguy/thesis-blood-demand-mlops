@@ -348,7 +348,7 @@ def _why(ops: dict, reason: str) -> str:
     every = policy.get("cadence_days") if policy else ops["retraining"].get("schedule_days")
     return {
         "initial": "Bản đầu tiên", "schedule": f"{'Cập nhật' if (policy or {}).get('finetune') else 'Huấn luyện lại'} theo lịch {every} ngày", "manual": "Người vận hành đề xuất",
-        "feature change": f"Cập nhật vì {rule_words(reason.partition(':')[2], 1)} thay đổi",
+        "feature change": f"Cập nhật vì {rule_words(reason.partition(':')[2], 1)}" + ("" if reason.endswith("error_rise") else " thay đổi"),
         "alert": "Được đề xuất sau cảnh báo" + (
             f": {ops['monitoring']['rules']['upper_misses']} trong {ops['monitoring']['window_days']} ngày vượt mức cao" if reason == "alert:upper_misses" else ""),
     }[trigger(reason)]

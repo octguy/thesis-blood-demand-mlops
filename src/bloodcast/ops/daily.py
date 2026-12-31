@@ -1243,9 +1243,12 @@ def _run_day(ctx: Context, T) -> dict:
 
             ch = by_role.get("challenger")
             if challenger and ch and ch["model_version"] == challenger:
-                shadow_scores.append(
-                    (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
-                )
+                if (ctx.ops.get("policy") or {}).get("compare_on") == "shown" and None not in (f["served_lower"], ch["served_lower"]):
+                    shadow_scores.append(tuple(scorer.day([r["served_lower"], r["forecast"], r["served_upper"]], y_day) for r in (f, ch)))
+                else:
+                    shadow_scores.append(
+                        (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
+                    )
 
             stats = {}  # a policy may be without the alerts that only tell people (policies.INFORMATION)
             if not ctx.ops.get("policy") or any(rules_cfg.get(k) is not None for pair in policies.LEVELS.values() for k in pair):
@@ -1432,6 +1435,12 @@ def _run_day(ctx: Context, T) -> dict:
     # 5. Dự báo cho ngày T
     step("forecast")
     row = ctx.frame.loc[[T]]
+    if ctx.ops.get("policy") and challenger and (broken := policies.trial_fault(ctx, T, challenger, row)):
+        # A model on trial never takes the forecast of the one in use with it.
+        store.event(T.date(), "shadow_abort", challenger, reason="no valid forecast", fault=broken, shadow_days=len(shadow_scores), decision="end the trial")
+        night_log.error("%s: the trial of version %s ends, it gives no valid forecast (%s)", T.date(), challenger, broken)
+        challenger = challenger_spec = shadow_start = None
+        shadow_scores, cal_state["challenger"] = [], (None, [])
     out, used_calibration, lineage = {}, {}, Decisions(store)
     sample_rate = evidence.trace_policy(ctx.ops)[0]
 

@@ -55,12 +55,13 @@ def _walk(ctx, rows: pd.DataFrame, spec: dict, trees: int | None, days: int, beg
     return pd.concat(parts)
 
 
-def _compared(ctx, days: int, start) -> tuple[dict[str, float], pd.Index]:
+def compared(ctx, days: int, start, back: int) -> tuple[dict[str, float], pd.Index]:
+    """Pinball of every model of the pool on the periods of the `back` days before `start`, and the first days of those periods."""
     from .daily import model_spec
     from .longer import table
 
     policy, rows = ctx.ops["policy"], table(ctx, days)
-    begin = max(start - policy["starting_days"] * DAY, rows["y"].first_valid_index() + (LEAST + days) * DAY)
+    begin = max(start - back * DAY, rows["y"].first_valid_index() + (LEAST + days) * DAY)
     if begin > start - (days + 27) * DAY:
         raise ValueError(f"starting_model: auto has too few days before {start.date()} to compare models on. Name the model instead")
     scores, on = {}, None
@@ -82,7 +83,7 @@ def choose(ctx, start) -> dict:
              **{name: (h["days"], h["model"]) for name, h in (ctx.ops.get("horizons") or {}).items()}}
     for name, (days, wanted) in asked.items():
         if wanted == AUTO:
-            scores, on = _compared(ctx, days, start)
+            scores, on = compared(ctx, days, start, ctx.ops["policy"]["starting_days"])
             made[name] = {"model": lowest(scores)[0], "chosen_by": "system", "scores": scores,
                           "first_day": str(on[0].date()), "last_day": str((on[-1] + (days - 1) * DAY).date()), "compared": len(on)}
         else:

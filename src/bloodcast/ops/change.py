@@ -1,31 +1,33 @@
-"""Which feature has changed, and does the model have to learn again because of it?
+"""What are the forecasts getting wrong now, and does the model have to learn again because of it?
 
-`policy.retrain_on_change` switches this on. Once every `every_days` days, before the forecast, the night asks two questions
-about the model in use:
-- input: has a feature moved away from the same weeks of last year, does that move the forecast, and has the error risen?
-  The feature with the largest move is named.
-- error: do the errors of the last weeks still depend on a group of features (weekday, recent demand, weather)? Then the relation
-  between that group and the demand is no longer the one the model learned. A weekday never moves, so only this question sees
-  that Mondays became busier.
-A yes in two checks running starts an update at once: `policies.step` updates the model in use, and the models for 7 and 30 days
-follow (ops/longer.py). The way of updating is that of the calendar (`policy.update`), and so is the gate: a new copy whose forecasts
-are too far from the old one is not used. The calendar stays as the longest time between two updates.
+`policy.retrain_on_change` switches this on. Once every `every_days` days, before the forecast, the night looks at the errors of the
+forecasts that were in use:
+- error: do the errors of the last weeks still depend on something the model should know: the overall level of demand, the weekday,
+  recent demand or the weather? Then the relation between that and demand is no longer the one the model learned. The group is named,
+  and inside it the one feature that explains the errors best.
+- rise: is the mean loss above `ratio` times the one of the warm-up? If no group explains it, nothing is named: "the error has risen".
+The same answer in two checks running, or both answers in one, starts an update at once: `policies.step` trains the model in use again, and the models for 7
+and 30 days follow (ops/longer.py). The way of updating is that of the calendar (`policy.update`). An alarm can be false, about every
+second year on errors without any change, so it only trains: the new version serves only if it forecasts better (`policy.update_gate`).
+
+Why the inputs themselves are not compared with their past: they always move. The 90-day average differed from its own past at almost
+every check of 2017 and 2018, whatever it was compared with, so naming it said nothing about the model. (First design, 31/12/2026.)
 
 Everything here uses days before T. A check is kept in the state (`change_checks`), an update in `model_events` (`feature_change`).
 """
 
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 import pandas as pd
 
-from . import feature_drift
-
 DAY = pd.Timedelta(days=1)
-YEAR = 52 * 7 * DAY
 SHUFFLES, KEPT = 499, 60
-SETTINGS = {"every_days": int, "input": {"window_days": int, "ks": float, "impact": float, "error_ratio": float, "rest_days": int},
-            "error": {"window_days": int, "p": float, "rest_days": int}}
+SETTINGS = {"every_days": int, "error": {"window_days": int, "p": float, "rest_days": int}, "rise": {"window_days": int, "ratio": float, "rest_days": int}}
+RISE = "error_rise"
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 def check(settings: dict) -> None:
@@ -39,15 +41,22 @@ def check(settings: dict) -> None:
             elif type(given[key]) not in ((int,) if kind is int else (int, float)) or not 0 < given[key] < 1e6:
                 raise ValueError(f"{where}.{key} must be a {'whole ' if kind is int else ''}number above 0")
     same(settings, SETTINGS, "policy.retrain_on_change")
-    if settings["error"]["window_days"] % 7 or settings["input"]["window_days"] % 7:
-        raise ValueError("policy.retrain_on_change: the windows must be whole weeks")
+    if settings["error"]["window_days"] % 7 or not 28 <= settings["error"]["window_days"] <= 98:
+        raise ValueError("policy.retrain_on_change: error.window_days must be 4 to 14 whole weeks")
 
 
 def groups(columns) -> dict[str, list[str]]:
-    """The inputs of a model by what they say. The weekday is known for every day, whether the model uses it or not."""
+    """The inputs of a model by what they say. Level and weekday are known for every day, whether the model uses them or not."""
     columns = list(columns)
-    found = {"weekday": [], "recent_demand": [c for c in columns if c.startswith(("dev_", "lag_", "roll_"))], "weather": [c for c in columns if c.startswith("exog_")]}
-    return {k: v for k, v in found.items() if v or k == "weekday"}
+    found = {"level": [], "weekday": [], "recent_demand": [c for c in columns if c.startswith(("dev_", "lag_", "roll_"))], "weather": [c for c in columns if c.startswith("exog_")]}
+    return {k: v for k, v in found.items() if v or k in ("level", "weekday")}
+
+
+def one_sided(errors: np.ndarray) -> float:
+    """How often whole weeks with a random sign give a mean error as large as this one: is demand above, or below, the forecasts?"""
+    weeks = errors.reshape(-1, 7).mean(1)
+    signs = np.array(list(itertools.product((1, -1), repeat=len(weeks))))
+    return float((np.abs((signs * weeks).mean(1)) >= abs(weeks.mean()) - 1e-12).mean())
 
 
 def _basis(x: np.ndarray) -> np.ndarray:
@@ -88,54 +97,56 @@ def _errors(ctx, T, days: int) -> pd.Series | None:
     return None if errors.isna().sum() > days // 28 else errors.fillna(0.0)  # a day without a number says nothing: 0, the middle
 
 
-def _inputs(ctx, T, version: str, rule: dict, state: dict) -> tuple[list[dict], float | None]:
-    """Every feature of the model against the same weeks of last year, largest move first, and the error against the usual one."""
-    columns, predict = ctx.registry.columns(version) or list(ctx.registry._loaded(version).columns), lambda f: ctx.registry.predict(version, f)
-    dates = pd.date_range(end=T - DAY, periods=rule["window_days"])
-    now, old = (ctx.frame.reindex(d)[columns] for d in (dates, dates - YEAR))
-    if now.isna().any(axis=None) or old.isna().any(axis=None):
-        return [], None
-    rows = ctx.store.query("SELECT score FROM monitoring WHERE date >= ? AND date < ? AND score IS NOT NULL", (str(dates[0].date()), str(T.date())))
-    enough = len(rows) >= rule["window_days"] - 1
-    return feature_drift.rank(old, now, predict), float(np.mean([r["score"] for r in rows])) / state["reference_score"] if enough else None
+def _strongest(group: str, errors: pd.Series, days: pd.DataFrame, columns: list[str]) -> str:
+    """The one feature of the group that the errors depend on most: a column, a weekday, or which way the level went."""
+    if group == "level":
+        return "level_up" if errors.mean() > 0 else "level_down"
+    if group == "weekday":
+        by_day = (errors - errors.mean()).groupby(errors.index.day_of_week).mean()
+        return WEEKDAYS[int(by_day.abs().idxmax())]
+    return max(columns, key=lambda c: _explained(errors.to_numpy()[None], _basis(days[[c]].to_numpy(float)))[0])
 
 
 def look(ctx, T, s, *, due: bool) -> str | None:
-    """`change:<feature>` if a changed feature asks for an update tonight. `due`: the calendar updates tonight anyway."""
+    """`change:<group>` if the errors ask for an update tonight. `due`: the calendar updates tonight anyway."""
     rule, state = ctx.ops["policy"]["retrain_on_change"], ctx.store.get_state()
     begins = pd.Timestamp(state["ops_start"])
     if (T - begins).days % rule["every_days"]:
         return None
     checks = state.get("change_checks", [])
     before = checks[-1] if checks and checks[-1]["date"] == str((T - rule["every_days"] * DAY).date()) else {}
-    since = pd.Timestamp(state.get("last_change_update") or begins - 10_000 * DAY)
-    seen, found = {"date": str(T.date()), "version": s.champion}, []
+    seen, names, feature = {"date": str(T.date()), "version": s.champion}, [], None
+    last = {k: pd.Timestamp(v) for k, v in (state.get("last_change_update") or {}).items()}
+    long_ago = begins - 10_000 * DAY
 
-    first = rule["input"]
-    if (T - begins).days >= first["window_days"]:
-        ranked, ratio = _inputs(ctx, T, s.champion, first, state)
-        moved = [r["feature"] for r in ranked if (r["ks"] or 0) >= first["ks"] and (r["impact"] or 0) >= first["impact"]]
-        seen |= {"error_ratio": ratio, "moved": moved, "features": [{k: r[k] for k in ("feature", "ks", "impact", "reference_mean", "current_mean") if k in r} for r in ranked[:8]]}
-        lasting = [f for f in moved if f in before.get("moved", [])]
-        if lasting and ratio is not None and ratio > first["error_ratio"] and (T - s.trained_until).days >= first["rest_days"]:
-            found.append(("input", lasting))
+    first = rule["error"]
+    if (T - begins).days >= first["window_days"] and (errors := _errors(ctx, T, first["window_days"])) is not None:
+        days, found = ctx.frame.reindex(errors.index).ffill().bfill(), groups(ctx.registry.columns(s.champion) or ctx.registry._loaded(s.champion).columns)
+        p = {"level": one_sided(errors.to_numpy())} | p_values(
+            errors.to_numpy(), {g: np.eye(7)[errors.index.day_of_week] if g == "weekday" else days[c].to_numpy(float) for g, c in found.items() if g != "level"},
+            np.random.default_rng(T.toordinal()))
+        unexplained = sorted((g for g in p if p[g] <= first["p"]), key=p.get)
+        seen |= {"p": p, "unexplained": unexplained, "strongest": {g: _strongest(g, errors, days, found[g]) for g in unexplained}}
+        lasting = [g for g in unexplained if g in before.get("unexplained", [])]
+        if lasting and (T - last.get("error", long_ago)).days >= first["rest_days"]:
+            names, feature = lasting, seen["strongest"][lasting[0]]
 
-    second = rule["error"]
-    if (T - begins).days >= second["window_days"] and (errors := _errors(ctx, T, second["window_days"])) is not None:
-        days = ctx.frame.reindex(errors.index)
-        p = p_values(errors.to_numpy(), {g: np.eye(7)[errors.index.day_of_week] if g == "weekday" else days[c].ffill().bfill().to_numpy(float)
-                                        for g, c in groups(ctx.registry.columns(s.champion)).items()}, np.random.default_rng(T.toordinal()))
-        seen |= {"p": p, "unexplained": [g for g in p if p[g] <= second["p"]]}
-        lasting = [g for g in seen["unexplained"] if g in before.get("unexplained", [])]
-        if lasting and (T - since).days >= second["rest_days"]:
-            found.append(("error", sorted(lasting, key=p.get)))
+    second = rule["rise"]
+    if (T - begins).days >= second["window_days"]:
+        rows = ctx.store.query("SELECT score FROM monitoring WHERE date >= ? AND date < ? AND score IS NOT NULL", (str((T - second["window_days"] * DAY).date()), str(T.date())))
+        if len(rows) >= second["window_days"] - 1:
+            seen["error_ratio"] = float(np.mean([r["score"] for r in rows])) / state["reference_score"]
+            seen["risen"] = seen["error_ratio"] > second["ratio"]
+            if seen["risen"] and before.get("risen") and not names and (T - max(s.trained_until, *last.values(), long_ago)).days >= second["rest_days"]:
+                # A group that explains the errors only since this check is named too: the risen error is the second sign.
+                names = seen.get("unexplained", [])[:1] or [RISE]
+                feature = seen["strongest"][names[0]] if names != [RISE] else None
 
-    names = [n for _, them in reversed(found) for n in them]  # what the errors depend on says more than what moved
     seen["update"] = names[0] if names and not due else None
     ctx.store.set_state({"change_checks": [*checks, seen][-KEPT:]})
     if seen["update"] is None:
         return None
-    ctx.store.set_state({"last_change_update": str(T.date())})
-    ctx.store.event(T.date(), "feature_change", s.champion, decision="update the models", feature=names[0], features=names,
-                    signals=[kind for kind, _ in found], **{k: seen[k] for k in ("error_ratio", "p") if seen.get(k) is not None})
+    ctx.store.set_state({"last_change_update": {**(state.get("last_change_update") or {}), "rise" if names[0] == RISE else "error": str(T.date())}})
+    ctx.store.event(T.date(), "feature_change", s.champion, decision="train again", group=names[0], features=names, **({"feature": feature} if feature else {}),
+                    **{k: seen[k] for k in ("error_ratio", "p") if seen.get(k) is not None})
     return f"change:{names[0]}"
