@@ -64,6 +64,7 @@ def main():
         gains.append(refit["pinball"] - tuned["pinball"])
     pairs = [{"year": str(g.index[0].year) if len(set(g.index.year)) == 1 else "pooled", "days": len(g), "days_that_differ": int((g.abs() > 1e-9).sum()),
               **t.compare(g, boot, boot["draws"])} for g in [*gains, *([pd.concat(gains)] if len(gains) > 1 else [])]]
+    a.out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(a.out / "system_replay.csv", index=False, float_format="%.6f")
     pd.DataFrame(pairs).to_csv(a.out / "system_replay_tests.csv", index=False, float_format="%.6f")
     print(pd.DataFrame(rows).to_string(), pd.DataFrame(pairs).T.to_string(), sep="\n")

@@ -33,6 +33,7 @@ Các tệp `slides`, `kich-ban`, `trinh-bay` và `loi-trinh-bay` trong `report/`
 
 | Bạn muốn | Đọc |
 |---|---|
+| Biết mỗi lựa chọn tốt khi nào, không tốt khi nào | [bang-lua-chon.md](bang-lua-chon.md), [ket-qua-tot-nhat-khi-nao.md](ket-qua-tot-nhat-khi-nao.md) |
 | Biết một con số trong cấu hình lấy từ đâu | [so-can-cu.md](so-can-cu.md), [can-cu-tai-lieu.md](can-cu-tai-lieu.md) |
 | Tìm một thí nghiệm trong MLflow | [mlflow-huong-dan.md](mlflow-huong-dan.md); các quyết định: [mlflow-plan.md](mlflow-plan.md) |
 | Đọc kết quả kiểm tra độ bền, thử lỗi phần mềm, phục hồi và truy vết | [ket-qua-kiem-tra-do-ben.md](ket-qua-kiem-tra-do-ben.md) |

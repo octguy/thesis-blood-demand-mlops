@@ -30,4 +30,5 @@ if __name__ == "__main__":
     real = pd.concat(pd.read_csv(f).assign(where=f.stem.removeprefix("real-")) for f in sorted(a.runs.glob("real-*.csv")))
     real["where"] += " " + real["period"].astype(str)
     both = pd.concat([table(made, "situation"), table(real, "where")])
+    a.out.parent.mkdir(parents=True, exist_ok=True)
     both.to_csv(a.out, index=False, float_format="%.4g")

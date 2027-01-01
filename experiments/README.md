@@ -42,7 +42,13 @@ export PYTHONPATH=src:tools BLOODCAST_SOURCE_REVISION=$(git rev-parse HEAD)
 
 ```bash
 python tools/fetch_public_data.py du-lieu
+D="data/external/zenodo_procurement/extracted/data+code"
+mkdir -p "$D"
+cp "du-lieu/zenodo/All16-19_feature+demand.csv" data/external/
+cp "du-lieu/zenodo/All16-19_feature+demand.csv" "$D/"
 ```
+
+Hai dòng `cp` cần có vì một số chương trình tìm tệp tiểu cầu trong `data/external/` chứ không nhận đường dẫn.
 
 **Đúng khi** dòng cuối là `XONG: đủ dữ liệu, đúng với khóa luận.` Nếu thấy `SAI`, nguồn đã đổi số liệu: xem [DATASETS.md](DATASETS.md).
 
@@ -203,28 +209,85 @@ Bản kiểm chứng độc lập chạy bằng `tools/verify_production.py --re
 
 ## Mọi thí nghiệm của đề tài
 
-`$F` là tệp tiểu cầu tải ở bước 2. Các đường dẫn kết quả tính từ `reports/thesis_study/`. Cột cuối ghi thật: **đã chạy lại** nghĩa là lệnh trong bảng đã được chạy lại từ một bản sao trống trong ngày 31/12/2026; **theo tài liệu** nghĩa là có đủ mã, cấu hình và hướng dẫn, nhưng chưa được chạy lại lần này.
+Ngày 01/01/2027, nhóm đã chạy lại các thí nghiệm dưới đây từ bản sao mới: tải lại mã, cài lại thư viện, tải lại dữ liệu. Kết quả mới được so với tệp đã công bố bằng [`tools/compare_results.py`](../tools/compare_results.py), từng giá trị một. Lệnh trong bảng là lệnh đã chạy thật.
 
-| Câu hỏi | Lệnh | Kết quả | Giải thích | Tình trạng |
+Trước khi chạy, đặt hai biến:
+
+```bash
+F="du-lieu/zenodo/All16-19_feature+demand.csv"   # tiểu cầu
+U=sqlite:///$PWD/nghien-cuu.db                    # nơi ghi MLflow, không cần máy chủ
+```
+
+**Trùng hẳn**: không giá trị nào khác. **Trùng**: chỉ khác ở chữ số thứ bảy trở đi, do loại máy. Kết quả tính từ `reports/thesis_study/`.
+
+### Chọn mô hình và các ngưỡng
+
+| Câu hỏi | Lệnh | Kết quả | Giải thích | Chạy lại |
 |---|---|---|---|---|
-| Bốn mức trên tiểu cầu | `run_levels.py`, `compare_levels.py platelets` | `config_driven/levels_*` | [đặc tả](../docs/dac-ta-vong-doi.md), [kết quả](../docs/ket-qua-bon-muc.md) | **đã chạy lại** |
-| Bốn mức khi quy luật thay đổi | `run_levels.py`, `compare_levels.py changed` | `config_driven/changed_*` | như trên | **đã chạy lại** |
-| Báo nhầm khi không có gì đổi | `run_false_alarms.py` | `config_driven/false_alarms.csv` | như trên | **đã chạy lại** |
-| Tinh chỉnh bao nhiêu cây, mô hình nào cho 7 và 30 ngày | `run_horizon_choice.py $F --out …` | `config_driven/trees_2017.csv`, `horizon_choice.csv` | [thiết kế](../docs/thiet-ke-theo-cau-hinh.md) | theo tài liệu |
-| Chọn đặc trưng, mô hình, nhịp học lại | `run_thesis_study.py` | `1_*` đến `3_*` | [giao thức](../docs/giao-thuc-so-sanh.md), notebook 13–15 | theo tài liệu |
-| Chọn ngưỡng cảnh báo, chạy song song, cửa sổ chỉnh khoảng | `run_threshold_study.py` | `4_*` | [giao thức](../docs/giao-thuc-nguong.md), notebook 16 | theo tài liệu |
-| Căn cứ của từng con số | `run_basis_study.py`, `run_extra_basis_study.py` | `basis/` | [giao thức](../docs/giao-thuc-can-cu.md), [sổ căn cứ](../docs/so-can-cu.md) | theo tài liệu |
-| Năm cách vận hành của thiết kế trước | `run_policy_study.py --year 2018` | bảng 4a, 4b | [tái lập](../docs/tai-lap.md) | theo tài liệu |
-| Đưa lỗi vào số liệu | `run_fault_study.py --policy-study …` | `robustness/t8_faults.csv` và các bảng của Chương 7 | [giao thức, mục 4](../docs/giao-thuc-2019-v2.md) | theo tài liệu |
-| Độ bền của kết luận, T1–T12 | `run_robustness_study.py --stage all` | `robustness/` | [giao thức](../docs/giao-thuc-kiem-tra-do-ben.md), [kết quả](../docs/ket-qua-kiem-tra-do-ben.md) | theo tài liệu |
-| Mô hình ngoài hệ thống: ETS, Prophet, LSTM, Chronos | `run_gaps_b.py`, `gaps_b_bolt.py`, `run_gaps_e.py` | `gaps/B`, `gaps/E` | [B](../docs/ket-qua-bo-sung-B.md), [E](../docs/ket-qua-bo-sung-E.md) | theo tài liệu |
-| Học toàn bộ hay cửa sổ ngắn; học lại hay tinh chỉnh | `run_update_study.py $F --out …` | `exploratory/updates/comparisons.csv` | [tài liệu](../docs/hoc-lai-va-tinh-chinh.md) | theo tài liệu |
-| Mức nền có làm thay việc học lại không | `compare_refit_gain.py $F --out …` | `exploratory/updates/refit_gain.csv` | [hai chuỗi](../docs/khac-biet-giua-hai-chuoi.md) | theo tài liệu |
-| Khi nhịp tuần bị đổi | `run_changed_demand_study.py $F --out …` | `exploratory/updates/` | như dòng cửa sổ học | theo tài liệu |
-| Đầu vào dịch chuyển có báo được gì không | `run_feature_drift.py`, `run_relation_drift.py` | `exploratory/updates/` | [dịch chuyển](../docs/dich-chuyen-dac-trung.md) | theo tài liệu |
-| Nhớ dài hay nhớ ngắn, chọn một lần hay chọn lại | `run_levels.py prepare … --window 365`, `--memory once`, `--memory both`; `compare_memories.py` | `exploratory/memory/` | [đặc tả 3.5, 3.6](../docs/dac-ta-vong-doi.md), [kết quả](../docs/ket-qua-bon-muc.md) | theo tài liệu |
-| Người chọn lại mô hình theo năm, quý | `run_changed_pattern_study.py` | `exploratory/changed_pattern/` | [giao thức](../docs/giao-thuc-quy-luat-thay-doi.md) | **đã chạy lại** |
-| Tổng 7 và 30 ngày so với cách đơn giản | `run_horizon_replication.py $F --out …` | `exploratory/updates/horizon_*` | [nhiều kỳ](../docs/du-bao-nhieu-ky.md) | theo tài liệu |
-| Lượt thuê xe đạp | `run_bike_trial.py` | `exploratory/bikes.csv` | [chuỗi khác](../docs/thu-tren-chuoi-khac.md) | theo tài liệu |
+| Chọn feature, mô hình, nhịp retrain | `run_thesis_study.py --stage predictors --tracking-uri $U`, rồi `models`, `cadence` | `1_*` đến `3_*` | [giao thức](../docs/giao-thuc-so-sanh.md), notebook 13–15 | Trùng hẳn, 40 phút |
+| Chọn ngưỡng cảnh báo, chạy song song, chỉnh khoảng | `run_threshold_study.py --tracking-uri $U` | `4_*` | [giao thức](../docs/giao-thuc-nguong.md), notebook 16 | Trùng hẳn, 2 phút |
+| Căn cứ của từng con số | `run_basis_study.py --stage … --tracking-uri $U`: `foundation`, `edges`, `cadence`, `policy`, `statistics`, `checks` | `basis/` | [giao thức](../docs/giao-thuc-can-cu.md), [sổ căn cứ](../docs/so-can-cu.md) | Trùng hẳn, 40 phút. Một bảng phụ của 2018 đã cũ và được thay ([ghi chú 1](#ghi-chú)) |
+| Căn cứ, phần bổ sung | `run_extra_basis_study.py --stage … --tracking-uri $U`: `trees`, `lag_1`, `schedule_start`, `missing_day`, `alerts`, `missing_day_settings`, `weights`, `edges` | `basis/extra_*` | [giao thức](../docs/giao-thuc-can-cu-bo-sung.md) | Trùng hẳn, 30 phút |
+| Giá trị nào tốt nhất, khi nào | xem [cuối giao thức](../docs/giao-thuc-tot-nhat-khi-nao.md#chạy-lại) | `best_when/` | [kết quả](../docs/ket-qua-tot-nhat-khi-nao.md) | Mới. Ba trong 40 chuỗi chạy hai lần, trùng hẳn |
+| Điền ngày thiếu bằng cách nào | `imputation_sensitivity.py --out …` | `../zenodo_imputation_sensitivity.csv` | [sổ căn cứ](../docs/so-can-cu.md) | Trùng hẳn, 1 phút |
+| Rà soát phương pháp trước năm 2019 | bản mã cũ: `run_method_review.py --part I --output R`, rồi `II`, `IIIa`, `IV` cùng thư mục | `method_review/` | [giao thức](../docs/giao-thuc-phuong-phap.md) | Ba phần đầu trùng hẳn. Phần IV: **Đang chạy lại** (bắt đầu 01/01/2027) |
+
+### Hệ thống thích nghi được với điều gì
+
+| Câu hỏi | Lệnh | Kết quả | Giải thích | Chạy lại |
+|---|---|---|---|---|
+| Bốn mức trên tiểu cầu và khi quy luật thay đổi | bước 3 đến 7 | `config_driven/levels_*`, `changed_*`, `decisions_*` | [đặc tả](../docs/dac-ta-vong-doi.md), [kết quả](../docs/ket-qua-bon-muc.md) | Trùng hẳn |
+| Báo nhầm khi không có gì đổi | `run_false_alarms.py $F --years 24 --out …/false_alarms.csv`; thêm `--memory both` cho bản chọn lại bộ nhớ | `config_driven/false_alarms.csv`, `exploratory/memory/false_alarms_chosen.csv` | như trên | Trùng hẳn, 50 phút mỗi bản |
+| Nhớ dài hay ngắn, chọn một lần hay chọn lại | `run_levels.py prepare … --window 365`, `--memory once`, `--memory both`; `compare_memories.py` | `exploratory/memory/` | [đặc tả 3.5, 3.6](../docs/dac-ta-vong-doi.md) | **Đang chạy lại** (bắt đầu 01/01/2027) |
+| Người chọn lại mô hình theo năm, quý | `run_changed_pattern_study.py du-lieu/transport --out …` | `exploratory/changed_pattern/` | [giao thức](../docs/giao-thuc-quy-luat-thay-doi.md) | Trùng hẳn, 10 phút |
+| Học tất cả hay cửa sổ ngắn; học lại hay tinh chỉnh | `run_update_study.py $F --out …` | `exploratory/updates/comparisons.csv` | [tài liệu](../docs/hoc-lai-va-tinh-chinh.md) | Trùng hẳn, 2 phút |
+| Tinh chỉnh LightGBM trong cả hệ thống | `run_update_replays.py M`, rồi `compare_update_replays.py $F --pair 2018 M/2018-tuned/replay.db M/2018-refit/replay.db --pair 2019 M/2019-tuned/replay.db M/2019-refit/replay.db --out …` | `exploratory/updates/system_replay*.csv` | như trên | Trùng hẳn, 45 phút |
+| Các cách cập nhật LSTM | xem [tài liệu](../docs/hoc-lai-va-tinh-chinh.md#tái-lập-trên-dữ-liệu-công-khai), cần cài thêm PyTorch | `exploratory/lstm*.csv` | như trên | Trùng hẳn, 4 phút |
+| Mức nền có làm thay việc học lại không | `compare_refit_gain.py $F --out …/refit_gain.csv` | `exploratory/updates/refit_gain.csv`, `weekday_change.csv` | [hai chuỗi](../docs/khac-biet-giua-hai-chuoi.md) | Trùng hẳn, 1 phút |
+| Học lại sửa phần nào của mô hình | `probe_refit_groups.py $F > …/refit_groups.csv` | `exploratory/updates/refit_groups.csv` | như trên | Trùng hẳn, dưới 1 phút |
+| Khi nhịp tuần bị đổi | `run_changed_demand_study.py $F --out …` | `exploratory/updates/changed_demand*.csv` | như dòng cửa sổ học | Trùng hẳn, 7 phút |
+| Đầu vào dịch chuyển có báo được gì không | `run_feature_drift.py $F --out D`, `run_relation_drift.py $F --out …` | `exploratory/summary-*.json`, `updates/relation_*` | [dịch chuyển](../docs/dich-chuyen-dac-trung.md) | Trùng, 6 phút |
+| Các số thống kê của năm câu hỏi | `five_question_statistics.py $F --drift D`, sau các dòng trên | `exploratory/updates/evidence.csv`, `detector.csv`, `funnel.csv` | [báo cáo](../report/nam-cau-hoi-bao-cao.tex) | Trùng hẳn, 1 phút |
+
+### Dự báo 7 và 30 ngày
+
+| Câu hỏi | Lệnh | Kết quả | Giải thích | Chạy lại |
+|---|---|---|---|---|
+| Tinh chỉnh bao nhiêu cây, mô hình nào cho 7 và 30 ngày | `run_horizon_choice.py $F --out …` | `config_driven/trees_2017.csv`, `horizon_choice.csv` | [thiết kế](../docs/thiet-ke-theo-cau-hinh.md) | Trùng hẳn, 2 phút |
+| Tổng 7 và 30 ngày so với cách đơn giản | `run_horizon_replication.py $F --out …` | `exploratory/updates/horizon_*` | [nhiều kỳ](../docs/du-bao-nhieu-ky.md) | Trùng hẳn, dưới 1 phút |
+| Mô hình riêng cho từng tầm | `backtest_outlook.py $F R --multi-horizon`, rồi `backtest_horizons.py $F R/prod_zenodo_2019.db … --workers 1` | `exploratory/horizons/` | như trên | Trùng hẳn, 5 phút. Bốn tệp không tạo lại được ([ghi chú 2](#ghi-chú)) |
+
+### Độ bền, lỗi và mô hình ngoài hệ thống
+
+| Câu hỏi | Lệnh | Kết quả | Giải thích | Chạy lại |
+|---|---|---|---|---|
+| Năm cách vận hành của thiết kế trước | bản mã cũ: `run_policy_study.py --year 2018 --output P18`, và `2019` | [gói kết quả trên GitHub](https://github.com/octguy/thesis-blood-demand-mlops/releases/tag/prod2019-protocol-v2) | [tái lập](../docs/tai-lap.md) | Trùng, 1 giờ mỗi năm |
+| Đưa lỗi vào số liệu | bản mã cũ, cùng máy với dòng trên: `run_fault_study.py --policy-study P18 --output …` | các bảng của Chương 7 | [giao thức, mục 4](../docs/giao-thuc-2019-v2.md) | **Đang chạy lại** (bắt đầu 01/01/2027) |
+| Độ bền của kết luận, T1–T12 | `run_robustness_study.py --stage all --references REF` | `robustness/` | [giao thức](../docs/giao-thuc-kiem-tra-do-ben.md), [kết quả](../docs/ket-qua-kiem-tra-do-ben.md) | **Đang chạy lại** (bắt đầu 01/01/2027). Cần tag `robustness-protocol-locked`, chưa có trên GitHub |
+| Chronos, ETS, Prophet, LSTM | `run_gaps_b.py`, `gaps_b_bolt.py`, `run_gaps_e.py`, `gaps_e_convergence.py` | `gaps/B`, `gaps/E` | [B](../docs/ket-qua-bo-sung-B.md), [E](../docs/ket-qua-bo-sung-E.md) | B trùng, 25 phút. E: **Đang chạy lại** (bắt đầu 01/01/2027) |
+| Dữ liệu hỏng và dữ liệu tương lai | bản mã `f2ac70f`: `run_gaps_c.py --references REF --work …` ([ghi chú 4](#ghi-chú)) | `gaps/C` | [C](../docs/ket-qua-bo-sung-C.md) | **Đang chạy lại** (bắt đầu 01/01/2027) |
+| Khôi phục từ bản sao lưu | `gaps_d_restore.py demo`, `postgres` | `gaps/D` | [D](../docs/ket-qua-bo-sung-D.md) | **Người ngoài không chạy lại được**: cần gói lịch sử chưa công bố |
+| Chi phí và thao tác vận hành | `measure_ops.py $F bike.zip …` | `exploratory/ops_value/` | [định lượng](../docs/dinh-luong-van-hanh.md) | Trùng hẳn, trừ thời gian CPU |
+| Lượt thuê xe đạp | `run_bike_trial.py > bikes.csv`, `run_bike_trial.py --point > bike_mae.csv` | `exploratory/bikes.csv`, `bike_mae.csv` | [chuỗi khác](../docs/thu-tren-chuoi-khac.md) | Trùng hẳn, 2 phút |
+
+**Bản mã cũ** là bản ở tag `prod2019-protocol-v2`. Các nghiên cứu này từ chối chạy với mã mới hơn. Lấy nó ra thư mục bên cạnh, dùng lại thư viện đã cài:
+
+```bash
+git worktree add ../bloodcast-cu prod2019-protocol-v2
+mkdir -p ../bloodcast-cu/data/external
+cp "$F" ../bloodcast-cu/data/external/
+PY=$PWD/.venv/bin/python
+cd ../bloodcast-cu && export PYTHONPATH=$PWD/src:$PWD/tools
+$PY tools/run_policy_study.py --year 2018 --output ../P18
+```
+
+**`REF`** là thư mục chứa kết quả của nghiên cứu năm cách vận hành: `REF/R2018_paid/daily_scores.csv` và `REF/R2019/P/daily_scores.csv`.
+
+### Ghi chú
+
+1. `basis/look_2018/interval_percent.csv`: ngày 25/12/2026 nhóm sửa dấu trong cách tính khoảng tin cậy và tính lại ba bảng dùng để quyết định, nhưng quên bảng này. Điểm số không đổi; bốn khoảng tin cậy rộng hơn nhiều. Bảng này không quyết định điều gì. Bản trong kho nay là bản tính lại.
+2. `single_control.csv`, `one_challenger.csv`, `november_shadow.csv` và `runtime.csv` ghi hai cách chọn đã bị loại và thời gian chạy. Mã của hai cách đó không còn trong bản hiện tại.
+3. "Cùng máy" ở dòng đưa lỗi: chương trình chỉ nhận nghiên cứu năm cách vận hành được ghi nhận trên chính máy đang chạy.
+4. Chính phép thử dữ liệu hỏng cho thấy hệ thống bỏ lọt số quá thấp, nên ngày 28/12/2026 nhóm thêm quy tắc hỏi lại khi số dưới 1/5 mức nền. Với mã mới, phép thử dừng ở ngày 15/02/2018 để hỏi về con số 4 túi. Muốn ra đúng kết quả đã công bố, dùng bản mã trước quy tắc đó.
 
 Mỗi chương trình có hướng dẫn riêng: `python tools/TÊN.py --help`.
