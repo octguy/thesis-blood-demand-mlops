@@ -57,6 +57,18 @@ Với đủ nhiều chuỗi giả lập, chênh lệch nhỏ đến đâu cũng 
 
 Mô tả thêm, không kiểm định: nếu mỗi năm có khả năng *k* xảy ra một thay đổi đột ngột, *k* phải lớn đến đâu thì giá trị khác mới đáng dùng hơn.
 
+## Bổ sung: hai lựa chọn chưa từng được so
+
+Thêm ngày 01/01/2027, trước khi có điểm của phần này và trước khi đọc điểm của các phần trên.
+
+**Hỏi lại khi số quá thấp.** Hệ thống hỏi khi số mới dưới 1/5 trung bình 90 ngày. Mức này lấy đối xứng với giới hạn trên, chưa có phép so nào. So 1/2, 1/3, 1/4, 1/5, 1/6, 1/8 và 1/10 trên các ngày 2016–2018:
+- *Dừng thừa*: số ngày thật bị hỏi, dù số đúng.
+- *Bắt được*: số ngày bị hỏi nếu số của ngày đó bị gõ thiếu chữ số cuối.
+
+Giá trị đang dùng *có căn cứ* nếu không mức nào vừa dừng thừa ít hơn hoặc bằng, vừa bắt được nhiều hơn.
+
+**Chỉnh khoảng đều hai phía.** Hệ thống nới hai cận cùng một lượng. Cách kia là chỉnh riêng từng cận theo sai số của cận đó, cũng từ 56 ngày gần nhất. So trên các chuỗi thật, trung bình bảy mô hình, với mức đáng kể 1% và bootstrap khối 28 ngày như trên; báo kèm tỷ lệ nằm trong khoảng và tỷ lệ vượt cận trên.
+
 ## Đối chiếu với dữ liệu thật
 
 Giả lập chỉ đáng tin nếu nó đoán đúng trên dữ liệu thật. Ghép trước khi chạy:
@@ -82,4 +94,5 @@ Giả lập chỉ đáng tin nếu nó đoán đúng trên dữ liệu thật. G
 PYTHONPATH=src:tools python tools/run_best_when.py simulate CSV --out KET-QUA
 PYTHONPATH=src:tools python tools/run_best_when.py real CSV TRANSPORT --out KET-QUA
 PYTHONPATH=src:tools python tools/report_best_when.py KET-QUA --out reports/thesis_study/best_when
+PYTHONPATH=src:tools python tools/run_small_choices.py CSV KET-QUA --out reports/thesis_study/best_when
 ```
