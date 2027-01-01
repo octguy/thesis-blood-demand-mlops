@@ -1,0 +1,41 @@
+series,period,choice,paired_with,lowest_simulated,lowest_real,worse_pct,right,in_use_worse_pct
+cta_bus,2018-2019,baseline,stable,none,180,13.8512,False,0.702605
+cta_bus,2018-2019,memory,stable,all,all,0,True,0
+cta_bus,2018-2019,interval,stable,90,180,0.193093,True,0.193093
+cta_bus,2018-2019,alert,stable,every 28 days,every 28 days,0,True,7.91871
+cta_bus,2018-2019,range,stable,none,56,1.65427,False,0
+cta_bus,2020-2022,baseline,drop,28,28,0,True,9.23081
+cta_bus,2020-2022,memory,drop,all,365,21.7461,False,21.7461
+cta_bus,2020-2022,interval,drop,28,28,0,True,2.01924
+cta_bus,2020-2022,alert,drop,every 28 days,every 28 days,0,True,4.53617
+cta_bus,2020-2022,range,drop,56,28,1.16371,False,1.16371
+cta_rail,2018-2019,baseline,stable,none,28,4.40323,False,0.201538
+cta_rail,2018-2019,memory,stable,all,all,0,True,0
+cta_rail,2018-2019,interval,stable,90,28,0.154269,True,0.154269
+cta_rail,2018-2019,alert,stable,every 28 days,every 28 days,0,True,9.57887
+cta_rail,2018-2019,range,stable,none,56,0.467315,True,0
+cta_rail,2020-2022,baseline,drop,28,28,0,True,11.9914
+cta_rail,2020-2022,memory,drop,all,180,47.5485,False,47.5485
+cta_rail,2020-2022,interval,drop,28,28,0,True,2.24835
+cta_rail,2020-2022,alert,drop,every 28 days,every 28 days,0,True,6.08875
+cta_rail,2020-2022,range,drop,56,28,1.06608,False,1.06608
+gb_power,2018-2019,baseline,stable,none,28,17.3274,False,8.03076
+gb_power,2018-2019,memory,stable,all,all,0,True,0
+gb_power,2018-2019,interval,stable,90,never,0.367085,True,0.367085
+gb_power,2018-2019,alert,stable,every 28 days,every 28 days,0,True,7.38431
+gb_power,2018-2019,range,stable,none,56,0.748125,True,0
+gb_power,2020-2022,baseline,stable,none,28,23.1248,False,5.84929
+gb_power,2020-2022,memory,stable,all,all,0,True,0
+gb_power,2020-2022,interval,stable,90,28,0.38127,True,0.38127
+gb_power,2020-2022,alert,stable,every 28 days,9,2.23582,False,0.893116
+gb_power,2020-2022,range,stable,none,56,1.22744,False,0
+platelets_2018,2018,baseline,growth,365,365,0,True,0.726477
+platelets_2018,2018,memory,growth,all,all,0,True,0
+platelets_2018,2018,interval,growth,90,never,0.212007,True,0.212007
+platelets_2018,2018,alert,growth,5,every 28 days,1.25008,False,0.0866992
+platelets_2018,2018,range,growth,112,112,0,True,0.458197
+platelets_2019,2019,baseline,growth,365,365,0,True,0.542644
+platelets_2019,2019,memory,growth,all,all,0,True,0
+platelets_2019,2019,interval,growth,90,never,0.232578,True,0.232578
+platelets_2019,2019,alert,growth,5,never,0.862983,True,0.231061
+platelets_2019,2019,range,growth,112,56,0.443996,True,0
