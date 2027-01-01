@@ -114,6 +114,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)  # before the minutes of computing, not after
     identity = t.read(t.OUT / "T5/result.yaml")
     if t.study.file_hash(a.csv) != identity["data_sha256"]:
         raise SystemExit("Expected the public Zenodo CSV")
