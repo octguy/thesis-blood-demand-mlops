@@ -75,8 +75,9 @@ def main() -> None:
         if series in CHANGED:
             signals += with_and_without_signals(a.runs, series, y)
         for days in DAYS:
-            target = mean_of(y, days)
-            tables = {way: [scored(target, h["shown"][days])["pinball"] * scale for h in runs] for way, runs in made.items()}
+            # A platelet run is one year: a period that ends after it is not counted (docs/dac-ta-vong-doi.md, 3.1).
+            targets = [mean_of(y if series in CHANGED else y.loc[n], days) for n in names]
+            tables = {way: [scored(t, h["shown"][days])["pinball"] * scale for t, h in zip(targets, runs)] for way, runs in made.items()}
             common = [sorted(set.intersection(*(set(t[k].index) for t in tables.values()))) for k in range(len(names))]
             for part, span in (SPANS if series in CHANGED else {"2018 and 2019": slice(None)}).items():
                 cut = {way: [t.loc[c].loc[span] for t, c in zip(parts, common)] for way, parts in tables.items()}
