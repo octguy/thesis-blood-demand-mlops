@@ -32,6 +32,10 @@ def history(make, monkeypatch, tmp_path, request):  # noqa: F811
     monkeypatch.setattr("bloodcast.pipeline._git", lambda *args: None)
     # Leave 180 days to learn from even at the first 30-day comparison.
     level = getattr(request, "param", "C")
+    memory = 120
+    if level in ("once", "both"):
+        memory = {"any_of": ["all", 365], "changes_after": "never" if level == "once" else 30}
+        level = "C"
     public = level == "public"
     if public:
         level = "S2"
@@ -47,7 +51,7 @@ def history(make, monkeypatch, tmp_path, request):  # noqa: F811
         for key in ("start", "end"):
             ops[block][key] = str((pd.Timestamp(ops[block][key]) + pd.Timedelta(days=shift)).date())
     ops["daily_feed"] = True
-    ops["policy"].update(NEW, level=level, training_window=120)
+    ops["policy"].update(NEW, level=level, training_window=memory)
     for key in ("kind", *NUMBERS):
         del ops["policy"][key]
     ops["monitoring"]["rules"]["score_ratio_critical"] = "validation_max"
@@ -178,6 +182,37 @@ def test_configured_history(history, monkeypatch, capsys, tmp_path):
         status, told = check((altered, *history[1:]), monkeypatch, capsys, *args)
         assert status == 1 and told[verify.CHECKS[index]][0] == "FAIL", told
         row[key] = before
+
+
+@pytest.mark.parametrize("history", ["once", "both"], indirect=True)
+def test_chosen_memory(history, monkeypatch, capsys, tmp_path):
+    status, told = check(history, monkeypatch, capsys, "--refit")
+    assert status == 3 and not any(v[0] == "FAIL" for v in told.values()), told
+    # Less than a year of data, so both memories tie and there is no evidence to switch.
+    data, state, *_ = verify.read_export(history[0])
+    events = data["model_events"]
+    assert state["starting_models"]["day"]["learns_from"] == "all"
+
+    def tamper(event, key, value, index):
+        def edit(frame):
+            frame = frame.copy()
+            row = frame.index[frame.event == event][0]
+            record = json.loads(frame.loc[row, "details"])
+            record[key] = value
+            frame.loc[row, "details"] = json.dumps(record)
+            return frame
+
+        status, told = check(changed(history, tmp_path, "model_events", edit), monkeypatch, capsys, "--refit")
+        assert status == 1 and told[verify.CHECKS[index]][0] == "FAIL", told
+
+    tamper("train", "learns_from", 365, 19)
+    if state["policy"]["training_window"]["changes_after"] != "never":
+        refusal = json.loads(events[events.event == "update_refused"].iloc[0].details)
+        assert refusal["memories"][0]["loss"] == refusal["memories"][1]["loss"]
+        tamper("update_refused", "chosen", {"update": "fitted again", "learns_from": 365}, 21)
+        tried = json.loads(events[events.event == "comparison"].iloc[0].details)["tried"]
+        tried[-1]["loss"] += 1
+        tamper("comparison", "tried", tried, 8)
 
 
 @pytest.mark.parametrize("name", ["hist_gbdt", "lightgbm", "xgboost"])
