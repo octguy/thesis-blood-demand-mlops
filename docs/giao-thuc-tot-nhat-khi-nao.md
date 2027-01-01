@@ -81,5 +81,5 @@ Giả lập chỉ đáng tin nếu nó đoán đúng trên dữ liệu thật. G
 ```bash
 PYTHONPATH=src:tools python tools/run_best_when.py simulate CSV --out KET-QUA
 PYTHONPATH=src:tools python tools/run_best_when.py real CSV TRANSPORT --out KET-QUA
-PYTHONPATH=src:tools python tools/run_best_when.py report KET-QUA --out reports/thesis_study/best_when
+PYTHONPATH=src:tools python tools/report_best_when.py KET-QUA --out reports/thesis_study/best_when
 ```
