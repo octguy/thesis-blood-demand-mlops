@@ -219,7 +219,7 @@ def real(csv, transport, out, workers) -> None:
                 raw = {x: {n: got[k][x][n][keep] for n in models(90, True)} for x in SETUPS}
                 periods = {str(start.year): days >= start} if start.year == last.year else {"2018-2019": (days >= start) & (days.year < 2020), "2020-2022": days.year >= 2020}
                 judged(y, raw, periods).assign(series=k).to_csv(out / f"real-{k}.csv", index=False, float_format="%.9g")
-                np.savez_compressed(out / f"real-{k}.npz", y=y, days=days.astype("int64"), **{f"{'_'.join(map(str, x))}-{n}": f for x, each in raw.items() for n, f in each.items()})
+                np.savez_compressed(out / f"real-{k}.npz", y=y, days=days.strftime("%Y-%m-%d").to_numpy(dtype="U10"), **{f"{'_'.join(map(str, x))}-{n}": f for x, each in raw.items() for n, f in each.items()})
                 print("done", k, flush=True)
 
 

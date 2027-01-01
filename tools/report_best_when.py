@@ -75,7 +75,7 @@ def real(runs: Path, s: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     lowest = s.loc[s.groupby(["choice", "situation"])["pinball"].idxmin()].set_index(["choice", "situation"])["value"]
     for path in sorted(runs.glob("real-*.npz")):
         name, z = path.stem.removeprefix("real-"), np.load(path)
-        days = pd.DatetimeIndex(z["days"].astype("datetime64[ns]"))
+        days = pd.DatetimeIndex(z["days"])
         raw = {x: {m: z[f"{'_'.join(map(str, x))}-{m}"] for m in best.models(90, True)} for x in best.SETUPS}
         daily: dict = {}
         begin = days[best.WARM]
