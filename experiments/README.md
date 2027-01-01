@@ -262,8 +262,10 @@ U=sqlite:///$PWD/nghien-cuu.db                    # nơi ghi MLflow, không cầ
 | Câu hỏi | Lệnh | Kết quả | Giải thích | Chạy lại |
 |---|---|---|---|---|
 | Năm cách vận hành của thiết kế trước | bản mã cũ: `run_policy_study.py --year 2018 --output P18`, và `2019` | [gói kết quả trên GitHub](https://github.com/octguy/thesis-blood-demand-mlops/releases/tag/prod2019-protocol-v2) | [tái lập](../docs/tai-lap.md) | Trùng, 1 giờ mỗi năm |
-| Đưa lỗi vào số liệu | bản mã cũ, cùng máy với dòng trên: `run_fault_study.py --policy-study P18 --output …` | các bảng của Chương 7 | [giao thức, mục 4](../docs/giao-thuc-2019-v2.md) | **Đang chạy lại** (bắt đầu 01/01/2027) |
-| Độ bền của kết luận, T1–T12 | `run_robustness_study.py --stage all --references REF` | `robustness/` | [giao thức](../docs/giao-thuc-kiem-tra-do-ben.md), [kết quả](../docs/ket-qua-kiem-tra-do-ben.md) | **Đang chạy lại** (bắt đầu 01/01/2027). Cần tag `robustness-protocol-locked`, chưa có trên GitHub |
+| Đưa lỗi vào số liệu | bản mã cũ, cùng máy với dòng trên: `run_fault_study.py --policy-study P18 --output …` | các bảng của Chương 7 | [giao thức, mục 4](../docs/giao-thuc-2019-v2.md) | Trùng với lỗi đặt vào ngày 15 hằng tháng, 70 phút (2019) và 3 giờ (2018). Lỗi ở ngày 1, 8 và 22 chưa chạy lại |
+| Độ bền của kết luận: T1–T5, T11, T12 | `run_robustness_study.py --stage all --references REF` | `robustness/T*`, `stars`, `verify` | [giao thức](../docs/giao-thuc-kiem-tra-do-ben.md), [kết quả](../docs/ket-qua-kiem-tra-do-ben.md) | Trùng, 2,5 giờ. Cần tag `robustness-protocol-locked`, chưa có trên GitHub |
+| Sức phát hiện, lỗi hiếm, khoảng dự báo: T6, T7, T9 | `robustness_statistics.py --stage statistics --runs REF --artifacts mlruns`, rồi `--stage mcs`, sau dòng trên và dòng chọn ngưỡng | `robustness/t6_*`, `t7_*`, `t9_*` | như trên | Trùng, dưới 1 phút ([ghi chú 5](#ghi-chú)). Cần cùng tag |
+| Lỗi phần mềm (T8), hồng cầu (T10), diễn tập phục hồi (O2), agent tái lập và truy vết (O3) | không có lệnh | `robustness/t8_faults.csv`, `o2_*`, `o3_*` | như trên | **Không chạy lại được bằng một lệnh**: làm tay, trừ hồng cầu là dữ liệu riêng của bệnh viện. Người đọc chỉ xem được bản ghi |
 | Chronos, ETS, Prophet, LSTM | `run_gaps_b.py`, `gaps_b_bolt.py`, `run_gaps_e.py`, `gaps_e_convergence.py` | `gaps/B`, `gaps/E` | [B](../docs/ket-qua-bo-sung-B.md), [E](../docs/ket-qua-bo-sung-E.md) | B trùng, 25 phút. E trùng hẳn, 40 phút |
 | Dữ liệu hỏng và dữ liệu tương lai | bản mã `f2ac70f`: `run_gaps_c.py --references REF --work …` ([ghi chú 4](#ghi-chú)) | `gaps/C` | [C](../docs/ket-qua-bo-sung-C.md) | Trùng, 26 phút |
 | Khôi phục từ bản sao lưu | `gaps_d_restore.py demo`, `postgres` | `gaps/D` | [D](../docs/ket-qua-bo-sung-D.md) | **Người ngoài không chạy lại được**: cần gói lịch sử chưa công bố |
@@ -281,7 +283,7 @@ cd ../bloodcast-cu && export PYTHONPATH=$PWD/src:$PWD/tools
 $PY tools/run_policy_study.py --year 2018 --output ../P18
 ```
 
-**`REF`** là thư mục chứa kết quả của nghiên cứu năm cách vận hành: `REF/R2018_paid/daily_scores.csv` và `REF/R2019/P/daily_scores.csv`.
+**`REF`** là thư mục chứa kết quả của nghiên cứu năm cách vận hành: `REF/R2018_paid/daily_scores.csv` và `REF/R2019/P/daily_scores.csv`. T6, T7 và T9 cần cả thư mục kết quả chứ không chỉ một tệp: nghiên cứu năm cách ở `REF/R2018_paid` và `REF/R2019/P`, nghiên cứu đưa lỗi ở `REF/R2018_paid_F15` và `REF/R2019/F15`.
 
 ### Ghi chú
 
@@ -289,5 +291,6 @@ $PY tools/run_policy_study.py --year 2018 --output ../P18
 2. `single_control.csv`, `one_challenger.csv`, `november_shadow.csv` và `runtime.csv` ghi hai cách chọn đã bị loại và thời gian chạy. Mã của hai cách đó không còn trong bản hiện tại.
 3. "Cùng máy" ở dòng đưa lỗi: chương trình chỉ nhận nghiên cứu năm cách vận hành được ghi nhận trên chính máy đang chạy.
 4. Chính phép thử dữ liệu hỏng cho thấy hệ thống bỏ lọt số quá thấp, nên ngày 28/12/2026 nhóm thêm quy tắc hỏi lại khi số dưới 1/5 mức nền. Với mã mới, phép thử dừng ở ngày 15/02/2018 để hỏi về con số 4 túi. Muốn ra đúng kết quả đã công bố, dùng bản mã trước quy tắc đó.
+5. `mlruns` là kho MLflow mà dòng "Chọn ngưỡng cảnh báo" đã ghi vào. Lần kiểm tra ngày 01/01/2027 chỉ dùng kết quả vừa chạy lại, không dùng tệp cũ nào của nhóm.
 
 Mỗi chương trình có hướng dẫn riêng: `python tools/TÊN.py --help`.
