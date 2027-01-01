@@ -4,7 +4,7 @@
 
 Khóa luận tốt nghiệp: **Xây dựng hệ thống MLOps dự báo nhu cầu sử dụng chế phẩm máu tại bệnh viện**.
 
-Mỗi đêm, hệ thống nhận số liệu của ngày vừa qua, kiểm tra dữ liệu, chấm lại dự báo cũ và phát hành dự báo cho ngày mai kèm khoảng thấp đến cao. Số thiếu hoặc bất thường thì hệ thống dừng lại và hỏi người. Bản đang dùng được huấn luyện lại mỗi 90 ngày. Khi nhu cầu vượt mức cao đã báo ít nhất 7 trong 28 ngày, bảy loại model được so với nhau, và model tốt hơn chỉ được thay vào sau 28 đêm chạy song song mà vẫn tốt hơn.
+Mỗi đêm, hệ thống nhận số liệu của ngày vừa qua, kiểm tra dữ liệu, chấm lại dự báo cũ và phát hành dự báo cho ngày mai kèm khoảng thấp đến cao. Số thiếu hoặc bất thường thì hệ thống dừng lại và hỏi người. Bản đang dùng được cập nhật mỗi 90 ngày. Mặc định, cả bảy loại model học lại từ đầu. Có thể bật chế độ tinh chỉnh LightGBM (giữ các cây cũ, học thêm cây từ những ngày mới), xem [hướng dẫn](docs/van-hanh.md#bật-tinh-chỉnh-lightgbm). Khi nhu cầu vượt mức cao đã báo ít nhất 7 trong 28 ngày, bảy loại model được so với nhau, và model tốt hơn chỉ được thay vào sau 28 đêm chạy song song mà vẫn tốt hơn.
 
 > Bản trình diễn chỉ dùng **dữ liệu công khai** Zenodo 14651033: nhu cầu tiểu cầu mỗi ngày của một bệnh viện, 2016–2019. Dữ liệu bệnh viện của đề tài không nằm trong repo này.
 
@@ -44,6 +44,10 @@ Bản demo phát lại năm 2019 từ kho trống, mặc định 60 giây một 
 
 Hướng dẫn đầy đủ: [docs/van-hanh.md](docs/van-hanh.md).
 
+## Chạy lại các thí nghiệm
+
+Không cần Docker hay tài khoản nào. [experiments/README.md](experiments/README.md) dẫn từng bước từ tải dữ liệu đến khi ra đúng các bảng của khóa luận, và ghi rõ thấy gì là đúng. Dữ liệu: [experiments/DATASETS.md](experiments/DATASETS.md). Lịch sử các lượt chạy: [experiments/levels/runs.csv](experiments/levels/runs.csv). Muốn hiểu các con số được tính thế nào: [notebook 17](notebooks/17_four_levels.ipynb).
+
 ## Kết quả đến nay
 
 | Câu hỏi | Trả lời |
@@ -52,7 +56,7 @@ Hướng dẫn đầy đủ: [docs/van-hanh.md](docs/van-hanh.md).
 | Khoảng dự báo có đáng tin không? | Đây là điểm yếu. Mục tiêu 80% số ngày; năm 2019 chỉ đạt 72,3%, có hiệu chỉnh mỗi đêm thì 79,7% |
 | MLOps có ích gì? | Giảm ảnh hưởng của dữ liệu sai, nếu có người sửa ngay trong tối. **Chưa** thấy huấn luyện lại giúp dự báo chính xác hơn rõ ràng |
 
-Các số này thuộc những cách vận hành khác nhau. Từ 27/12/2026, bản trình diễn chạy cách đầy đủ nhất (C trong báo cáo): kiểm tra dữ liệu, chỉnh khoảng, huấn luyện lại theo lịch, cảnh báo và so bảy model. Trên 363 ngày chung của năm 2019, một năm đã xem trước, cách này có sai số (pinball) 4,78, thiết kế trước là 5,06. **Chưa** phân biệt được nó với các cách đơn giản hơn, và báo cáo khuyên dùng một cách đơn giản hơn (S1). Định nghĩa và khoảng tin cậy ở [báo cáo tiến độ 24/12 – 26/12](docs/meetings/2026-12-26-bao-cao-tien-do.md).
+Các số này thuộc những cách vận hành khác nhau. Từ 27/12/2026, bản trình diễn chạy cách đầy đủ nhất (C trong báo cáo): kiểm tra dữ liệu, chỉnh khoảng, cập nhật mô hình theo lịch, cảnh báo và so bảy model. Trên 363 ngày chung của năm 2019, một năm đã xem trước, cách này có sai số (pinball) 4,78, thiết kế trước là 5,06. **Chưa** phân biệt được nó với các cách đơn giản hơn, và báo cáo khuyên dùng một cách đơn giản hơn (S1). Định nghĩa và khoảng tin cậy ở [báo cáo tiến độ 24/12 – 26/12](docs/meetings/2026-12-26-bao-cao-tien-do.md). Xem [tổng hợp kết quả MLOps ngày 28/12](docs/meetings/2026-12-28-bao-cao-tien-do.md).
 
 **Về năm 2019, nói thẳng:** đây không phải dữ liệu chưa từng xem. Nhóm đã chạy thử trên năm này từ ngày 06/12/2026, trước khi khóa giao thức, và chọn thiết kế đang chạy ngày 27/12/2026, sau khi đã biết kết quả của nó. Mọi con số của thiết kế đó được chọn trên 2017 và 2018. Kết quả cũng chỉ đến từ một bệnh viện.
 

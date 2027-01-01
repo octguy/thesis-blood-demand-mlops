@@ -1,0 +1,18 @@
+% Thư mục R2018_paid, mã băm chung 94bad1860d3a89d6779c0066b8868884e2990b0f63336e5773d2957c3d68eb40. Sinh bởi tools/report_locked_metrics.py, không sửa tay.
+% R2018_paid: study.yaml SHA-256 02c90aa8900060164c803f7efe4927bd0771356c0cc1fdc4d2c5051836d28826
+% R2018_paid: metrics.csv SHA-256 2c718cb408e838a8362eb2437d2cce33671f733b64cd6aada0c1634a00b58de9
+% R2018_paid: comparisons.csv SHA-256 781676a2beb6b47b50040e0910abff3b482be90dc463f8986b506b702b19d9a5
+% R2018_paid: daily_scores.csv SHA-256 04b245fa986d52383ab8288eefc71ff5f2518e1993842a43edf756962b39f099
+% R2018_paid: monthly.csv SHA-256 65ef7d69171b05350b4e00f2c40c6886d155f8630e83a1c556f3893e0b0c780a
+% R2018_paid: events.csv SHA-256 76b9e3df198ac6726b0835091f7c03c1051c86489c38f18f783c33cfca6689bb
+% R2018_paid: differences.csv SHA-256 98721bb594eabbcb2e3960979eb9350fc83e97a9fa4607c9ce5a05c0b8b6bd1a
+\begin{table}[H]\caption{Các cách vận hành trên 365 ngày của năm 2018, chấm trên khoảng người dùng nhìn thấy}\label{tab:vh2018-chot-chinh-sach}\small
+\begin{tabularx}{\linewidth}{@{}Y r r r r r r@{}}\toprule
+Cách vận hành & Pinball & MAE & Độ phủ (\%) & Ngày vượt & Ngày dưới & Độ rộng\\\midrule
+A, một mô hình, người kiểm tra hằng tuần & 3.906 & 12.14 & 76.7 & 51 & 34 & 35.2\\
+S1, như A, thêm kiểm tra số liệu mỗi đêm & 3.906 & 12.14 & 76.7 & 51 & 34 & 35.2\\
+S2, như S1, thêm chỉnh khoảng mỗi đêm & 3.932 & 12.14 & 79.7 & 45 & 29 & 37.9\\
+B, huấn luyện lại theo lịch & 3.918 & 12.15 & 80.3 & 44 & 28 & 38.4\\
+C, theo lịch, thêm cảnh báo và so bảy mô hình & 3.918 & 12.15 & 80.3 & 44 & 28 & 38.4\\
+Trung bình 7 ngày cộng sai số quá khứ & 4.216 & 13.17 & 79.7 & 44 & 30 & 39.9\\\bottomrule
+\end{tabularx}\nguon{\code{R2018\_paid}, mã băm 94bad1860d3a. Ngày vượt, ngày dưới: thực tế nằm trên, nằm dưới khoảng}\end{table}

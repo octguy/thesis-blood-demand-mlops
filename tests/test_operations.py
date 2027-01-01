@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 import contextlib
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -141,7 +142,7 @@ def test_only_production_configurations_may_reach_2019_rows():
         ops = _load(path)
         rows = ops.get("source_nrows")
         last = None if rows is None else start + pd.Timedelta(days=rows - 1)
-        if path in (PROD, ROOT / "configs/public/ops_zenodo_daily.yaml"):
+        if path in (PROD, PROD.with_name("ops_zenodo_finetune2019.yaml"), PROD.with_name("ops_zenodo_auto2019.yaml"), ROOT / "configs/public/ops_zenodo_daily.yaml"):
             continue
         assert last is not None and last <= pd.Timestamp("2018-12-31"), f"{path.name} could read 2019 rows"
         assert last <= pd.Timestamp(ops["simulation"]["end"])
@@ -705,6 +706,14 @@ def test_the_scheduler_offers_no_job_that_can_reset_the_store(monkeypatch):
     assert not flows.verify_flow.parameters.properties
 
 
+def test_the_fine_tuning_option_differs_from_production_only_in_the_way_lightgbm_is_updated():
+    """The studies, AWS and ./demo fit all seven models again. Fine-tuning is chosen by PROD_CONFIG in a history of its own."""
+    local, prod = _load(PROD.with_name("ops_zenodo_finetune2019.yaml")), _load(PROD)
+    assert local["policy"].pop("finetune") == {"lightgbm": 10} and local == prod and "finetune" not in prod["policy"]
+    assert 'config = "configs/public/ops_zenodo_prod2019.yaml"' in (ROOT / "infra/ecs/task/main.tf").read_text() and "finetune2019" not in (ROOT / "infra/ecs/make-history.sh").read_text()
+    assert (ROOT / "demo").read_text().count("DEFAULT_PROD_CONFIG=${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}") == 1
+
+
 def test_the_rehearsal_is_production_on_another_year():
     rehearsal = _load(PROD.with_name("ops_zenodo_rehearsal2018.yaml"))
     prod = _load(PROD)
@@ -719,8 +728,8 @@ def test_the_rehearsal_is_production_on_another_year():
 
 def test_staging_is_a_separate_stack_on_the_rehearsal_year(tmp_path):
     """`./demo staging ...` shares no project, image, port or settings file with the real stack."""
-    def settings(*words):
-        work = tmp_path / ("staging" if words else "real")
+    def settings(*words, **variables):
+        work = tmp_path / ("staging" if words else "chosen" if variables else "real")
         work.mkdir()
         script = (ROOT / "demo").read_text(encoding="utf-8")
         head = script[: script.index("\ncheck_prod_config() {")]
@@ -728,7 +737,7 @@ def test_staging_is_a_separate_stack_on_the_rehearsal_year(tmp_path):
         tail = 'free() { return 0; }\nwrite_settings\necho "$PROJECT $SETTINGS"\n'
         run = work / "head.sh"
         run.write_text(head + "\n" + tail, encoding="utf-8")
-        out = subprocess.run(["bash", str(run), *words, "up"], capture_output=True, text=True, check=True).stdout.split()
+        out = subprocess.run(["bash", str(run), *words, "up"], capture_output=True, text=True, check=True, env={**{k: v for k, v in os.environ.items() if k != "PROD_CONFIG"}, **variables}).stdout.split()
         lines = (work / out[1]).read_text(encoding="utf-8").splitlines()
         return out, dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
@@ -736,6 +745,8 @@ def test_staging_is_a_separate_stack_on_the_rehearsal_year(tmp_path):
     assert real == ["bloodcast-demo", ".env.demo"] and staging == ["bloodcast-staging", ".env.staging"]
     assert real_env["PROD_CONFIG"].endswith("ops_zenodo_prod2019.yaml")
     assert staging_env["PROD_CONFIG"].endswith("ops_zenodo_rehearsal2018.yaml")
+    option = "configs/public/ops_zenodo_finetune2019.yaml"  # docs/van-hanh.md: how fine-tuning is chosen
+    assert settings(PROD_CONFIG=option)[1]["PROD_CONFIG"] == option
     for key in ("BLOODCAST_IMAGE", "BLOODCAST_GRAFANA_IMAGE", *(k for k in real_env if k.endswith("_PORT"))):
         assert real_env[key] != staging_env[key], key
 

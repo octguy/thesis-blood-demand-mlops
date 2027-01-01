@@ -8,13 +8,15 @@
 set -euo pipefail
 image=${1:?Cần image}; until=${2:-2019-11-30}; out=${3:-$HOME/bloodcast-history.tar}
 cd "$(dirname "$0")/../.."
+config=$(sed -n 's/^  config = "\(.*\)"$/\1/p' infra/ecs/task/main.tf)   # đúng cấu hình mà AWS sẽ chạy
+[ -f "$config" ] || { echo "Không đọc được cấu hình trong infra/ecs/task/main.tf" >&2; exit 1; }
 data="$PWD/${BLOODCAST_SOURCE_DIR:-data/external/zenodo_procurement/extracted/data+code}"
 [ -f "$data/All16-19_feature+demand.csv" ] || { echo "Chưa có dữ liệu ở $data" >&2; exit 1; }
 [ ! -e "$out" ] || { echo "$out đã có; đổi tên hoặc chọn tệp khác" >&2; exit 1; }
 
 # Mã trong container: một dịch vụ MLflow, bootstrap, chạy lần lượt mọi đêm, rồi sao lưu ra stdout (kèm checksum từng tệp).
 docker run --rm -i --network none -v "$data:/source:ro" -e UNTIL="$until" -e BLOODCAST_IMAGE_ID="${image##*@}" \
-  -e OPS_CONFIG=configs/public/ops_zenodo_prod2019.yaml -e BLOODCAST_STORE_DIR=/ops -e BLOODCAST_TRACE_PUBLIC=1 -e BLOODCAST_DIRECT=1 \
+  -e OPS_CONFIG="$config" -e BLOODCAST_STORE_DIR=/ops -e BLOODCAST_TRACE_PUBLIC=1 -e BLOODCAST_DIRECT=1 \
   -e BLOODCAST_ALLOW_DIRTY="${BLOODCAST_ALLOW_DIRTY:-}" -e MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false \
   -e MLFLOW_TRACKING_URI=http://127.0.0.1:5000 "$image" bash -s >"$out.part" <<'JOB'
 set -euo pipefail

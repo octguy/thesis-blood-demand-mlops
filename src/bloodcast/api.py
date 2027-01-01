@@ -33,7 +33,7 @@ from prometheus_client.core import GaugeMetricFamily
 
 from . import operations_page
 from .ops import database, received
-from .ops.store import SNAPSHOT_DAYS, Store, export_zip, has_table, reported_days, target_coverage
+from .ops.store import SNAPSHOT_DAYS, Store, export_zip, has_table, issued_late, reported_days, target_coverage
 
 app = FastAPI(
     title="bloodcast API",
@@ -418,7 +418,11 @@ def snapshot(
     env: str = Query("prod", description="Environment: prod or dev"),
     days: int = Query(366, ge=1, le=SNAPSHOT_DAYS),
 ) -> dict:
-    """Batched read-only dashboard snapshot (single SQLite read transaction, DB/WAL-invalidated cache)."""
+    """Read-only dashboard snapshot in a single transaction.
+
+    Optional `outlook` starts on the champion target date. Its 30 daily points include day one.
+    Rolling 7/30-day totals have bounds only after enough complete periods have been observed.
+    """
     path, sig_before = _db_sig(env)
     payload = _issued_snapshot(path, sig_before, env, days)
     # The entry log changes independently of the forecast database and its cache.
@@ -450,12 +454,17 @@ def _issued_snapshot(path, sig_before, env: str, days: int) -> dict:
             "SELECT * FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1"
         )
         latest = latest_rows[0] if latest_rows else None
+        first = latest["target_date"] if latest else None
+        outlook = s.outlooks(first, first).get(first) if first else None
 
         n_forecasts = int(
             s.query("SELECT COUNT(*) AS n FROM forecasts WHERE role='champion'")[0]["n"]
         )
         reported = reported_days(s)
         n_scored, mon = len(reported), reported[-days:]
+        if st.get("run_mode") == "live":
+            for row in mon:
+                row["issued_late"] = issued_late(row["issued_at"], row["date"])
         last_scored_date = reported[-1]["date"] if reported else None
 
         # A day without an observation still has an issued forecast for the monthly table.
@@ -492,6 +501,7 @@ def _issued_snapshot(path, sig_before, env: str, days: int) -> dict:
         "env": env,
         "state": st,
         "latest": latest,
+        "outlook": outlook,
         "last_scored_date": last_scored_date,
         "n_forecasts": n_forecasts,
         "n_scored": n_scored,
@@ -538,6 +548,7 @@ def replay_bundle(
                 row["forecast_date"]: json.loads(row["incidents"])
                 for row in s.query("SELECT forecast_date, incidents FROM incident_history")
             }
+        outlooks = s.outlooks()
         fc_champ_rows = s.query(
             "SELECT target_date, created_for, model_version, forecast, lower, upper, served_lower, served_upper "
             "FROM forecasts WHERE role='champion' ORDER BY target_date"
@@ -619,6 +630,7 @@ def replay_bundle(
             {
                 "d": r["target_date"],
                 "issued": r["created_for"],
+                "outlook": outlooks.get(r["target_date"]),
                 "v": str(r["model_version"]),
                 "f": r["forecast"],
                 "lo": r["lower"],

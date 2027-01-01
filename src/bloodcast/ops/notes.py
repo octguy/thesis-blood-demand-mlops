@@ -14,8 +14,16 @@ def _check(policy: dict, unit: str) -> str:
         return "A slightly worse candidate may pass the quality check within the tolerance and go on trial."
     if kind not in ("scheduled", "pool"):
         return "This setup keeps its first model."
+    if rule := policy.get("life_cycle"):
+        n = rule["periods"]
+        update = f"An update is used the same night, if it forecasts the last {n} days better than the version in use; neither has learned them. A tie keeps the version in use."
+        return update if kind == "scheduled" else (
+            f"{update} A signal asks for an update first. All {len(policy.get('models') or {})} kinds of model are compared only when that is not enough: the update was refused, the new version is still wrong, or the version in use is too new to be judged. "
+            f"Only a better model goes on trial, for {n} nights, in which nothing learns.")
     refit = "A refit by the calendar has no trial. It is used the same night" + (
         f", unless its forecasts of the {gate['window_days']} days before it differ from those of the version before by more than {gate['tolerance']:.2f} {unit} on average." if gate else ".")
+    if tuned := policy.get("finetune"):
+        refit += f" {', '.join(tuned)} is fine-tuned: it keeps its trees and learns more of them from the new days. Every other model is fitted again from nothing."
     if kind == "pool" and not all(policy.get(k) is not None for k in ("models", "comparison_days", "shadow_days")):
         return "The check compares the models in the pool. " + refit
     return refit if kind == "scheduled" else (
@@ -41,6 +49,8 @@ def build(state: dict) -> dict:
             pinball.append(f"Alert above {reference * critical:.2f} = {critical:.2f} times the reference: the highest mean of {window} nights in that check.")
         elif critical is not None:
             pinball.append(f"Critical above {reference * critical:.2f} = {critical:.2f} times the reference" + (f"; warning would begin at {warning:g} times, which is higher, so it is never drawn" if warning and warning >= critical else "") + ".")
+        if state.get("error_limit") is not None:
+            pinball.append("The alert counts the loss as a share of the 90-day level, so its limit in units rises and falls with demand.")
         if warning is not None and (critical is None or warning < critical):
             pinball.append(f"{'Alert' if critical is None else 'Warning'} above {reference * warning:.2f} = {warning:g} times the reference.")
     coverage = ["Served is the raw range of the model, widened or narrowed every night by how far recent real numbers fell outside it." if state.get("cal_scores")
@@ -67,7 +77,7 @@ def build(state: dict) -> dict:
     return {
         "unit": unit, "pinball": " ".join(pinball), "coverage": " ".join(coverage), "psi": " ".join(psi),
         "misses": " ".join(f"Alert from {policy[k]} nights {side} {nights}{act}." for k, side, act in (
-            ("upper_misses", "above", ", which starts a comparison of all models" if policy.get("kind") == "pool" else ", which also starts a check of a new model" if "upper_misses" in triggers else ""),
+            ("upper_misses", "above", ", which asks for an update first" if policy.get("life_cycle") and policy.get("kind") == "pool" else "" if policy.get("level") else ", which starts a comparison of all models" if policy.get("kind") == "pool" else ", which also starts a check of a new model" if "upper_misses" in triggers else ""),
             ("lower_misses", "below", ", for information only")) if policy.get(k) is not None) or "This setup has no alert for it.",
         "rule": f"The candidate must be better by at least {margin:g} %." if margin else "The candidate must be better." if margin == 0
                 else "The rule is \"not worse\", so a difference of 0.0 % is promoted: the candidate has learned from newer data.",

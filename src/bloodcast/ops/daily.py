@@ -45,7 +45,7 @@ from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame, source_identity
 from ..privacy import check_output_dir, check_store_url, check_tracking_uri, is_private
-from ..reliability import said
+from ..reliability import said, whole_bags
 from ..run_tags import HIDDEN, VERSION
 from ..tracking import (
     FINISHED,
@@ -59,13 +59,13 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import DataValidationError, validate
-from . import baseline, calibration, database, design, evidence, received, records
+from . import baseline, calibration, database, design, evidence, outlook, received, records
 from .candidates import validate_candidate
 from .lineage import Decisions, service_periods
 from .monitor import PSI, evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
-from .store import Store, _now, night_committed, reported_days
+from .store import Store, _now, issued_late, night_committed, reported_days
 
 
 @dataclass
@@ -472,6 +472,10 @@ def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
     decisions.refresh(ctx)
     if aliases_changed:
         publish_aliases(ctx)
+    if ctx.ops.get("horizons"):
+        from . import longer
+
+        longer.publish_aliases(ctx)
     if not ctx.defer_outcomes:
         flush_run_outcomes(ctx)
 
@@ -506,10 +510,25 @@ def load_context(
         from . import policies
 
         policies.check(ops)
+    if ops.get("horizons"):
+        from . import longer
+
+        longer.check(ops)
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
     received.limit_rows(ops, pcfg["source"])
+    if "multi_horizon" in ops and (
+        not isinstance(ops["multi_horizon"], bool) or not ops.get("policy")
+        or pcfg["source"]["name"] != "zenodo_platelet" or ops["target_series"] != "platelet_total"
+    ):
+        raise ValueError("multi_horizon requires a boolean and the public platelet_total policy")
+    if "feature_drift" in ops and (
+        ops["feature_drift"] not in ("observe", "trial") or not ops.get("daily_feed")
+        or not ops.get("policy") or pcfg["source"]["name"] != "zenodo_platelet"
+        or pcfg["features"].get("same_day_exogenous")
+    ):
+        raise ValueError("feature_drift needs observe or trial, a Zenodo daily_feed policy and lagged weather")
     if ops.get("policy"):
         policies.check_features(ops, pcfg)
     if source_path is not None:
@@ -589,6 +608,9 @@ def load_context(
             )
         except (mlflow.exceptions.MlflowException, OSError):  # each night then reports its missing traces
             logging.getLogger(__name__).warning("Forecast traces have no destination on MLflow", exc_info=True)
+    from . import starting
+
+    starting.recall(ops, store.get_state())
     if sync_aliases:
         publish_aliases(ctx)
         flush_run_outcomes(ctx)
@@ -600,7 +622,7 @@ def model_spec(ctx: Context, model_cfg: dict | None = None) -> dict:
     spec = model_cfg or ctx.ops["model"]
     if "status" in spec:
         validate_candidate(spec, ctx.frame.columns)
-    return quantile_model_spec(spec, ctx.quantiles)
+    return quantile_model_spec({k: v for k, v in spec.items() if k != "learns_from"}, ctx.quantiles)  # that one is about the days, not the model
 
 
 def _backtest(
@@ -621,6 +643,8 @@ def _backtest(
         None if end is None else str(pd.Timestamp(end).date()),
         exclude_train=ctx.imputed,
         capture=capture,
+        finetune=((ctx.ops.get("policy") or {}).get("finetune") or {}).get((model_cfg or ctx.ops["model"]).get("name")),
+        window=training_window(ctx.ops, (model_cfg or ctx.ops["model"]).get("learns_from")),
     )
     return out[~out.index.isin(list(ctx.imputed))]
 
@@ -632,12 +656,36 @@ def _coverage(ctx: Context, preds: pd.DataFrame) -> float:
     )
 
 
-def _train(ctx: Context, before) -> pd.DataFrame:
-    """Dữ liệu train: mọi ngày trước `before`, có y, không phải ngày được điền."""
-    f = ctx.frame
-    return f[
-        (f.index < pd.Timestamp(before)) & ~f.index.isin(list(ctx.imputed))
-    ].dropna(subset=["y"])
+def memories(ops: dict) -> list:
+    """What `policy.training_window` lets a model learn from: `all` or a number of days. `{any_of: [all, 365], changes_after: 84}` names
+    several. Then each step that trains tries them, and a version keeps the one it was made with as `learns_from`."""
+    window = (ops.get("policy") or {}).get("training_window", "all")
+    return window["any_of"] if isinstance(window, dict) else [window]
+
+
+def memory_choice(ops: dict, now) -> dict | None:
+    """What an update has to know when there is a choice, or None. `now`: the memory in use. `after`: on how many periods another one has
+    to be better before it is taken, None if the first choice is kept for good."""
+    window = (ops.get("policy") or {}).get("training_window", "all")
+    if not isinstance(window, dict):
+        return None
+    after = None if window["changes_after"] == "never" else window["changes_after"]
+    return {"now": now, "any_of": [now] if after is None else window["any_of"], "after": after}
+
+
+def training_window(ops: dict, learns_from=None) -> int | None:
+    """How many of the last days a model learns from. None: all of them. Without `learns_from`, the longest that the configuration allows."""
+    given = memories(ops) if learns_from is None else [learns_from]
+    return None if "all" in given else max(given)
+
+
+def _train(ctx: Context, before, learns_from=None) -> pd.DataFrame:
+    """Dữ liệu train: các ngày trước `before` có y, không phải ngày được điền; toàn bộ, hoặc chỉ số ngày gần nhất của `training_window`."""
+    f, before = ctx.frame, pd.Timestamp(before)
+    keep = (f.index < before) & ~f.index.isin(list(ctx.imputed))
+    if window := training_window(ctx.ops, learns_from):
+        keep &= f.index >= before - pd.Timedelta(days=window)
+    return f[keep].dropna(subset=["y"])
 
 
 def _abandoned_before(ctx: Context, version: str) -> list[dict]:
@@ -715,7 +763,7 @@ def _register_evaluated(
     gate_id = (
         json.loads(files["gate-id.json"]) if files and "gate-id.json" in files else None
     )
-    train = _train(ctx, day)
+    train = _train(ctx, day, ctx.ops["model"].get("learns_from") if reason == "initial" else None)
     version = ctx.registry.train_and_register(
         train,
         spec,
@@ -725,6 +773,7 @@ def _register_evaluated(
             **({"gate_id": gate_id} if gate_id else {}),
             **({"champion_version": champion_version} if champion_version else {}),
             **_identity_tags(ctx),
+            **evidence.fit_params(ctx, day, train),
             "evaluation": "initial_validation"
             if champion_score is None
             else "quality_gate",
@@ -799,6 +848,10 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         policies.check(ctx.ops, start)
     if start > ctx.frame.index[-1]:  # the days right before operation have no number: missing days like any other
         _wait_no_longer(ctx, start)
+    if policy and (policy.get("starting_model") or ctx.ops.get("horizons")):
+        from . import starting
+
+        starting.choose(ctx, start)
     retraining = policy or ctx.ops["retraining"]
     iv = ctx.ops["initial_validation"]
     began = time.perf_counter()
@@ -829,6 +882,13 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         ]
     )
 
+    share = {}  # with a life cycle an error counts as a share of the usual level of demand, and what is high is measured here
+    if policy and policy.get("life_cycle") or policy and policy.get("level"):
+        from . import lifecycle
+
+        level = ctx.frame[f"level_{ctx.pcfg['features']['level_window']}"].reindex(preds.index)
+        errors = pd.Series(ctx.scorer._loss(val["y_true"].to_numpy(dtype=float), preds.to_numpy(dtype=float)), preds.index) / level
+        share = {"reference_error": float(errors.mean()), "error_limit": lifecycle.limit(errors, ctx.ops["monitoring"]["window_days"])}
     thresholds = _rule_thresholds(
         ctx,
         preds,
@@ -836,6 +896,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         float(summary.loc[0, f"{ctx.scorer.key}_per_day"]),
         float(summary.loc[0, "coverage"]),
     )
+    if share and isinstance(ctx.ops["monitoring"]["rules"].get("score_ratio_critical"), str):
+        thresholds["score_ratio_critical"] = share["error_limit"] / share["reference_error"]
     for k, v in thresholds.items():
         summary[k] = v
 
@@ -903,6 +965,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "last_run_day": None,
             "quantiles": ctx.quantiles,
             "reference_score": float(row[f"{ctx.scorer.key}_per_day"]),
+            **share,
             "reference_mae": float(row["mae_point"]),
             "reference_coverage": float(row["coverage"]),
             "nominal_coverage": float(row["nominal_coverage"]),
@@ -950,6 +1013,10 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             **cal_state,
         }
     )
+    if ctx.ops.get("horizons"):
+        from . import longer
+
+        longer.bootstrap(ctx, start)
     received.remember(ctx.store, received.day_digests(ctx.data), None)
     _commit(ctx, aliases_changed=True)
     return summary
@@ -991,6 +1058,12 @@ def run_day(ctx: Context, T) -> dict:
     # Prefect can retry on the same connection after an inference or training error.
     with ctx.store.write():
         out = _run_day(ctx, T)
+    if work := out.pop("_horizon_review", None):
+        from . import horizons
+        try:
+            horizons.after_commit(ctx.store, *work)
+        except Exception:  # noqa: BLE001 - a committed forecast must not be retried
+            night_log.exception("Horizon search failed after publication; keeping existing Champions")
     _warn_missing_traces(ctx, T)
     return out
 
@@ -1124,7 +1197,7 @@ def _run_day(ctx: Context, T) -> dict:
 
         step("score")
         fc = store.query(
-            "SELECT role, model_version, lower, forecast, upper, served_lower, served_upper "
+            "SELECT role, model_version, lower, forecast, upper, served_lower, served_upper, issued_at "
             "FROM forecasts WHERE target_date=?",
             (str(y_day.date()),),
         )
@@ -1196,14 +1269,23 @@ def _run_day(ctx: Context, T) -> dict:
             )
 
             ch = by_role.get("challenger")
-            if challenger and ch and ch["model_version"] == challenger:
-                shadow_scores.append(
-                    (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
-                )
+            cycle = bool((ctx.ops.get("policy") or {}).get("life_cycle"))
+            late = cycle and st.get("run_mode") == "live" and issued_late(f["issued_at"], str(y_day.date()))  # no evidence about either model
+            if challenger and ch and ch["model_version"] == challenger and not late:
+                if cycle and None not in (f["served_lower"], ch["served_lower"]):
+                    shadow_scores.append(tuple(scorer.day([r["served_lower"], r["forecast"], r["served_upper"]], y_day) for r in (f, ch)))
+                else:
+                    shadow_scores.append(
+                        (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
+                    )
 
             stats = {}  # a policy may be without the alerts that only tell people (policies.INFORMATION)
             if not ctx.ops.get("policy") or any(rules_cfg.get(k) is not None for pair in policies.LEVELS.values() for k in pair):
                 stats |= {"rolling_score": float(np.mean(scores)) if full else None, "rolling_coverage": float(np.mean(covs)) if full else None}
+            if "rolling_score" in stats and "reference_error" in st:  # one meaning of a high error, for people and for the system
+                from . import lifecycle
+
+                stats["rolling_score"], rules_cfg["reference_score"] = lifecycle.scaled_error(ctx, T, mon["window_days"], st)
             if not ctx.ops.get("policy") or rules_cfg.get("psi_warning") is not None:
                 stats["psi_demand"] = None
             if full and "upper_misses" in rules_cfg:
@@ -1375,16 +1457,25 @@ def _run_day(ctx: Context, T) -> dict:
             cal_state["challenger"] = _challenger_calibration(ctx, cand, target_alpha)
         last_train = T
 
+    rang = None
     if ctx.ops.get("policy") and not paused:
         now = policies.step(ctx, T, policies.InUse(champion, champion_spec, champion_trained_until, challenger,
                                                    challenger_spec, shadow_start, shadow_scores, cal_state), incidents, target_alpha)
         champion, champion_spec, champion_trained_until = now.champion, now.champion_spec, now.trained_until
-        challenger, challenger_spec = now.challenger, now.challenger_spec
+        challenger, challenger_spec, rang, cal_state = now.challenger, now.challenger_spec, now.rang, now.cal_state
         shadow_start, shadow_scores, last_train = now.shadow_start, now.shadow_scores, champion_trained_until
 
     # 5. Dự báo cho ngày T
     step("forecast")
     row = ctx.frame.loc[[T]]
+    if ctx.ops.get("policy") and challenger and (broken := policies.trial_fault(ctx, T, challenger, row)):
+        # A model on trial never takes the forecast of the one in use with it.
+        store.event(T.date(), "shadow_abort", challenger, reason="no valid forecast", fault=broken, shadow_days=len(shadow_scores), decision="end the trial")
+        night_log.error("%s: the trial of version %s ends, it gives no valid forecast (%s)", T.date(), challenger, broken)
+        challenger = challenger_spec = shadow_start = None
+        shadow_scores, cal_state["challenger"] = [], (None, [])
+        if (life := store.get_state().get("life")) and life.get("now"):
+            store.set_state({"life": {**life, "now": {**life["now"], "trial": None}}})
     out, used_calibration, lineage = {}, {}, Decisions(store)
     sample_rate = evidence.trace_policy(ctx.ops)[0]
 
@@ -1437,6 +1528,15 @@ def _run_day(ctx: Context, T) -> dict:
                 replace=True,
             )
 
+    plan = None if ctx.study_protocol else outlook.issue(ctx, T, out["champion"])
+    horizon_review = None
+    if ctx.ops.get("horizons") and not ctx.study_protocol:
+        from . import longer
+        champion_day = [out["champion"][k] if out["champion"].get(f"served_{k}") is None else out["champion"][f"served_{k}"] for k in ("lower", "upper")]
+        plan = longer.night(ctx, T, plan, int(whole_bags(out["champion"]["forecast"], *champion_day)[1]), rang, champion)
+    if plan and ctx.ops.get("multi_horizon") and evidence.public(ctx):
+        from . import horizons
+        horizon_review = horizons.nightly(ctx, T, plan, st)
     step("write")
     if ctx.inference_trace_destination is not None:
         # Export the traces before the commit: a night killed after it is not run again, so nobody could make them later.
@@ -1486,6 +1586,7 @@ def _run_day(ctx: Context, T) -> dict:
                                        for k, c in used_calibration.items()}),
             "step_seconds": json.dumps(step.seconds),
             "baseline": json.dumps(_simple(ctx, T)),
+            "outlook": json.dumps(plan, allow_nan=False) if plan else None,
             "evidence": development.MARK if development.enabled() else None,
         },
     )
@@ -1499,6 +1600,17 @@ def _run_day(ctx: Context, T) -> dict:
                        for role, v in (("champion", champion), ("challenger", challenger)) if v},
             "calibration_q": {role: c["q"] for role, c in used_calibration.items()}, "forecasts": out,
         }
+        if ctx.ops.get("feature_drift") and not ctx.study_protocol and evidence.public(ctx):
+            from . import feature_drift
+
+            try:
+                recipe["feature_drift"], _ = feature_drift.night(
+                    ctx, T, st, champion, champion_spec, champion_trained_until, challenger,
+                    registry.columns(champion), lambda frame: registry.predict(champion, frame),
+                )
+            except (ValueError, ArithmeticError, RuntimeError) as exc:
+                night_log.exception("Feature drift check failed, keeping the issued forecast")
+                recipe["feature_drift"] = {"error": type(exc).__name__}
         store.insert("data_versions", {
             "forecast_date": str(T.date()), "dvc_md5": ctx.data_version["dvc_md5"],
             "file_sha256": ctx.data_version["sha256"], "last_data_date": str(ctx.source_rows.index[-1].date()),
@@ -1521,6 +1633,7 @@ def _run_day(ctx: Context, T) -> dict:
     return {
         "date": str(T.date()),
         "forecasts": out,
+        **({"_horizon_review": horizon_review} if horizon_review else {}),
         "alerts": todays_alerts,
         "events": new_events,
     }

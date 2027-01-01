@@ -45,6 +45,7 @@ import time
 from datetime import UTC, date, datetime, timedelta
 from io import BytesIO, StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from zipfile import ZipFile
 
@@ -54,7 +55,7 @@ from mlflow import MlflowClient
 
 from . import development, privacy
 from .artifacts import json_bytes
-from .ops import controls, database, design, received
+from .ops import controls, database, design, notify, received
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
@@ -292,6 +293,9 @@ def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False, st
     accepted = {"past": past, "last_run_day": state.get("last_run_day")}
     if past and stored == now and state.get("releases", [{}])[-1].get("accepted") == accepted:
         return
+    if past and note and not free and received.note_spent(state.get("releases", []), note, state.get("last_run_day")):
+        raise RuntimeError(f"The release note has already approved an earlier correction of the past, and does not approve this one ({past}). "
+                           "Look at it, then release again with a new note.")
     if stored is not None and not note and not free and (
         stored["config_bundle_sha256"] != now["config_bundle_sha256"] or past
     ):
@@ -427,11 +431,29 @@ def _answer(config: str, ops: dict, stop: Exception) -> bool:
     return True
 
 
+def _look_at_source(ctx, config: str, day: pd.Timestamp) -> None:
+    """Days that somebody entered by hand and for which the source has another number since then. The entry stands; a person chooses."""
+    from .ops import entry, notify
+
+    try:
+        desk = entry.Desk(config)
+        with received.log_for(desk.store) as log:
+            found = [str(d.date()) for d, _, _ in desk.differing(log)]
+    except (entry.Refused, OSError, ValueError):  # the night itself says what is wrong with the source
+        return
+    if found != (ctx.store.get_state().get("source_differs") or []):
+        ctx.store.set_state({"source_differs": found})
+        ctx.store.commit()
+    if found:
+        notify.send(ctx, "source_differs", day.date(), notify.days(found))
+
+
 def _fed_night(config: str, place, day: pd.Timestamp, arrived: pd.Timestamp | None) -> tuple:
     """One night on the data it receives first. Returns its context, still open, and its result."""
     ctx = None
     try:
         ctx = _load(config, before=day, arrived=arrived)
+        _look_at_source(ctx, config, day)
         _release_gate(ctx, ctx.store.get_state(), config)
         return ctx, night(ctx, str(day.date()))
     except Exception:
@@ -443,6 +465,19 @@ def _fed_night(config: str, place, day: pd.Timestamp, arrived: pd.Timestamp | No
             with contextlib.suppress(sqlite3.Error):
                 ctx.store.close()
         raise
+
+
+def _tell_stopped(config: str, day: pd.Timestamp, stop: Exception, mode: str) -> None:
+    """Somebody has to act before there is a forecast. Whatever goes wrong here, the error of the night is the one that is raised."""
+    from .ops.store import Store
+
+    with contextlib.suppress(Exception):
+        ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
+        store = Store(received.upstream(config)[2])
+        try:
+            notify.stopped(SimpleNamespace(store=store, ops=ops), day.date(), stop, mode=mode)
+        finally:
+            store.conn.close()
 
 
 def _nights(config: str, mode: str, until: str | None, schedule: dict | None) -> list[dict]:
@@ -524,14 +559,20 @@ def _nights(config: str, mode: str, until: str | None, schedule: dict | None) ->
                 arrived = pd.Timestamp(sim_end)  # The bounded public replay already holds the whole year.
             try:
                 ctx, result = _fed_night(config, ctx.store.path, d, arrived)
-            except DataValidationError as stop:
-                if mode != "replay" or not _answer(config, ctx.ops, stop):
+            except Exception as stop:
+                if isinstance(stop, DataValidationError) and mode == "replay" and _answer(config, ctx.ops, stop):
+                    pass
+                else:
+                    _tell_stopped(config, d, stop, mode)
                     raise
                 ctx, result = _fed_night(config, ctx.store.path, d, arrived)
             results.append(result)
         else:
             results.append(night(ctx, str(d.date())))
 
+    for r in results:
+        with contextlib.suppress(Exception):  # a night that is saved never fails for a message
+            notify.after_night(ctx, r["date"], r["alerts"], mode=mode)
     replay_done = bool(
         mode == "replay"
         and sim_end
@@ -642,9 +683,10 @@ def _control(config: str, action, **details) -> dict:
 
 
 @flow(name="rollback")
-def rollback_flow(config: str, reason: str, operator: str) -> dict:
-    """Restore the previous champion from the next forecast and pause automatic model changes."""
-    return _control(config, controls.rollback, reason=reason, operator=operator)
+def rollback_flow(config: str, reason: str, operator: str, horizon: str = "") -> dict:
+    """Restore the previous champion from the next forecast and pause automatic model changes. `horizon`: week or month, for the
+    model of a longer period."""
+    return _control(config, controls.rollback, reason=reason, operator=operator, **({"horizon": horizon} if horizon else {}))
 
 
 @flow(name="pause")
@@ -1178,6 +1220,7 @@ def main() -> None:
         default="",
         help="challenger, rollback, pause: reason recorded in model events",
     )
+    p.add_argument("--horizon", default="", help="rollback: week or month, the model of a longer period instead of the one for tomorrow")
     p.add_argument("--by", default="", help="rollback, pause, resume: who made the decision")
     p.add_argument(
         "--candidate-name", default="", help="Approved entry in a candidate catalog"
@@ -1228,7 +1271,7 @@ def main() -> None:
         with open(a.candidate_config, encoding="utf-8") as stream:
             _propose(a.config, yaml.safe_load(stream), a.candidate_name, a.reason or "proposal", a.by)
     elif a.command == "rollback":
-        rollback_flow(**params, reason=a.reason, operator=a.by)
+        rollback_flow(**params, reason=a.reason, operator=a.by, **({"horizon": a.horizon} if a.horizon else {}))
     elif a.command == "pause":
         pause_flow(**params, reason=a.reason, operator=a.by)
     elif a.command == "resume":

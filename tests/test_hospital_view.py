@@ -345,14 +345,18 @@ def test_outcome_is_separate_from_the_forecast(actual, message):
 DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "nằm trong mức đã báo", "10%", "90%", "Dự báo đầu tiên", "ít nhất 7 ngày", "##### So với cách lấy trung bình 7 ngày", "ngày so được")
 
 
+def definitions(app):
+    return next(e for e in app.expander if e.label == "Định nghĩa kỹ thuật").markdown
+
+
 def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
     app = show(scored(NORMAL))
-    assert [e.label for e in app.expander] == ["Xem theo tháng"]
+    assert [e.label for e in app.expander] == ["Dùng con số này thế nào?", "Xem theo tháng"]
     assert not any(word in str(app.markdown) for word in ("trung vị", "95%", "ngày so được"))
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     app = show(scored(NORMAL))
-    assert [e.label for e in app.expander] == ["Định nghĩa kỹ thuật", "Xem theo tháng"]
-    said = " ".join(m.value for m in app.expander[0].markdown)
+    assert [e.label for e in app.expander] == ["Mô phỏng vận động hiến tiểu cầu", "Định nghĩa kỹ thuật", "Xem theo tháng"]
+    said = " ".join(m.value for m in definitions(app))
     for phrase in DEFINED:
         assert phrase in said, phrase
     for absent in ("upper_misses", "error_too_high", "`", "pinball", "ấu hình", "làm tròn nên", "số nguyên", "365 ngày", "lúc kiểm tra mô hình"):
@@ -361,7 +365,7 @@ def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
 
 def test_the_definitions_explain_only_the_reasons_this_system_can_give(monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
-    said = lambda rows, **state: " ".join(m.value for m in show(rows, {**DEMO, **state}).expander[0].markdown)  # noqa: E731
+    said = lambda rows, **state: " ".join(m.value for m in definitions(show(rows, {**DEMO, **state})))  # noqa: E731
     limits = {"score_ratio_warning": 1.5, "score_ratio_critical": 1.41}
     assert "điểm phạt dự báo (pinball) trung bình trong 28 ngày" in said(scored(NORMAL), rule_thresholds=limits)
     assert "lớn hơn 1,41 lần so với lúc kiểm tra mô hình" in said(scored(NORMAL), rule_thresholds=limits)
@@ -447,7 +451,7 @@ def test_the_tour_needs_nothing_from_outside():
 
 def test_the_definitions_name_the_level_that_is_in_force(monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
-    said = " ".join(m.value for m in show(scored(NORMAL), {**DEMO, "policy": {"upper_misses": 6, "window_days": 28}}).expander[0].markdown)
+    said = " ".join(m.value for m in definitions(show(scored(NORMAL), {**DEMO, "policy": {"upper_misses": 6, "window_days": 28}})))
     assert "ít nhất 6 ngày trong 28 ngày" in said and "ít nhất 7 ngày" not in said
 
 

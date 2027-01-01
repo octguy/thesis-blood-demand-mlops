@@ -24,6 +24,7 @@ from ..tracking import (
 from ..run_tags import (  # noqa: F401 - names for the callers
     DAY, HIDDEN, IN_SERVICE, JOB, ON_TRIAL, REJECTED, REPLACED, SHORT, TRACE_BASE, UNKNOWN, common, experiment_name, labelled, release, run_name, source_name,
     version as shown_version, why,
+    rule_words,
 )
 from ..reliability import said, whole_bags
 from . import received
@@ -115,6 +116,7 @@ ABOUT = {  # one line an experiment: what one entry is. When the model changes i
     "nights": "Mỗi lượt là một đêm: dữ liệu và phiên bản đã dùng, dự báo đã đưa ra.",
     "comparisons": "Mỗi lượt là một mô hình trong một lần so sánh do cảnh báo.",
     "inference": "Mỗi trace là một dự báo.",
+    "horizons": "Mỗi lượt là một lần huấn luyện mô hình dự báo tổng nhiều ngày tới.",
     "production": "Mỗi lượt là điểm từng ngày của một phiên bản trong một thời gian dùng.",
 }
 
@@ -264,9 +266,19 @@ def changes_when(ops: dict) -> str:
     if policy["kind"] in ("checked", "adjusted"):
         return "; ".join(filter(None, ["không bao giờ, bản đầu tiên được dùng mãi", asks, interval]))
     text = f"huấn luyện lại mỗi {policy['cadence_days']} ngày"
+    if tuned := policy.get("finetune"):
+        text = f"cập nhật mỗi {policy['cadence_days']} ngày: " + ", ".join(f"{model_name(algorithm((policy.get('models') or {k: ops['model']})[k]['kind'], k))} được tinh chỉnh (giữ các cây cũ, thêm {n} cây cho mỗi mức, học từ những ngày mới)" for k, n in tuned.items())
+        if set(tuned) != set(policy.get("models") or tuned):
+            text += ", các mô hình khác học lại từ đầu"
     if gate := policy.get("refit_gate"):
         text += f" (giữ bản trước nếu hai bản dự báo {gate['window_days']} ngày gần nhất khác nhau trung bình quá {number(gate['tolerance'])} {BAGS})"
-    if policy["kind"] == "pool":
+    if policy.get("life_cycle"):
+        n = policy["life_cycle"]["periods"]
+        text += f" (bản mới chỉ được dùng nếu dự báo tốt hơn trên {n} ngày mà cả hai bản chưa học)"
+        if policy["kind"] == "pool":
+            text += (f"; khi nhiều ngày vượt mức cao, sai số cao hoặc sai số còn phụ thuộc vào một nhóm đặc trưng thì cập nhật trước, qua cùng điều kiện đó; nếu cập nhật không đủ thì mới so "
+                     f"{in_words(len(policy['models']))} mô hình, chạy song song {n} ngày rồi mới thay nếu tốt hơn")
+    elif policy["kind"] == "pool":
         margin = f" ít nhất {policy['margin_percent']:g}%" if policy["margin_percent"] else ""
         text += (f"; khi {monitoring['rules']['upper_misses']} trong {monitoring['window_days']} ngày vượt mức cao thì so {in_words(len(policy['models']))} mô hình, "
                  + (f"chạy song song {policy['shadow_days']} ngày rồi mới thay nếu tốt hơn{margin}" if policy["shadow_days"] else "và thay ngay nếu có mô hình tốt hơn"))
@@ -281,7 +293,11 @@ def chosen_because(ops: dict) -> str:
     where = [f"Bảng so sánh: [Thử nghiệm, trang models]({bench}/#/experiments?workflowType=machine_learning)"] if bench.startswith(("http://", "https://")) else []
     where.append("lập luận: [docs/so-can-cu.md](https://github.com/octguy/thesis-blood-demand-mlops/blob/main/docs/so-can-cu.md)")
     kind = algorithm(ops["model"]["kind"], ops["model"].get("name"))
-    if (ops.get("policy") or {}).get("kind") == "pool":
+    if (ops.get("policy") or {}).get("starting_model"):
+        auto = ops["policy"]["starting_model"] == "auto"
+        why_ = f"{model_name(kind)} là mô hình khởi đầu, " + (f"do hệ thống tự chọn: sai số thấp nhất trong {in_words(len(ops['policy']['models']))} mô hình trên {ops['policy']['starting_days']} ngày trước ngày vận hành đầu tiên"
+                                                              if auto else "do người vận hành ghi trong cấu hình")
+    elif (ops.get("policy") or {}).get("kind") == "pool":
         why_ = (f"{model_name(kind)} là mô hình khởi đầu, vì có sai số thấp nhất khi so trên năm 2018, dù chưa phân biệt được với phần lớn các mô hình còn lại. "
                 f"Vì vậy cả {in_words(len(ops['policy']['models']))} loại được giữ để so khi có cảnh báo, và bản đang dùng có thể là một loại khác. Trên năm 2019, một năm đã xem trước, "
                 "cách này sai ít hơn thiết kế trước (chỉ dùng Ridge), nhưng chưa phân biệt được với các cách vận hành đơn giản hơn; báo cáo của nghiên cứu khuyên dùng một cách đơn giản hơn")
@@ -334,14 +350,15 @@ def _params(client, run_id: str) -> dict:
 
 def trigger(reason: str) -> str:
     kind = reason.partition(":")[0]
-    return {"calendar": "schedule", "schedule": "schedule", "alert": "alert", "initial": "initial"}.get(kind, "manual")
+    return {"calendar": "schedule", "schedule": "schedule", "alert": "alert", "initial": "initial", "change": "feature change"}.get(kind, "manual")
 
 
 def _why(ops: dict, reason: str) -> str:
     policy = ops.get("policy")
     every = policy.get("cadence_days") if policy else ops["retraining"].get("schedule_days")
     return {
-        "initial": "Bản đầu tiên", "schedule": f"Huấn luyện lại theo lịch {every} ngày", "manual": "Người vận hành đề xuất",
+        "initial": "Bản đầu tiên", "schedule": f"{'Cập nhật' if (policy or {}).get('finetune') else 'Huấn luyện lại'} theo lịch {every} ngày", "manual": "Người vận hành đề xuất",
+        "feature change": f"Cập nhật vì {rule_words(reason.partition(':')[2], 1)}" + ("" if reason.endswith("error_rise") else " thay đổi"),
         "alert": "Được đề xuất sau cảnh báo" + (
             f": {ops['monitoring']['rules']['upper_misses']} trong {ops['monitoring']['window_days']} ngày vượt mức cao" if reason == "alert:upper_misses" else ""),
     }[trigger(reason)]
@@ -371,11 +388,16 @@ def _results(ctx, status: str, promoted: bool, live: dict, refit: bool) -> str:
     both = " (tính cả những ngày của bản trước, cùng mô hình)" if refit and status != REPLACED else ""
     text = f"Kết quả khi chạy song song, {n} đêm đã có số thật{both}: pinball {number(loss)}, bản đang dùng {number(other)}."
     return text + {ON_TRIAL: f" Cần đủ {needed} đêm mới quyết định.", REJECTED: " Không được đưa vào dùng.",
-                   REPLACED: " Được thay bằng bản huấn luyện lại của cùng mô hình."}.get(status, "")
+                   REPLACED: " Được thay bằng bản cập nhật theo lịch của cùng mô hình."}.get(status, "")
 
 
 def _too_far(d: dict) -> str:
     return f"trong {d['window_days']} ngày trước đó, dự báo của nó khác bản trước trung bình {number(d['distance'])} {BAGS}, quá mức cho phép {number(d['tolerance'])}"
+
+
+def _reach(params: dict) -> str:
+    window = str(params.get("train_window", ""))
+    return f"{window.split()[2]} ngày gần nhất" if window.startswith("the last ") else "toàn bộ lịch sử đủ điều kiện"
 
 
 def describe_version(ctx, version: str, run_id: str, status: str, live: dict, decision: dict) -> dict[str, str]:
@@ -394,7 +416,18 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     replaced = None if refused else decision.get("replaced") if switched and decision.get("replaced") else trained.get("replaced")
     tags = {"outcome": status, "trigger": trigger(reason), "data_through": params["train_end"],
             "data_id": labelled(source_name(ctx.pcfg["source"]), params.get("data_dvc_md5") or params.get("data_sha256")) or "not recorded"}
-    text = f"{_why(ctx.ops, reason)}. Học dữ liệu từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
+    whole = "Tính cả các bản trước, mô hình đã học dữ liệu" if trained.get("update") == "fine-tuned" else "Học dữ liệu"
+    text = f"{_why(ctx.ops, reason)}. {whole} từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
+    if "history_days" in params and trained.get("update") != "fine-tuned":
+        text += (f" Học từ đầu trên {_reach(params)} trước {params['fit_as_of']}. "
+                 f"Nguồn từ {params['source_start']} đến {params['source_end']} có {params['n_source']} dòng. "
+                 f"Trong {params['history_days']} ngày lịch, loại {params['excluded_features']} ngày thiếu đầu vào "
+                 f"và {params['excluded_labels']} ngày còn lại thiếu nhãn dùng được.")
+    if trained.get("update") == "fine-tuned":
+        text += (f" Tinh chỉnh từ bản {trained['continues']}: giữ các cây cũ, thêm {trained['trees_added']} cây cho mỗi mức, chỉ học từ {trained['new_days']} ngày mới."
+                 if trained.get("continues") else f" Đã được tinh chỉnh: mỗi lần giữ các cây cũ và thêm {trained['trees_added']} cây cho mỗi mức, học từ những ngày mới.")
+    if trained.get("because"):
+        text += " Học lại từ đầu thay vì tinh chỉnh, vì " + ("một ngày đã học được sửa số." if "corrected" in trained["because"] else "cách này dự báo đúng hơn trong lần kiểm tra." if "better" in trained["because"] else "những ngày mới không đủ để thêm hết các cây.")
     if params.get("evaluation"):
         text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
                  "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")
@@ -407,7 +440,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     if not trained:
         text += " Đêm huấn luyện bản này bị dừng giữa chừng, nên bản này không bao giờ được dùng."
     elif blocked:
-        text += f" Không được dùng: {_too_far(decision)}. Bản {decision['kept']} được giữ đến lần huấn luyện lại sau."
+        text += f" Không được dùng: {_too_far(decision)}. Bản {decision['kept']} được giữ đến lần cập nhật sau."
     elif refused:
         text += " Không được dùng, vì dự báo đầu tiên của nó không hợp lệ."
     text = "\n\n".join(filter(None, [text, _results(ctx, status, promoted, live, bool(replaced) and not promoted)]))
@@ -486,13 +519,16 @@ def night(ctx, row: dict, recipe: dict) -> tuple[dict, list]:
     return tags, earlier_dataset(ctx, row["dvc_md5"], "inference", last=None if last == pd.Timestamp(row["last_data_date"]) else last)
 
 
+OPENED = {"update_refused": "bản cập nhật của mô hình đang dùng không dự báo tốt hơn", "still_wrong": "bản cập nhật đã dùng mà vẫn sai", "cannot_judge": "mô hình đang dùng còn quá mới để thử cập nhật"}
+
+
 def _decision_text(ctx, event: str, d: dict, version: str, old: str, new: str) -> str:
     policy, window = ctx.ops["policy"], ctx.ops["monitoring"]["window_days"]
     old_name, new_name = model_name(old), model_name(new)
     if event == "refit_invalid":
         return f"**Không dùng bản {version} ({new_name}).** Dự báo đầu tiên của bản vừa huấn luyện không hợp lệ, nên bản trước được giữ lại."
     if event == "refit_blocked":
-        return f"**Không dùng bản {version} ({new_name}).** Bản vừa huấn luyện bị giữ lại: {_too_far(d)}. Bản {d['kept']} được giữ đến lần huấn luyện lại sau."
+        return f"**Không dùng bản {version} ({new_name}).** Bản mới bị giữ lại: {_too_far(d)}. Bản {d['kept']} được giữ đến lần cập nhật sau."
     if event in ("promote", "reject"):
         title = f"**Thay {old_name} bằng {new_name}.**" if event == "promote" else f"**Giữ {old_name}, không dùng {new_name}.**"
         if "challenger_pinball" not in d:
@@ -505,7 +541,9 @@ def _decision_text(ctx, event: str, d: dict, version: str, old: str, new: str) -
     better = event == "proposal" or d["decision"].startswith("propose")
     then = ("Không mô hình nào tốt hơn, nên giữ mô hình đang dùng." if not better else f"Vì vậy {new_name} được đề xuất." if event == "comparison"
             else f"Sau {policy['shadow_days']} ngày mới quyết định có thay hay không." if policy["shadow_days"] else "")
-    return (f"{title} Cảnh báo mở ngày {d['alert_since']}: {d['misses']:g} trong {window} ngày vượt mức cao.\n\n"
+    opened = (f"Lý do: {rule_words(','.join(d['signals']), 1)}; {OPENED[d['opened_by']]}." if "opened_by" in d
+              else f"Cảnh báo mở ngày {d['alert_since']}: {d['misses']:g} trong {window} ngày vượt mức cao.")
+    return (f"{title} {opened}\n\n"
             f"Trên {d['first_day']} – {d['last_day']}, {new_name} có pinball {number(d['scores'][new])}, mô hình đang dùng ({old_name}) {number(d['scores'][old])}. {then}").rstrip()
 
 

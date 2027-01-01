@@ -361,7 +361,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
         recent = database.query(log, f"""
             SELECT eligible.*, EXISTS (SELECT 1 FROM entries p WHERE p.day = eligible.day AND p.id < eligible.id) AS had_entry
             FROM {received.ENTRIES} ORDER BY id DESC LIMIT 30""")
-        waiting = desk.waiting(log, session["name"])
+        waiting, differing = desk.waiting(log, session["name"]), desk.differing(log)
     cells = desk.cells(entries)
     gaps = _gaps(desk, entries, cells)
     if pending := desk.awaiting_release(entries):
@@ -378,6 +378,9 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     asked = "".join(f"""<form class="card" method="post" action="confirm">{token}<input type="hidden" name="day" value="{_day(d)}">
 <input type="hidden" name="confirm" value="{k}"><p style="margin-top:0"><strong>Cần xác nhận.</strong> Dự báo sẽ dừng nếu chưa xác nhận hoặc sửa số. {escape(why)}</p>
 <button>Số này đúng</button></form>""" for d, why, k in waiting)
+    asked += "".join(f"""<form class="card" method="post" action="settle">{token}<input type="hidden" name="day" value="{_day(d)}">
+<p style="margin-top:0"><strong>Nguồn có số khác cho ngày {_day(d)}.</strong> Đã nhập: {escape(entry._said(old))}. Nguồn hiện ghi: {escape(entry._said(new))}. Dự báo vẫn dùng số đã nhập cho đến khi có người chọn.</p>
+<button name="use" value="source">Dùng số của nguồn</button> <button class="quiet" name="use" value="entered">Giữ số đã nhập</button></form>""" for d, old, new in differing)
     return _page(TITLE, f"""
 <header><h1>{escape(TITLE)}</h1>{_forecast_link()}
 <form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
@@ -465,6 +468,20 @@ def confirm(request: Request, form: dict = Depends(_form)) -> Response:
     except entry.Refused as exc:
         return _entry_page(session, {}, _note("bad", "Chưa lưu", str(exc)), status=422)
     return _saved(session, saved)
+
+
+@app.post("/settle")
+def settle(request: Request, form: dict = Depends(_form)) -> Response:
+    session = _session(request)
+    if not session:
+        return _login_page("Phiên đăng nhập đã hết. Đăng nhập lại; chưa có gì được lưu.", 401)
+    if not _sent_by(session, form):
+        return _entry_page(session, {}, _note("bad", "Chưa lưu", "Trang đã cũ. Kiểm tra lại số liệu rồi chọn lần nữa."), status=403)
+    try:
+        saved = entry.settle(CONFIG, entry.iso(form.get("day", "")), form.get("use", ""), by=session["name"])
+    except entry.Refused as exc:
+        return _entry_page(session, {}, _note("bad", "Chưa lưu", str(exc)), status=422)
+    return _saved(session, saved, day=saved["day"])
 
 
 @app.get("/template.csv")

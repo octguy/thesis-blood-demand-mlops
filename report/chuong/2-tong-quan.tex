@@ -1,0 +1,29 @@
+\chapter{Tổng quan nghiên cứu}\label{ch:tongquan}
+Chương này điểm lại các nghiên cứu về dự báo nhu cầu chế phẩm máu và về vận hành hệ thống học máy, sau đó chỉ ra vấn đề mà khóa luận tập trung giải quyết.
+
+\section{Dự báo nhu cầu chế phẩm máu}
+Motamedi và cộng sự so sánh ARIMA, Prophet, Lasso, Random Forest và mạng LSTM trên dữ liệu truyền tiểu cầu hằng ngày từ năm 2010 đến 2018 của bốn bệnh viện ở Hamilton, Canada \cite{motamedi2024}. Các mô hình nhiều biến, có dùng số liệu lâm sàng, nhìn chung cho kết quả chính xác nhất; khi có đủ dữ liệu, mô hình chuỗi thời gian đơn giản cũng có thể đáp ứng được yêu cầu. Trong một nghiên cứu sau đó, nhóm tác giả này đưa dự báo vào quyết định tồn kho, trong đó mức tồn mục tiêu thay đổi theo dự báo nhằm giảm cả thiếu hụt lẫn hủy hàng \cite{motamedi2025}.
+
+Liang và cộng sự sử dụng dữ liệu bốn năm 2016--2019 của một bệnh viện ở Nam Ninh, Trung Quốc để tính trực tiếp lượng tiểu cầu cần đặt, trong đó nhu cầu cấp cứu được ưu tiên hơn nhu cầu thường quy \cite{liang2026}. Bộ dữ liệu công khai của cùng nhóm tác giả là nguồn dữ liệu chính của khóa luận \cite{zenodo}. Công trình này tối ưu chi phí đặt hàng, còn khóa luận dự báo nhu cầu, nên hai bộ kết quả không thể so sánh trực tiếp.
+
+Ở quy mô quốc gia, Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo nhu cầu hồng cầu theo tuần, thử nghiệm tại Phần Lan và Hà Lan \cite{turkulainen2022}. Trên dữ liệu thật, phần lớn khác biệt giữa các phương pháp không có ý nghĩa thống kê. Tại Hà Lan, sai số phần trăm của cách tự chọn theo 12 tuần gần nhất còn cao hơn một chút so với trung bình trượt 5 và 7 tuần, dù chênh lệch này cũng không có ý nghĩa thống kê. Kết quả đó cho thấy việc tự động chọn mô hình không mặc nhiên tốt hơn một cách làm đơn giản. Bảng~\ref{tab:nghiencuu} so sánh các công trình nêu trên với khóa luận.
+
+\begin{table}[!htb]\caption{So sánh các nghiên cứu liên quan với khóa luận}\label{tab:nghiencuu}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{2.6cm} P{3.5cm} P{2.2cm} Y@{}}\toprule
+Công trình & Dữ liệu & Tầm dự báo & Điểm khác với khóa luận\\\midrule
+Motamedi 2024 \cite{motamedi2024} & Tiểu cầu theo ngày, bốn bệnh viện, có biến lâm sàng & Ngày & Tập trung so mô hình, không xét vận hành\\
+Motamedi 2025 \cite{motamedi2025} & Tiểu cầu theo ngày & Ngày & Tối ưu tồn kho từ dự báo\\
+Liang 2026 \cite{liang2026} & Tiểu cầu theo ngày, một bệnh viện, 2016--2019 & Ngày & Tối ưu lượng đặt, có phân biệt cấp cứu và thường quy\\
+Turkulainen 2022 \cite{turkulainen2022} & Hồng cầu theo tuần, hai quốc gia & Tuần & Tự chọn phương pháp định kỳ, không xét lỗi số liệu và tái lập\\
+Khóa luận & Tiểu cầu theo ngày \cite{zenodo}, không có biến lâm sàng & Ngày, thêm 7 và 30 ngày & Đo riêng lợi ích của từng bước vận hành\\\bottomrule
+\end{tabularx}\nguon{tổng hợp từ các công trình được trích dẫn.}\end{table}
+
+\section{Vận hành hệ thống học máy}
+Sculley và cộng sự chỉ ra rằng phần mã của mô hình chỉ chiếm một phần nhỏ trong hệ thống học máy, còn chi phí bảo trì chủ yếu đến từ dữ liệu, cấu hình và các thành phần xung quanh \cite{sculley2015}. Khảo sát của Paleyes và cộng sự ghi nhận khó khăn ở mọi giai đoạn, từ chuẩn bị dữ liệu đến giám sát sau triển khai \cite{paleyes2022}. Nghiên cứu tại các nhóm phát triển phần mềm lớn cũng nhấn mạnh rằng quản lý và kiểm tra dữ liệu khó hơn so với quản lý mã nguồn thông thường \cite{amershi2019,polyzotis2017}.
+
+Để giải quyết các vấn đề này, Kreuzberger và cộng sự tổng hợp các nguyên lý, thành phần và vai trò của một kiến trúc MLOps, trong đó có tự động hóa quy trình, quản lý phiên bản, giám sát và huấn luyện liên tục \cite{kreuzberger2023}. Breck và cộng sự đề xuất một bộ tiêu chí để chấm mức sẵn sàng vận hành, bao gồm kiểm thử dữ liệu, mô hình, hạ tầng và giám sát \cite{breck2017}. Các công trình này cho biết một hệ thống nên có những thành phần nào, nhưng không trả lời mỗi thành phần cải thiện dự báo được bao nhiêu trong một bài toán cụ thể.
+
+\section{Vấn đề còn bỏ ngỏ và hướng tiếp cận}
+Từ các nghiên cứu trên, có thể nhận thấy hai hướng đang tách rời nhau. Các nghiên cứu về nhu cầu máu tập trung vào độ chính xác của mô hình trên dữ liệu đã làm sạch, còn các nghiên cứu về MLOps mô tả kiến trúc và quy trình mà ít khi định lượng lợi ích của từng phần. Người triển khai vì vậy khó quyết định nên tự động hóa đến mức nào.
+
+Khóa luận tiếp cận vấn đề này bằng cách giữ nguyên dữ liệu, bộ đặc trưng và mô hình khởi đầu, sau đó thêm lần lượt từng bước vận hành và đo mức thay đổi. Hệ thống được phát lại qua từng đêm của hai năm, chỉ dùng số liệu có sẵn tại thời điểm dự báo. Ngoài độ chính xác, khóa luận còn đưa lỗi vào số liệu để đo khả năng bảo vệ dự báo, và mở rộng phép so sánh sang các chuỗi có quy luật thay đổi mạnh để tìm điều kiện mà tự động hóa thực sự cần thiết.

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .models import StatsModel, make_model
+from .models import StatsModel, finetuned, make_model
 
 
 def _rolling_predictions(
@@ -28,8 +28,12 @@ def _rolling_predictions(
     exclude_train,
     evaluation_dates=None,
     capture=None,
+    finetune=None,
+    window=None,
 ):
-    """Fit on the expanding history, keeping the evaluation calendar separate from training."""
+    """Fit on the history before each origin, all of it or its last `window` days, apart from the evaluation calendar.
+    `finetune`: after the first fit, a model of trees keeps them and adds this many, learned from the days since the fit before
+    (`finetuned`; ops/policies.py)."""
     if not frame.index.is_unique or not frame.index.is_monotonic_increasing:
         raise ValueError("Backtest dates must be unique and chronological")
     if refit_every_days <= 0:
@@ -57,18 +61,25 @@ def _rolling_predictions(
         dates = evaluation_dates
 
     step = pd.Timedelta(days=refit_every_days)
-    observed = ~frame.index.isin(list(exclude_train))
+    observed, before = ~frame.index.isin(list(exclude_train)), None
     for fold, origin in enumerate(pd.date_range(start, dates[-1], freq=step)):
         block = dates[(dates >= origin) & (dates < origin + step)]
         if block.empty:
             continue
         model = make_model(model_spec)
         keep = frame.index < origin
+        if window:
+            keep &= frame.index >= origin - pd.Timedelta(days=window)
         if not isinstance(model, StatsModel):
             keep &= observed
         if not keep.any():
             raise ValueError(f"No training observations before {origin.date()}")
-        model.fit(frame[keep])
+        tuned = finetuned(before[0], frame[keep & (frame.index >= before[1])], finetune) if finetune and before else None
+        if tuned:
+            model = tuned
+        else:
+            model.fit(frame[keep])
+        before = model, origin
         test = frame.loc[block]
         preds = model.predict(test)
         if capture is not None:
@@ -122,6 +133,8 @@ def rolling_origin_quantiles(
     *,
     evaluation_dates: pd.DatetimeIndex | None = None,
     capture=None,
+    finetune: int | None = None,
+    window: int | None = None,
 ) -> pd.DataFrame:
     """Return quantiles and y_true by date. Explicit dates anchor refits to test_start,
     even across gaps, without removing other observations from subsequent training.
@@ -136,6 +149,8 @@ def rolling_origin_quantiles(
         exclude_train,
         evaluation_dates,
         capture,
+        finetune,
+        window,
     ):
         part = pd.DataFrame(preds, index=test.index, columns=model_spec["quantiles"])
         part["y_true"] = test["y"].to_numpy()

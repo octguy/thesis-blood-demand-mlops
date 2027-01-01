@@ -1,0 +1,22 @@
+case,scenario,outcome,wrong_days,wrong_total,columns,error
+clean,real,correct,0,0,,
+renamed,simulated,refused_clear,,,,KeyError
+missing_D1,simulated,refused_clear,,,,KeyError
+missing_weather,simulated,refused_clear,,,,KeyError
+reordered,simulated,correct,0,0,,
+utf8,simulated,correct,0,0,,
+utf16,simulated,refused_clear,,,,UnicodeDecodeError
+invalid_byte,simulated,refused_clear,,,,UnicodeDecodeError
+iso,simulated,refused_clear,,,,KeyError
+day_first,simulated,refused_clear,,,,KeyError
+weekday,simulated,refused_clear,,,,LaterRow
+month,simulated,refused_clear,,,,ZenodoCalendarError
+year,simulated,refused_clear,,,,ZenodoCalendarError
+duplicate,simulated,refused_clear,,,,LaterRow
+missing_1,simulated,refused_clear,,,,UnknownDays
+missing_7,simulated,refused_clear,,,,MissingWeeks
+cut_row,simulated,refused_clear,,,,UnknownDays
+cut_digit,simulated,refused_clear,,,,UnusualValue
+text_D1,simulated,refused_clear,,,,ValueError
+text_MaxTemp,simulated,refused_clear,,,,ValueError
+swapped_labels,simulated,silent_wrong,902,0,platelet_emergency platelet_regular,

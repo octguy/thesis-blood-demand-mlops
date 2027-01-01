@@ -1,0 +1,74 @@
+\chapter{Cơ sở lý thuyết}\label{ch:lythuyet}
+Chương này trình bày các khái niệm được dùng trong toàn khóa luận, gồm dự báo chuỗi thời gian, các mô hình học máy và cách đánh giá, sau đó là nguyên lý DevOps và MLOps.
+
+\section{Dự báo chuỗi thời gian}
+\subsection{Thành phần của chuỗi và tính dừng}\label{sec:tinhdung}
+Chuỗi thời gian là dãy quan sát $y_1,y_2,\dots$ được ghi theo thứ tự thời gian. Một chuỗi nhu cầu hằng ngày thường gồm ba thành phần: mức chung có thể tăng hoặc giảm chậm, phần lặp lại theo chu kỳ như ngày trong tuần, và phần biến động không giải thích được \cite{fpp3}. Các dịp lễ tạo thêm những thay đổi ngắn hạn mà mô hình chỉ học được nếu biết trước lịch.
+
+Một chuỗi được gọi là dừng (theo nghĩa yếu) khi trung bình và phương sai không đổi theo thời gian, đồng thời hiệp phương sai giữa hai quan sát chỉ phụ thuộc vào khoảng cách giữa chúng. Tính dừng quan trọng vì mô hình học từ quá khứ ngầm giả định rằng quy luật cũ còn đúng trong tương lai. Kiểm định Dickey--Fuller mở rộng (ADF) kiểm tra giả thuyết chuỗi có nghiệm đơn vị, tức là biến động tích lũy mà không quay về một mức nào \cite{adf}. Bác bỏ giả thuyết này không có nghĩa là chuỗi không có mùa vụ hoặc mức trung bình không bao giờ đổi. Vì vậy khóa luận kết hợp kiểm định với việc quan sát trực tiếp mức trung bình của chuỗi theo thời gian ở Chương~\ref{ch:dulieu}.
+
+\subsection{Dự báo cho nhiều tầm}\label{sec:nhieutam}
+Gọi $X_t$ là các thông tin đã biết trước khi ngày $t$ bắt đầu. Dự báo một ngày là ước lượng $y_t$ từ $X_t$. Với nhu cầu của một tuần hoặc một tháng, đại lượng cần dự báo là tổng của $h$ ngày kể từ ngày $t$:
+\begin{equation}
+S_{t,h}=\sum_{j=0}^{h-1}y_{t+j},\qquad h\in\{7,30\}.\label{eq:tong}
+\end{equation}
+Có hai cách để dự báo $S_{t,h}$. Cách thứ nhất dự báo từng ngày rồi cộng lại, cách thứ hai xây dựng một mô hình riêng cho tổng $\hat S_{t,h}=f_h(X_t)$. Tổng trong 30 ngày liên tiếp không trùng với nhu cầu của một tháng dương lịch. Ngoài ra, phân vị của tổng nhìn chung không bằng tổng các phân vị theo ngày, kể cả khi nhu cầu của các ngày độc lập với nhau, nên không thể cộng cận trên của từng ngày để có cận trên của tuần.
+
+\subsection{Dự báo phân vị và độ đo đánh giá}\label{sec:pinball}
+Người lập kế hoạch cần biết cả mức nhu cầu thường gặp lẫn mức có thể xảy ra trong ngày bất lợi. Vì vậy hệ thống dự báo ba phân vị 0.1, 0.5 và 0.9 thay cho một con số. Phân vị mức $\tau$ là giá trị nhỏ nhất mà xác suất nhu cầu không vượt quá nó đạt ít nhất $\tau$; hai phân vị 0.1 và 0.9 tạo thành khoảng dự báo 80\%. Chất lượng của dự báo phân vị được đo bằng hàm mất mát pinball \cite{koenker1978}:
+\begin{equation}
+L_\tau(y,\hat q_\tau)=\max\bigl(\tau(y-\hat q_\tau),\,(\tau-1)(y-\hat q_\tau)\bigr),\qquad
+\bar L_t=\tfrac13\sum_{\tau\in\{0.1,\,0.5,\,0.9\}}L_\tau(y_t,\hat q_{\tau,t}).\label{eq:pinball}
+\end{equation}
+Lấy ví dụ nhu cầu thực là 80 túi và phân vị 0.9 được dự báo là 70 túi. Mức phạt là $0.9\times10=9$ túi. Nếu phân vị đó được dự báo là 90 túi, mức phạt chỉ là $0.1\times10=1$ túi. Như vậy cận trên bị phạt nặng hơn khi dự báo thấp hơn thực tế. Điểm $\bar L_t$ có cùng đơn vị với nhu cầu, càng thấp càng tốt, và đạt kỳ vọng tốt nhất khi người dự báo báo đúng phân vị \cite{gneiting2007}.
+
+Bên cạnh pinball, khóa luận dùng thêm ba độ đo. Sai số tuyệt đối trung bình (MAE) là trung bình của $|y_t-\hat q_{0.5,t}|$. Độ phủ là tỷ lệ ngày có nhu cầu thực nằm trong khoảng dự báo, với mục tiêu 80\%. Độ rộng trung bình của khoảng cho biết cái giá phải trả để đạt độ phủ đó, bởi một khoảng rất rộng luôn dễ đạt độ phủ cao nhưng ít hữu ích. Các phân vị được ước lượng riêng có thể cắt nhau, nên hệ thống sắp xếp lại ba giá trị của mỗi ngày; cách này đã được chứng minh là không làm ước lượng xa phân vị thật hơn \cite{chernozhukov2010}.
+
+\section{Các mô hình học máy}\label{sec:mohinh}
+\subsection{Mô hình tuyến tính có điều chuẩn}
+Mô hình khởi đầu của hệ thống là hồi quy phân vị tuyến tính. Với mỗi mức $\tau$, mô hình tìm bộ hệ số làm pinball trung bình trên dữ liệu học nhỏ nhất, cộng với một mức phạt lên độ lớn của hệ số:
+\begin{equation}
+(\hat\beta_{0},\hat\beta)=\arg\min_{\beta_0,\,\beta}\ \frac1n\sum_{i=1}^{n}L_\tau\bigl(d_i,\,\beta_0+x_i^\top\beta\bigr)+\alpha\lVert\beta\rVert_1 .\label{eq:qr}
+\end{equation}
+Trong đó $x_i$ là vectơ đặc trưng của ngày $i$, $d_i$ là đại lượng cần dự báo và $\alpha$ là mức phạt. Mức phạt này thu nhỏ hệ số và có thể đưa một số hệ số về đúng 0. Ba phân vị có ba bộ hệ số riêng nên độ rộng của khoảng dự báo thay đổi theo từng ngày. Ridge, Lasso và ElasticNet cũng là mô hình tuyến tính nhưng ước lượng giá trị trung bình, khác nhau ở cách phạt: Ridge phạt bình phương hệ số \cite{hoerl1970}, Lasso phạt giá trị tuyệt đối, còn ElasticNet kết hợp cả hai \cite{sklinear}. Với ba mô hình này, khoảng dự báo được tạo bằng cách cộng các phân vị của sai số trong quá khứ vào giá trị dự báo.
+
+\subsection{Cây quyết định tăng cường gradient}
+HistGBDT, LightGBM và XGBoost xây dựng lần lượt nhiều cây quyết định nhỏ, trong đó mỗi cây mới được học để sửa phần sai còn lại của các cây trước \cite{skensemble}. Ba thư viện khác nhau chủ yếu ở cách tìm điểm chia và thứ tự phát triển nhánh: LightGBM ưu tiên tách nút lá có mức giảm sai số lớn nhất \cite{lightgbm}, còn XGBoost bổ sung mức phạt lên độ phức tạp của cây vào hàm mục tiêu \cite{xgboost}. Các mô hình này biểu diễn được quan hệ phi tuyến và tương tác giữa các đặc trưng, nhưng dự báo của cây là hằng số trên từng vùng nên khó ngoại suy một xu hướng tăng ra ngoài vùng đã học \cite{sktree}. Hạn chế này là một lý do để hệ thống dự báo phần chênh lệch so với mức nền (trung bình nhu cầu của 90 ngày trước đó) thay vì dự báo trực tiếp nhu cầu (Mục~\ref{sec:mucnen}).
+
+\subsection{Đánh đổi giữa độ chệch và phương sai}
+Sai số của một mô hình trên dữ liệu mới đến từ hai nguồn trái ngược nhau. Mô hình quá đơn giản bỏ sót quy luật nên có độ chệch lớn, còn mô hình quá linh hoạt học cả nhiễu nên dự báo thay đổi nhiều theo tập huấn luyện, tức có phương sai lớn \cite{esl}. Với sai số bình phương, kỳ vọng sai số có thể tách thành bình phương độ chệch, phương sai và nhiễu không thể giảm. Đánh đổi này có hai hệ quả đối với khóa luận. Thứ nhất, với khoảng 700 đến 1\,400 ngày dữ liệu, một mô hình phức tạp chưa chắc tốt hơn mô hình tuyến tính có điều chuẩn. Thứ hai, rút ngắn cửa sổ huấn luyện giúp mô hình bám sát giai đoạn gần đây nhưng cũng làm tăng phương sai do ít mẫu hơn. Cả hai điều này đều được kiểm tra bằng thực nghiệm ở Chương~\ref{ch:ketqua}.
+
+\section{Đánh giá mô hình trên chuỗi thời gian}\label{sec:danhgia}
+\subsection{Đánh giá cuốn chiếu và rò rỉ dữ liệu}
+Kiểm định chéo K phần chia dữ liệu ngẫu nhiên, do đó một ngày trong tương lai có thể nằm trong tập huấn luyện khi mô hình dự báo một ngày trong quá khứ. Cách chia này chỉ hợp lệ trong một số trường hợp, chẳng hạn mô hình tự hồi quy thuần có sai số không tương quan \cite{bergmeir2018}. Khóa luận sử dụng đánh giá cuốn chiếu (walk-forward), trong đó mốc dự báo tiến dần theo thời gian và tại mỗi mốc chỉ dùng dữ liệu đã có trước đó \cite{fpp3,tashman2000}. Tập huấn luyện có thể mở rộng dần, tức giữ toàn bộ lịch sử, hoặc trượt, tức chỉ giữ một số ngày gần nhất.
+
+Rò rỉ dữ liệu theo thời gian xảy ra khi thông tin chỉ có sau thời điểm dự báo lọt vào quá trình huấn luyện hoặc tính đặc trưng \cite{skpitfall}. Trong bài toán này có ba con đường rò rỉ thường gặp: chia dữ liệu ngẫu nhiên, chuẩn hóa đặc trưng bằng trung bình của toàn bộ chuỗi, và tính trung bình trượt có chứa chính ngày cần dự báo. Các quy tắc ngăn chặn từng con đường được trình bày ở Mục~\ref{sec:ronri}.
+
+\subsection{Khoảng tin cậy và hiệu chỉnh nhiều phép so}\label{sec:bootstrap}
+Khi so hai phương án trên cùng các ngày, khóa luận xét chênh lệch điểm từng ngày và ước lượng độ bất định của giá trị trung bình bằng phương pháp lấy mẫu lại theo khối \cite{kunsch1989}. Các ngày liền nhau có thể phụ thuộc nhau nên được rút theo từng khối \so{nc/khoi} ngày liên tiếp thay vì từng ngày riêng lẻ. Quá trình này lặp lại \so{nc/mau} lần, và hai phân vị 2.5\% và 97.5\% của các trung bình thu được tạo thành khoảng tin cậy 95\%. Kết quả với khối 7 và 28 ngày được dùng để kiểm tra độ nhạy. Đây là các khoảng gần đúng: trong mô phỏng của khóa luận với 365 ngày, khoảng này chứa giá trị thật trong 92--94\% số lần.
+
+Khi thực hiện nhiều phép so cùng lúc, khả năng có ít nhất một kết quả dương tính do ngẫu nhiên sẽ tăng lên. Phương pháp Holm khắc phục điều này bằng cách xếp các giá trị $p$ từ nhỏ đến lớn, nhân giá trị nhỏ nhất với số phép so, giá trị tiếp theo với số phép so trừ một, và cứ thế tiếp tục; mỗi kết quả không được nhỏ hơn kết quả đứng trước và không vượt quá 1 \cite{holm}. \textbf{Quy ước diễn đạt:} khóa luận chỉ viết một phương án tốt hơn \emph{rõ} khi khoảng tin cậy 95\% không chứa 0 và, với một nhóm phép so, giá trị $p$ sau hiệu chỉnh Holm nhỏ hơn 0.05. Nếu không đạt đủ điều kiện, khóa luận viết \emph{chưa đủ bằng chứng} hoặc \emph{chưa phân biệt được}. Cách viết này không có nghĩa hai phương án bằng nhau.
+
+\subsection{Hiệu chỉnh khoảng dự báo}\label{sec:cqr}
+Khoảng dự báo do mô hình đưa ra có thể hẹp hơn hoặc rộng hơn mức cần thiết. Hồi quy phân vị có hiệu chỉnh conformal (CQR) sửa điều này bằng sai lệch của những ngày gần nhất \cite{romano2019}. Với cận dưới $l_i$ và cận trên $u_i$ của ngày $i$, điểm sai lệch là $s_i=\max(l_i-y_i,\ y_i-u_i)$, dương khi nhu cầu thực nằm ngoài khoảng và âm khi nằm hẳn bên trong. Gọi $q$ là giá trị nhỏ thứ $\lceil(n+1)\times0.8\rceil$ trong $n$ điểm gần nhất. Khoảng sau hiệu chỉnh là $[\,l-q,\ u+q\,]$, trong đó cận dưới không nhỏ hơn 0 và trung vị luôn nằm trong khoảng. Lý thuyết bảo đảm độ phủ khi các ngày có thể hoán đổi cho nhau, một điều kiện mà chuỗi thời gian nhìn chung không thỏa mãn \cite{barber2023}. Vì vậy hệ thống tính lại $q$ mỗi đêm trên \so{nc/chinh} ngày gần nhất, và độ phủ được xem là kết quả đo chứ không phải một bảo đảm.
+
+\section{DevOps và MLOps}\label{sec:mlops}
+\subsection{Tích hợp và triển khai liên tục}
+DevOps là tập hợp các thực hành nhằm rút ngắn khoảng cách giữa phát triển và vận hành phần mềm. Tích hợp liên tục (CI) tự động chạy kiểm thử cho mỗi thay đổi mã nguồn, còn triển khai liên tục (CD) đưa phiên bản đã đạt kiểm thử lên môi trường vận hành theo một quy trình lặp lại được. Phần mềm thường được đóng gói thành ảnh container cùng toàn bộ thư viện cần thiết, nhờ đó phiên bản đã kiểm thử và phiên bản đang chạy là một. Đối với hệ thống học máy, cần phân biệt việc phát hành phần mềm với việc thay mô hình: mã nguồn được chuyển giữa các môi trường, còn mô hình được huấn luyện tại nơi sử dụng \cite{databricks}.
+
+\subsection{Trôi dạt dữ liệu và trôi dạt khái niệm}\label{sec:psi}
+Khi phân phối đặc trưng $P(X)$ thay đổi so với lúc huấn luyện, hệ thống gặp trôi dạt dữ liệu. Khi quan hệ $P(Y\mid X)$ giữa đặc trưng và nhu cầu thay đổi, hệ thống gặp trôi dạt khái niệm (concept drift) \cite{zliobaite2010}. Hai hiện tượng này đòi hỏi cách xử lý khác nhau. Nếu chỉ mức chung của nhu cầu tăng lên, một mô hình nhận mức nền mới mỗi ngày, tức trung bình nhu cầu của giai đoạn gần đây, vẫn có thể dự báo tốt mà không cần học lại. Ngược lại, nếu nhu cầu ngày Chủ nhật vốn thấp nay lại cao, hệ số đã học không còn đúng và mô hình phải được cập nhật.
+
+Chỉ số ổn định phân phối (PSI) đo trôi dạt bằng cách so tỷ lệ quan sát $p_i$ của giai đoạn gần đây với tỷ lệ $r_i$ của giai đoạn tham chiếu trên cùng các khoảng giá trị:
+\begin{equation}
+\mathrm{PSI}=\sum_i (p_i-r_i)\ln\frac{p_i}{r_i}.
+\end{equation}
+Hai ngưỡng thường dùng 0.10 và 0.25 là quy tắc kinh nghiệm, không gắn với xác suất sai lầm \cite{yurdakul2020} và chưa xét đến cỡ mẫu \cite{potgieter2023}. PSI của nhu cầu cũng chỉ cho biết phân phối đã đổi mà không cho biết mô hình có dự báo kém đi hay không. Do đó hệ thống dùng PSI để báo cho người giám sát, không dùng để tự động cập nhật mô hình.
+
+\subsection{Vòng đời mô hình và cơ chế Champion--Challenger}\label{sec:champion}
+Trong cơ chế Champion--Challenger, mô hình đang phục vụ được gọi là Champion. Khi có một ứng viên hứa hẹn, ứng viên đó trở thành Challenger và chạy song song: hằng đêm nó dự báo trên cùng đầu vào thật, nhưng người dùng chỉ thấy kết quả của Champion \cite{sagemakershadow}. Sau một số ngày đủ để so sánh, Challenger chỉ được thay vào nếu có sai số thấp hơn trên cùng những ngày đó. Cách làm này tránh việc thay mô hình chỉ dựa trên điểm số trong quá khứ, đổi lại hệ thống phải chờ có số liệu thực tế mới quyết định được.
+
+Việc cập nhật mô hình có ba mức. \emph{Huấn luyện lại} (refit) giữ nguyên đặc trưng và siêu tham số, chỉ ước lượng lại trọng số từ đầu trên tập dữ liệu mới. \emph{Tinh chỉnh} (fine-tuning) bắt đầu từ mô hình đã có và học tiếp trên dữ liệu mới. \emph{Chọn lại mô hình} xét lại cả loại mô hình, đặc trưng hoặc siêu tham số. Trong khóa luận, cụm từ học lại luôn mang nghĩa thứ nhất.
+
+\subsection{Quản lý phiên bản và khả năng tái lập}
+Một dự báo phụ thuộc đồng thời vào mã nguồn, dữ liệu, cấu hình và mô hình. Muốn làm lại đúng dự báo đó, hệ thống phải lưu phiên bản của cả bốn thành phần. Khóa luận dùng Git cho mã nguồn và cấu hình, DVC cho dữ liệu \cite{dvc}, MLflow cho tham số, chỉ số và các phiên bản mô hình \cite{mlflowtracking,mlflowregistry}. Bí danh như \code{champion} có thể trỏ sang phiên bản khác theo thời gian nên hệ thống luôn lưu kèm mã phiên bản cố định. Ngoài ra, một công cụ điều phối giữ lịch chạy, trạng thái và hỗ trợ chạy lại khi có lỗi \cite{prefectflows}. Việc chạy lại chỉ an toàn khi một lần chạy dở dang không để lại kết quả có thể bị nhầm là dự báo đã phát hành.

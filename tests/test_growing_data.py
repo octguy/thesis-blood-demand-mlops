@@ -115,8 +115,11 @@ def test_nights_fed_day_by_day_equal_the_replay_of_the_whole_file(feed, tmp_path
         drop = {"model_version", "git_head", "git_dirty"}
         a, b = ([{k: v for k, v in r.items() if k not in drop} for r in t[table]] for t in (whole, fed))
         assert a == b, table
-    same = ("forecast_date", "rows_seen", "rows_new", "data_seen_sha256", "imputed", "imputed_value", "features")
+    same = ("forecast_date", "rows_seen", "rows_new", "data_seen_sha256", "imputed", "imputed_value", "features", "outlook")
     assert [[r[k] for k in same] for r in whole_details] == [[r[k] for k in same] for r in fed_details]
+    for row in fed_details:
+        plan = json.loads(row["outlook"])
+        assert plan["first"] == row["forecast_date"] and len(plan["daily"]) == 30
     assert [r["forecast_date"] for r in fed_details if r["imputed"]] == ["2019-01-11"]
 
 

@@ -54,6 +54,8 @@ def test_what_sets_two_designs_apart():
     assert design.differences({**same, "policy": {**same["policy"], "cadence_days": 30}}, ops) == []  # another number is a release, not a design
     before = {"policy": {"schedule_days": 90, "trigger_rules": ["upper_misses"]}, "registered_model": "platelet_total_forecast_prod2019"}
     kind, name = design.differences(before, ops)
+    tuned = {**ops, "policy": {**ops["policy"], "finetune": {"lightgbm": 10}}}
+    assert "fine-tunes no model, the configuration lightgbm" in design.differences(same, tuned)[0]
     assert "one kind of model" in kind and "'pool' with 7 kinds of model (ridge, lasso," in kind and "platelet_total_forecast_prod2019" in name
     fewer = {**same["policy"], "models": {k: v for k, v in ops["policy"]["models"].items() if k != "xgboost"}}
     assert "with 6 kinds" in design.differences({**same, "policy": fewer}, ops)[0]

@@ -59,7 +59,7 @@ def fault_folder(folder, run, day=15, others=tuple(POLICIES[1:])):
                  + [{"goal": "Cả bảng", "policy": "all", "hits": 0, "of": 2, "result": "failed"}]).to_csv(folder / "criteria.csv", index=False)
     pd.DataFrame([{"policy": p, "check": "system", "fault": f, "fault_day": "2030-02-15", "blocked": False, "not_injected": None, "real_demand_of_missed": 4.0, "next_day_forecast": "wrong"}
                   for p in others for f in ("one zero too many", "outage")]).to_csv(folder / "cases.csv", index=False)
-    pd.DataFrame(columns=["policy", "night"]).to_csv(folder / "false_stops.csv", index=False)
+    pd.DataFrame(columns=["policy", "night", "day", "why"]).to_csv(folder / "false_stops.csv", index=False)
     pd.DataFrame([{"nights": 365, "night_seconds": 1.0}]).to_csv(folder / "script_time.csv", index=False)
     return folder
 
@@ -95,7 +95,7 @@ def test_the_verdict_is_that_of_the_study(tmp_path):
     done = run_tool(out, run)
     assert done.returncode == 0, done.stderr
     rows = {line[:10]: line for line in (out / "vh2030-chenh-lech.tex").read_text(encoding="utf-8").splitlines()}
-    assert "chưa phân biệt" in rows["C so với A"] and "không có khác biệt nào xảy ra" in rows["C so với B"]
+    assert "chưa phân biệt được" in rows["C so với A"] and "không có khác biệt nào xảy ra" in rows["C so với B"]
     assert "Trung bình 7 ngày cộng sai số quá khứ" in (out / "vh2030-chinh-sach.tex").read_text(encoding="utf-8")
 
 
@@ -160,12 +160,15 @@ def test_incomplete_evidence_is_refused(tmp_path, broken):
 def test_the_five_policies_stand_in_every_table(tmp_path):
     run = policy_folder(tmp_path / "run", 2030)
     out, faults = tmp_path / "out", fault_folder(tmp_path / "faults", run)
+    (faults / "false_stops.csv").write_text("policy,night,day,why\nB,2030-03-02,2030-03-01,real gap\nC,2030-03-02,2030-03-01,real gap\n")
     done = run_tool(out, run, faults)
     assert done.returncode == 0, done.stderr
     for name in ("chinh-sach", "hoat-dong", "chenh-lech", "loi-bang", "loi-ket-luan", "loi-tieu-chi"):
         text = (out / f"vh2030-{name}.tex").read_text(encoding="utf-8")
         assert all(p in text for p in ("S1", "S2")), name
     assert "S2 so với S1" in (out / "vh2030-chenh-lech.tex").read_text(encoding="utf-8")
+    numbers = (out / "vh2030-loi-so-lieu.tex").read_text(encoding="utf-8")
+    assert r"bao-nham\endcsname{0}" in numbers and r"thieu-that\endcsname{1}" in numbers
 
 
 def test_a_declared_comparison_that_is_gone_is_refused(tmp_path):
@@ -205,5 +208,51 @@ def test_the_table_of_the_engineers(tmp_path, broken):
     text = (out / "vh2030-ky-su-bang.tex").read_text(encoding="utf-8")
     assert "\\textbf{kém hơn} $-1.500$ $[-2.500;\\,-0.500]$" in text and "độ phủ (\\%) 81.2" in text and "Trả lời muộn: thiếu ngày" in text
     assert "S1 & S2 & B & C" in (out / "vh2030-ky-su-tung-bac.tex").read_text(encoding="utf-8")
+    compact = (out / "vh2030-ky-su-tom-tat.tex").read_text(encoding="utf-8")
+    assert "Khía cạnh & B & C" in compact and "kém hơn (1 loại lỗi)" in compact
     assert "kém hơn 5\\%" in (out / "vh2030-ky-su-so-lieu.tex").read_text(encoding="utf-8")
     assert run_tool(out, run, faults).returncode == 0 and not list(out.glob("vh2030-ky-su-*"))
+
+
+def test_sealed_summary_accepts_omitted_nested_files_only(tmp_path):
+    run = policy_folder(tmp_path / "run", 2030)
+    nested = run / "runs" / "record.json"
+    nested.parent.mkdir()
+    nested.write_text("{}")
+    faults = fault_folder(tmp_path / "faults", run)
+    for folder in (run, faults):
+        seal = {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in sorted(folder.rglob("*")) if p.is_file()}
+        (folder / "seal.json").write_text(json.dumps(seal))
+    nested.unlink()
+    out = tmp_path / "out"
+    assert run_tool(out, run, faults).returncode == 2
+    done = run_tool(out, run, faults, "--sealed-summary")
+    assert done.returncode == 0, done.stderr
+    for path in (run / "events.csv", faults / "criteria.csv"):
+        original = path.read_bytes()
+        path.write_bytes(original + b"\n")
+        done = run_tool(out, run, faults, "--sealed-summary")
+        assert done.returncode == 2 and "disagrees with the seal" in done.stderr
+        path.unlink()
+        assert run_tool(out, run, faults, "--sealed-summary").returncode == 2
+        path.write_bytes(original)
+
+
+def test_locked_2018_fault_labels_and_macros_use_the_locked_prefix(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    from report_locked_metrics import locked_2018
+
+    run = policy_folder(tmp_path / "R2018_paid", 2018)
+    fault = fault_folder(tmp_path / "R2018_paid_F15", run)
+    for folder in (run, fault):
+        seal = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir())}
+        (folder / "seal.json").write_text(json.dumps(seal))
+
+    policy, result = locked_2018(tmp_path, {"alert_level": 7})
+    result.macros()
+    assert policy.prefix == "vh2018-chot"
+    for stem in ("bang", "ket-luan", "kiem-tra", "tieu-chi"):
+        name = f"vh2018-chot-loi-{stem}"
+        assert f"\\label{{tab:{name}}}" in result.made[f"{name}.tex"]
+    assert "so@vh2018-chot-loi/S2/sai\\endcsname" in result.made["vh2018-chot-loi-so-lieu.tex"]

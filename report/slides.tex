@@ -2,8 +2,7 @@
 \documentclass[aspectratio=169,11pt]{beamer}
 \usepackage{fontspec}
 \setsansfont{Liberation Sans}
-\usepackage{booktabs,tikz,pgfplots}
-\pgfplotsset{compat=1.17}
+\usepackage{booktabs,tikz}
 \usetikzlibrary{arrows.meta,positioning}
 \graphicspath{{figures/}}
 \definecolor{ink}{HTML}{1F2937}\definecolor{do}{HTML}{B4232C}\definecolor{lam}{HTML}{1F5FA8}\definecolor{xam}{HTML}{6B7280}
@@ -15,207 +14,345 @@
 \setbeamersize{text margin left=.8cm,text margin right=.8cm}
 \newcommand{\nguonslide}{}
 \newcommand{\nguon}[1]{\gdef\nguonslide{Nguồn: #1}}
-\newcommand{\todo}[1]{{\color{do}\textbf{[TODO]} #1}}
-
-% \cho chỉ hiện khi thiếu tệp số liệu sinh từ gói kết quả.
-\definecolor{cho}{HTML}{1D4ED8}
-\newcommand{\cho}[1]{{\color{cho}\textbf{[CHỜ KẾT QUẢ]} #1}}
+\newcommand{\hoidap}[1]{\gdef\nguonslide{\textbf{Hỏi đáp}\qquad Nguồn: #1}}
 
 \newcommand{\kq}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
-\InputIfFileExists{generated/so-lieu}{}{}
-% \coso{2019}{câu có số}{chỗ chờ}: dùng câu có số khi đã sinh số liệu của năm đó.
-\makeatletter\newcommand{\coso}[1]{\ifcsname so@#1/seal\endcsname\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}\makeatother
-\newcommand{\so}[2]{{\color{lam}\fontsize{26}{28}\selectfont\bfseries #1}\par{\small #2}\par}
+\input{generated/vh2018-chot-so-lieu}
+\input{generated/vh2018-chot-loi-so-lieu}
+\input{generated/vh2019-so-lieu}
+\input{generated/vh2019-loi-so-lieu}
+\newcommand{\so}[2]{{\color{lam}\fontsize{21}{24}\selectfont\bfseries #1}\par{\small #2}\par}
 \newcommand{\anh}[2][]{\fcolorbox{black!15}{white}{\includegraphics[#1]{#2}}}
+\renewcommand{\arraystretch}{1.3}
 \begin{document}
 
 \begin{frame}[plain]
-\vspace{1.3cm}{\fontsize{30}{34}\selectfont\bfseries Bloodcast}\par\vspace{.3cm}
-{\Large Hệ thống MLOps dự báo nhu cầu tiểu cầu\\cho ngày kế tiếp}\par\vspace{1.2cm}
-\todo{tên đề tài chính thức}\par\vspace{.15cm}
-\todo{sinh viên, MSSV, giảng viên hướng dẫn, ngày trình bày}
+\begin{minipage}{\textwidth}
+{\fontsize{30}{34}\selectfont\bfseries Bloodcast}\par\vspace{.3cm}
+{\Large Hệ thống MLOps dự báo nhu cầu tiểu cầu\\cho 1, 7 và 30 ngày tới}\par\vspace{1.2cm}
+{\large\color{lam}MLOps giúp gì khi đã có mô hình dự báo?}
+\end{minipage}
 \end{frame}
 
-\begin{frame}{Dự báo là một phần nhỏ của bài toán}\nguon{Motamedi và cộng sự 2024, 2025; Turkulainen và cộng sự 2022}
-\begin{itemize}\setlength{\itemsep}{9pt}
-\item Tiểu cầu đắt, hạn dùng ngắn, mức sử dụng biến động mạnh.
-\item Không có phương pháp dự báo nào tốt ở mọi nơi, và kết quả tốt trước đây không bảo đảm cho sau này.
-\item Cần theo dõi dự báo mỗi ngày, và kiểm soát việc thay mô hình.
-\end{itemize}\vspace{.5cm}
-\textbf{Phạm vi:} dự báo nhu cầu để nhân viên tham khảo. Hệ thống không đặt hàng.\par\vspace{.25cm}
-{\small Phần học máy và vòng đời mô hình: \todo{họ tên}. Hạ tầng: \todo{họ tên thành viên phụ trách}.}
+\begin{frame}{Ngày mai cần bao nhiêu túi tiểu cầu?}\nguon{Liang và cộng sự, Zenodo 14651033. Giao thức so sánh v2 và giao thức 2019 v2.}
+Từ dữ liệu công khai trên Zenodo, nhóm cộng nhu cầu cấp cứu và nhu cầu thường.\par\vspace{.5cm}
+\centering
+\begin{tikzpicture}[every node/.style={align=center,minimum height=1.8cm}]
+\node[fill=lam!8,text width=2.6cm](a){\textbf{2016}\\Học ban đầu};
+\node[fill=lam!15,text width=5.5cm,right=2pt of a](b){\textbf{2017--2018}\\Chọn mô hình và cách vận hành};
+\node[fill=do!8,text width=4.6cm,right=2pt of b]{\textbf{2019}\\Phát lại theo giao thức đã khóa};
+\end{tikzpicture}\par\vspace{.5cm}\raggedright
+Nhóm đã xem năm 2019 trước khi khóa giao thức. Năm này có 364 ngày đủ số liệu.\par\vspace{.45cm}
+{\large\color{lam}\bfseries Kiểm tra mỗi tối giúp chặn lỗi. Học lại có giúp dự báo sát hơn?}
 \end{frame}
 
-\begin{frame}{Trang dự báo trong lượt phát lại với Ridge}\nguon{ảnh chụp sau đêm cuối của lần chạy 2019, 23/12/2026}
-\begin{columns}[c,onlytextwidth]\column{.34\textwidth}
-\begin{itemize}\setlength{\itemsep}{7pt}
-\item Trung vị và khoảng 80\%
-\item Dải báo độ tin cậy gần đây
-\item So với tồn kho nhập tay
-\item Sổ đối chiếu 14 ngày
-\end{itemize}\vspace{.3cm}
-{\small Dải đỏ: 19 trên 28 ngày gần nhất nằm trong khoảng.}
-\column{.64\textwidth}\centering\anh[width=.97\linewidth]{web-du-bao}\end{columns}
+\begin{frame}{Khi nào nên cân nhắc vận động hiến máu?}\nguon{Bloodcast, phát lại ngày 12/10/2019. Lượng cung do người trình bày giả định. Hệ thống không gửi lời mời.}
+\begin{columns}[c,onlytextwidth]\column{.39\textwidth}
+\so{68 → 90 túi}{Cùng thứ tuần trước và dự báo ngày mai}\vspace{.42cm}
+\textbf{Nếu có 80 túi dùng kịp,} còn thiếu 10 túi so với trung vị.\par\vspace{.32cm}
+Xác minh tồn kho và lịch nhận trước khi cân nhắc vận động.
+\column{.59\textwidth}\centering\includegraphics[width=.98\linewidth]{web-dieu-phoi}\end{columns}
 \end{frame}
 
-\begin{frame}{Năm vai trò trong bản Docker Compose}\nguon{mã nguồn và cấu hình Docker Compose}
-\centering\vspace{.2cm}\small
-\begin{tabular}{@{}p{3.7cm}p{4.1cm}p{5.6cm}@{}}\toprule
-Vai trò & Giao diện & Việc chính\\\midrule
-Người dùng bệnh viện & Trang web & xem dự báo, đối chiếu\\[3pt]
-Người nhập số liệu & Trang nhập số liệu & nhập, sửa, xác nhận số liệu\\[3pt]
-Người giám sát MLOps & Grafana, chỉ đọc & xem chất lượng, cảnh báo, quyết định\\[3pt]
-Kỹ sư học máy & MLflow Dev và Production & so thí nghiệm, xem hồ sơ mô hình\\[3pt]
-Người bảo trì & Prefect, lệnh \texttt{./demo} & nhật ký, tạm dừng, quay về, kiểm chứng\\\bottomrule
-\end{tabular}\par\vspace{.35cm}\raggedright\normalsize
-SQLite giữ lịch sử chính thức. Giao diện hiển thị không ghi vào lịch sử dự báo.\par\vspace{.15cm}
-Chuyển sang Production bằng mã nguồn và cấu hình, không chuyển mô hình.
+\begin{frame}{Mỗi tối, kiểm tra số liệu trước khi dự báo}\nguon{Bloodcast, quy trình vận hành hằng đêm và nhật ký quyết định.}
+\centering
+\begin{tikzpicture}[node distance=.42cm,b/.style={draw=black!25,rounded corners=2pt,align=center,minimum height=1.55cm,text width=2.7cm,fill=lam!7},>={Latex}]
+\node[b](a){Kiểm tra\\số liệu mới};
+\node[b,right=of a](b){Chấm điểm,\\xét cảnh báo};
+\node[b,right=of b](c){Xét giữ, thay\\hoặc học lại};
+\node[b,right=of c](d){Dự báo mới và\\chỉnh khoảng};
+\draw[->](a)--(b);\draw[->](b)--(c);\draw[->](c)--(d);
+\node[below=.55cm of a,anchor=north,align=center,text=do](stop){\textbf{Dừng để hỏi}\\nếu nghi có lỗi};
+\draw[->,do](a)--(stop);
+\node[align=left,right=1.2cm of stop]{Ghi dự báo, quyết định và căn cứ cùng một lần.\\Sau đó mới đồng bộ sang MLflow.};
+\end{tikzpicture}\par\vspace{.55cm}
+\textbf{Kho lưu lịch sử}\qquad SQLite trên Docker Compose\qquad PostgreSQL trên AWS
 \end{frame}
 
-\begin{frame}{Mỗi đêm là một giao dịch dữ liệu}\nguon{mã nguồn, ops/daily.py}
-\centering\vspace{.3cm}
-\begin{tikzpicture}[node distance=.3cm,b/.style={draw=black!30,rounded corners=2pt,align=center,minimum height=1.7cm,text width=2.05cm,font=\footnotesize,fill=lam!7},>={Latex}]
-\node[b](a){Nhận và kiểm tra số liệu};
-\node[b,right=of a](c){Chấm điểm, hiệu chỉnh, cảnh báo};
-\node[b,right=of c](d){Xét kết quả chạy song song};
-\node[b,right=of d](e){So mô hình nếu cần, xét lịch huấn luyện};
-\node[b,right=of e](f){Phát hành dự báo\\hôm nay};
-\draw[->](a)--(c);\draw[->](c)--(d);\draw[->](d)--(e);\draw[->](e)--(f);
-\end{tikzpicture}\par\vspace{.7cm}\raggedright
-\begin{itemize}\setlength{\itemsep}{6pt}
-\item Thiếu số hay số khác thường thì dừng, hỏi lại rồi chạy tiếp.
-\item Đêm bị lỡ được chạy bù theo đúng thứ tự.
-\item Vai trò phiên bản và bản ghi MLflow được đồng bộ sau khi SQLite đã ghi xong.
-\end{itemize}
+\begin{frame}{Năm cách vận hành dự báo một ngày}\nguon{Bloodcast, giao thức 2019 v2 và nghiên cứu ngưỡng. Dấu tích chỉ chức năng được bật.}
+Cùng dữ liệu, ngày dự báo và mô hình hồi quy phân vị tuyến tính ban đầu.\par\vspace{.35cm}
+\centering
+\newcommand{\bat}{{\color{lam}\large$\checkmark$}}
+\newcommand{\tat}{{\color{xam}--}}
+\setlength{\tabcolsep}{9pt}
+\begin{tabular}{@{}lcccc@{}}\toprule
+\textbf{Cách vận hành} & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Học lại mỗi\\90 ngày} & \shortstack{So và thay\\mô hình}\\\midrule
+ML, kiểm tra tuần (A) & \tat & \tat & \tat & \tat\\
+\textbf{\color{lam}Kiểm tra mỗi tối (S1)} & \bat & \tat & \tat & \tat\\
+Chỉnh khoảng (S2) & \bat & \bat & \tat & \tat\\
+Học lại (B) & \bat & \bat & \bat & \tat\\
+Đầy đủ (C) & \bat & \bat & \bat & \bat\\\bottomrule
+\end{tabular}\par\vspace{.35cm}
+\raggedright
+Mốc ML học một lần. Nhóm giả định có người kiểm tra mỗi thứ Hai.\par
+\textbf{\color{lam}Kiểm tra mỗi tối} giúp phát hiện lỗi trước khi phát dự báo.
 \end{frame}
 
-\begin{frame}{Cách C trong cấu hình Production}\nguon{configs/public/ops\_zenodo\_prod2019.yaml và ops/policies.py, 27/12/2026}
-\centering\vspace{.1cm}
-\begin{tikzpicture}[node distance=.4cm,b/.style={draw=black!30,rounded corners=2pt,align=center,minimum height=1.45cm,text width=3cm,font=\footnotesize},>={Latex}]
-\node[b](a){Vượt cận trên\\ít nhất 7 trong\\28 ngày};
-\node[b,right=of a,fill=lam!10](g){\textbf{So 7 mô hình}\\trên 28 ngày\\có số thật};
-\node[b,right=of g,fill=lam!10](s){\textbf{Chạy song song}\\28 ngày nếu có\\ứng viên tốt hơn};
-\node[b,right=of s,fill=green!12](p){\textbf{Thay mô hình}\\nếu pinball\\vẫn thấp hơn};
-\draw[->](a)--(g);\draw[->](g)--(s);\draw[->](s)--(p);
-\end{tikzpicture}\par\vspace{.55cm}\raggedright
-\textbf{Khởi đầu bằng hồi quy phân vị tuyến tính.}
-\begin{itemize}\setlength{\itemsep}{4pt}
-\item Hai lần so cách nhau ít nhất 28 ngày có số thật. Hòa thì giữ mô hình cũ.
-\item Mỗi 90 ngày huấn luyện lại theo lịch. Giữ bản cũ nếu độ lệch trung bình trên 28 ngày vượt ngưỡng khoảng 2,6 túi.
-\item Các cảnh báo khác, kể cả PSI, chỉ báo cho người giám sát.
-\end{itemize}
+\begin{frame}{Bật đủ chức năng có giúp dự báo sát hơn?}\nguon{Dự báo ngày kế tiếp, 2018 và 2019 v2. Khoảng tin cậy 95\%, khối 14 ngày.}
+\begin{columns}[c,onlytextwidth]
+\column{.49\textwidth}\centering
+Pinball khi không thêm lỗi (túi)\par\vspace{.2cm}
+\large
+\begin{tabular}{@{}lrr@{}}\toprule
+Cách & 2018 & 2019\\\midrule
+Mỗi tuần & \kq{vh2018-chot/A/pinball} & \kq{vh2019/A/pinball}\\
+Mỗi tối & \kq{vh2018-chot/S1/pinball} & \kq{vh2019/S1/pinball}\\
+Chỉnh khoảng & \kq{vh2018-chot/S2/pinball} & \kq{vh2019/S2/pinball}\\
+Học lại & \kq{vh2018-chot/B/pinball} & \kq{vh2019/B/pinball}\\
+Đầy đủ & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\\bottomrule
+\end{tabular}
+\column{.46\textwidth}
+\textbf{Mức giảm so với kiểm tra mỗi tuần khi bật đủ chức năng}\par\vspace{.3cm}
+2018\quad \kq{vh2018-chot/C-A/dau}\quad \kq{vh2018-chot/C-A/khoang}\par\vspace{.2cm}
+2019\quad \kq{vh2019/C-A/dau}\quad \kq{vh2019/C-A/khoang}\par\vspace{.4cm}
+\textbf{\color{lam}Cả hai khoảng đều chứa 0.}
+\end{columns}\vspace{.45cm}
+Pinball càng thấp càng tốt. \textbf{Chưa thấy bản đầy đủ dự báo sát hơn.}
 \end{frame}
 
-\begin{frame}{2018 để phát triển, 2019 để phát lại}\nguon{Zenodo 14651033, tổng cấp cứu và thường; Liang và cộng sự 2026}
-\centering\vspace{.2cm}
-\begin{tikzpicture}[every node/.style={align=center}]
-\fill[lam!15] (0,0) rectangle (7.6,1.5);\fill[do!10] (7.6,0) rectangle (13,1.5);
-\draw[very thick,ink] (7.6,-.3)--(7.6,1.8);
-\node at (3.8,.75){\textbf{Phát triển đến hết 31/12/2018}\\\small chọn biến, mô hình và thông số};
-\node at (10.3,.75){\textbf{Production, năm 2019}\\\small phát lại theo giao thức cố định};
-\end{tikzpicture}\par\vspace{.6cm}\raggedright
-\begin{itemize}\setlength{\itemsep}{6pt}
-\item Năm 2019 \textbf{không phải} tập kiểm tra chưa từng thấy. Một backtest và một lượt phát lại với chính sách cũ đã được xem ngày 06/12/2026.
-\item Dữ liệu là của một bệnh viện ở Nam Ninh, Trung Quốc, không phải bệnh viện của đề tài.
-\item Nhóm chọn C để trình diễn sau khi biết kết quả năm 2019. Chưa có bằng chứng C dự báo tốt hơn các cách đơn giản hơn. Đến 27/12/2026, bản trên AWS chưa chuyển sang C.
-\end{itemize}
+\begin{frame}{Hiệu chỉnh đưa độ phủ gần mục tiêu 80\% hơn}\nguon{Phát lại 2019 v2, 364 ngày có số thật. Quy tắc chọn chức năng trên 2017--2018.}
+\centering
+Năm 2019, cùng kiểm tra mỗi tối và giữ nguyên mô hình\par\vspace{.45cm}
+{\large\begin{tabular}{@{}lrr@{}}\toprule
+ & Không chỉnh & Có chỉnh\\\midrule
+Độ phủ & \kq{vh2019/S1/phu}\% & \textbf{\color{lam}\kq{vh2019/S2/phu}\%}\\
+Số ngày vượt cận trên & \kq{vh2019/S1/tren} & \kq{vh2019/S2/tren}\\
+Độ rộng trung bình (túi) & \kq{vh2019/S1/rong} & \kq{vh2019/S2/rong}\\\bottomrule
+\end{tabular}}\par\vspace{.55cm}\raggedright
+\textbf{Khoảng rộng thêm gần 9 túi.} Trung vị giữ nguyên.\par\vspace{.15cm}
+Khi gộp 2017 và 2018, chỉnh khoảng làm pinball tăng rõ.
 \end{frame}
 
-\begin{frame}{Kết quả 2018 trái với lựa chọn ban đầu}\nguon{MLflow, zenodo-2018-selection, trước hiệu chỉnh}
-\begin{columns}[c,onlytextwidth]\column{.6\textwidth}
-\begin{tikzpicture}\begin{axis}[xbar,scale only axis,width=4.6cm,height=5cm,xmin=0,xmax=5.8,clip=false,bar width=7pt,
- axis x line=none,axis y line*=left,tickwidth=0pt,y dir=reverse,ytick={0,...,8},
- yticklabels={Ridge,ElasticNet,Phân vị tuyến tính,Lasso,TB 7 ngày (cơ sở),HistGBDT,XGBoost,LightGBM,TB theo thứ (cơ sở)},
- yticklabel style={font=\footnotesize},nodes near coords,nodes near coords style={font=\footnotesize,/pgf/number format/.cd,fixed,fixed zerofill,precision=3},enlarge y limits=.07,bar shift=0pt]
-\addplot[fill=lam,draw=none] coordinates{(3.976,0)(3.987,1)(3.990,2)(3.991,3)};
-\addplot[fill=black!35,draw=none] coordinates{(4.228,4)(4.648,8)};
-\addplot[fill=lam!40,draw=none] coordinates{(4.256,5)(4.261,6)(4.273,7)};
-\end{axis}\end{tikzpicture}
-\column{.37\textwidth}{\small Pinball, thấp hơn là tốt hơn}\par\vspace{.3cm}
-Hệ thống bắt đầu bằng gradient boosting, một lựa chọn chủ quan.\par\vspace{.3cm}
-Mô hình tuyến tính tốt hơn mô hình cây. \textbf{Bốn mô hình tuyến tính gần như ngang nhau.}\par\vspace{.3cm}
-Lần đó nhóm chọn Ridge kèm phân vị phần dư, hai biến, không có thời tiết.
-\end{columns}
+\begin{frame}{Kiểm tra mỗi tối vẫn bỏ sót lỗi}\nguon{Tiểu cầu năm 2019. Hai phép thử dùng mô hình và bộ lỗi khác nhau. Phép thử Huber giả định người rà soát tìm đủ lỗi còn lại.}
+\begin{columns}[t,onlytextwidth]
+\column{.46\textwidth}
+\textbf{Năm loại lỗi, 60 lần thử}\par\vspace{.38cm}
+\so{\kq{vh2019-loi/S1/sai} dự báo lệch}{khi người trực sửa ngay trong tối}\vspace{.32cm}
+Rà soát mỗi tuần có \kq{vh2019-loi/A/weekly/sai} dự báo lệch so với lượt không lỗi.
+\column{.48\textwidth}
+\textbf{Thử riêng với Huber cố định}\par\vspace{.38cm}
+\so{35/48 lỗi}{được phát hiện tự động}\vspace{.32cm}
+Mọi lần nhập cao hơn thực tế 30\% đều lọt qua.
+\end{columns}\par\vspace{.55cm}
+\textbf{Giữ lịch rà soát thứ Hai để tìm lỗi chưa được báo.}
 \end{frame}
 
-\begin{frame}{Tháng 12/2018 cho thấy giới hạn của huấn luyện lại}\nguon{hai lượt phát lại chính sách trên năm 2018; không phải kết quả diễn tập}
-Nhu cầu trung bình tăng từ 70.6 lên 87.8 đơn vị mỗi ngày.\par\vspace{.35cm}
-\centering\small
-\begin{tabular}{@{}p{5.6cm}p{3.9cm}p{3.9cm}@{}}\toprule
-28 ngày cuối năm, Adaptive 6 & Gradient boosting (cũ) & Ridge\\\midrule
-Ngày nằm trong khoảng 80\% & 16 trên 28 & \textbf{\color{do}19 trên 28}\\[3pt]
-Ngày vượt cận trên & 11 & 8\\[3pt]
-Cảnh báo mở & 17/12 & 17/12\\[3pt]
-Ứng viên ngày 18/12 & bị cổng chất lượng chặn & qua cổng, còn chạy song song khi hết năm\\\bottomrule
-\end{tabular}\par\vspace{.5cm}\raggedright\normalsize
-Hệ thống phát hiện được suy giảm nhưng không khắc phục kịp.\par\vspace{.15cm}
-{\small Với Ridge, mô hình giữ nguyên từ đầu năm phủ 20 trên 28 ngày: huấn luyện lại không giúp độ phủ trong đoạn này.}
+\begin{frame}{Mức nền tự cập nhật giúp gì cho tiểu cầu?}\nguon{Kiểm tra độ bền sau phân tích chính. Pinball trước chỉnh khoảng, 729 ngày trong 2018--2019.}
+\textbf{Dự báo ngày mai} = trung bình 90 ngày qua + phần dư mô hình dự báo.\par\vspace{.4cm}
+\centering
+\begin{tabular}{@{}lrr@{}}\toprule
+Cách dự báo & Học lại giảm pinball (túi) & Khoảng tin cậy 95\%\\\midrule
+Dự báo trực tiếp nhu cầu & $0.092$ & $[0.039,\,0.152]$\\
+Dự báo phần dư & $-0.007$ & $[-0.026,\,0.005]$\\\bottomrule
+\end{tabular}\par\vspace{.45cm}\raggedright
+\textbf{\color{lam}Dù hệ số giữ nguyên, mức nền vẫn đổi mỗi tối.}\par\vspace{.15cm}
+Với mức nền này, chưa thấy học lại mỗi 90 ngày giúp thêm rõ rệt.\par\vspace{.25cm}
+{\small Nhóm dùng hồi quy phân vị và LightGBM. Hiệu hai mức giảm là 0.100 túi, tính trước khi làm tròn. Chỉ hiệu này còn rõ sau hiệu chỉnh Holm cho sáu phép chính.}
 \end{frame}
 
-\begin{frame}{Năm 2018 chưa cho thấy chính sách thích ứng tốt hơn lịch}\nguon{MLflow, zenodo-2018-policies, 365 ngày; bootstrap khối 14 ngày}
-\centering\small
+\begin{frame}{Khi dự báo phần dư, LSTM gần bản đầy đủ hơn}\nguon{Pinball sau chỉnh khoảng (túi). Chênh lệch tính trước khi làm tròn.}
+\centering
+\begin{columns}[c,onlytextwidth]
+\column{.58\textwidth}
+\begin{tabular}{@{}lrr@{}}\toprule
+Pinball $\downarrow$ & 2018 & 2019\\\midrule
+Đầy đủ & \kq{vh2018-chot/C/pinball} & \kq{vh2019/C/pinball}\\
+LSTM, dự báo thẳng & 4.241 & 5.146\\
+LSTM, phần dư & 3.956 & 4.796\\\midrule
+Chronos-Bolt Small & 3.962 & 4.734\\
+Chronos-Bolt Base & 3.936 & 4.696\\\bottomrule
+\end{tabular}
+\column{.39\textwidth}
+{\color{lam}\bfseries Phép so chính năm 2019}\par\vspace{.2cm}
+LSTM dự báo thẳng có điểm cao hơn bản đầy đủ \textbf{0.375 túi}.\par\vspace{.25cm}
+{\small Bản đầy đủ trừ LSTM, khoảng 95\%\\$[-0.679;\,-0.065]$\\$p$ sau Holm là 0.017.}
+\end{columns}\par\vspace{.55cm}\raggedright
+LSTM dự báo phần dư và Chronos-Bolt đều chưa khác bản đầy đủ rõ rệt.\par\vspace{.12cm}
+{\small Trung bình cùng thứ, ETS và AutoARIMA có điểm cao hơn bản đầy đủ cả hai năm.}
+\end{frame}
+
+\begin{frame}{Với 51 lỗi, hai cách đều cần 155 thao tác}\nguon{Tiểu cầu năm 2019. Kịch bản cho lỗi thiếu ngày, giả định cộng dồn thao tác. Thời gian máy gồm thiết lập, mỗi cách đo một lần.}
+Số thao tác ước tính trong một năm, chưa quy đổi ra giờ làm.\par\vspace{.35cm}
+\centering
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Số lỗi thiếu ngày & 0 & 12 & 51 & 60\\\midrule
+ML, kiểm tra mỗi tuần & 53 & 77 & 155 & 173\\
+MLOps đầy đủ & 2 & \textbf{\color{lam}38} & 155 & \textbf{182}\\\bottomrule
+\end{tabular}\par\vspace{.4cm}\raggedright
+Mỗi lỗi cần 2 thao tác nếu kiểm tra theo tuần. Với MLOps, người phụ trách phải xem, sửa rồi chạy lại.\par\vspace{.25cm}
+\textbf{Phát lại 365 đêm} mất 20.4 giây khi chạy riêng ML, 347.7 giây với MLOps.
+\end{frame}
+
+\begin{frame}{Phần lớn thời gian phục hồi là chờ nhả khóa}\nguon{Ba lần ngắt ngay trước khi ghi trên bản sao PostgreSQL và kho mô phỏng S3. Chưa đo thời gian phục hồi trên AWS.}
+\begin{columns}[t,onlytextwidth]
+\column{.48\textwidth}\centering\so{902.4--908.9 giây}{Từ lúc bắt đầu diễn tập}
+\column{.48\textwidth}\centering\so{16.6--22.1 giây}{Từ lúc người vận hành gọi lại}
+\end{columns}\vspace{.55cm}
+\textbf{Gọi lại ngay không tạo được dự báo.} Sau khi chờ đủ 15 phút từ lúc nhận lượt rồi gọi lại, cả ba dự báo đều khớp.\par\vspace{.4cm}
+Nhóm truy được dữ liệu, mã nguồn và mô hình của mọi đêm với S1, B và C. Mỗi năm, nhóm tính lại hai đêm cho từng cách và đều khớp.
+\end{frame}
+
+\begin{frame}{Dự báo tổng 7 và 30 ngày giúp gì?}\nguon{Phát lại năm 2019. Mốc so dùng trung bình 7 ngày gần nhất cho từng ngày tới. Các kỳ có thể chồng lấn.}
+\centering
+MAE của tổng dự báo tại cùng thời điểm phát hành (túi)\par\vspace{.4cm}
 \begin{tabular}{@{}lrrr@{}}\toprule
-Chính sách với Ridge & Pinball phục vụ & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
-Giữ nguyên mô hình & 4.022 & 79.7 & 52\\
-Theo lịch 90 ngày & 3.984 & 79.2 & 46\\
-Lịch + 4 ngày vượt & 3.971 & 79.2 & 46\\
-Lịch + 6 ngày vượt (Adaptive 6) & 3.976 & 80.0 & 42\\\bottomrule
-\end{tabular}\par\vspace{.35cm}\raggedright\normalsize
-\begin{itemize}\setlength{\itemsep}{3pt}
-\item Adaptive 6 so với lịch (số âm: tốt hơn): $-0.008$, khoảng tin cậy 95\% $[-0.023,\,0.003]$, \textbf{có chứa 0}.
-\item Lịch so với giữ nguyên: $-0.038$, khoảng $[-0.101,\,0.005]$, cũng chứa 0.
-\item Hiệu chỉnh đưa độ phủ từ 76.4\% lên 79.7\%, không giảm pinball.
-\end{itemize}
-{\small\coso{2018}{Diễn tập 2018: \kq{2018/nights} trên \kq{2018/planned} đêm, \kq{2018/failed} lần lỗi và \kq{2018/interrupted} lần bị ngắt đã được chạy lại, kiểm chứng \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{diễn tập 2018: số đêm, lần thử lại, kết luận kiểm chứng}}}
+Kỳ dự báo & Số kỳ & Trung bình 7 ngày & Bloodcast\\\midrule
+7 ngày & 352 & 81.50 & 79.39\\
+30 ngày & 306 & 293.47 & \textbf{\color{lam}264.10}\\\bottomrule
+\end{tabular}\par\vspace{.55cm}\raggedright
+Sai số của từng ngày có thể bù nhau khi tính tổng.\par\vspace{.2cm}
+\textbf{Kỳ 30 ngày giảm khoảng 29 túi, kỳ 7 ngày giảm khoảng 2 túi.}
 \end{frame}
 
-\begin{frame}{Phát lại Production 2019 với Ridge ngày 23/12/2026}\nguon{\coso{2019}{gói 2019, mã băm \kq{2019/seal}}{sẽ sinh từ gói kết quả đã kiểm chứng}}
-\vspace{.1cm}
-\coso{2019}{{\centering\small\begin{tabular}{@{}lrrrr@{}}\toprule
-Phương án & Pinball phục vụ & MAE & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
-Adaptive 6 có thử lại & \kq{2019/adaptive_6_retry/pinball} & \kq{2019/adaptive_6_retry/mae} & \kq{2019/adaptive_6_retry/coverage} & \kq{2019/adaptive_6_retry/above}\\
-Theo lịch 90 ngày & \kq{2019/scheduled/pinball} & \kq{2019/scheduled/mae} & \kq{2019/scheduled/coverage} & \kq{2019/scheduled/above}\\
-Giữ nguyên mô hình & \kq{2019/fixed/pinball} & \kq{2019/fixed/mae} & \kq{2019/fixed/coverage} & \kq{2019/fixed/above}\\
-MA7 kèm phân vị phần dư & \kq{2019/ma7/pinball} & \kq{2019/ma7/mae} & \kq{2019/ma7/coverage} & \kq{2019/ma7/above}\\\bottomrule
-\end{tabular}\par}}{\cho{bảng Adaptive 6 có thử lại, theo lịch, giữ nguyên và MA7}}\par\vspace{.18cm}
-{\small\coso{2019}{Số âm: phương án nêu trước tốt hơn. Theo lịch so với giữ nguyên: $\kq{2019/scheduled-fixed}$, khoảng tin cậy 95\% $\kq{2019/scheduled-fixed/14}$. Adaptive 6 có thử lại so với lịch: $\kq{2019/adaptive_6_retry-scheduled}$, khoảng $\kq{2019/adaptive_6_retry-scheduled/14}$.}{\cho{khoảng tin cậy của các cặp so sánh}}}\par\vspace{.18cm}
-{\small\coso{2019}{Cảnh báo vượt cận trên: \kq{2019/alert/upper_misses/episodes} đợt. Xét ứng viên \kq{2019/gates} lần: \kq{2019/gate_fail} lần không qua cổng, \kq{2019/rejections} lần bị loại khi chạy song song, \kq{2019/promotions} lần thay mô hình.}{\cho{cảnh báo và quyết định mô hình, gồm cả lần bị từ chối}}}\par\vspace{.18cm}
-Cả hai khoảng tin cậy đều chứa 0. \textbf{Lượt cũ bằng gradient boosting tốt hơn lượt này 4.4\%} trên 363 ngày chung (khoảng tin cậy chứa 0), ngược với năm 2018.\par\vspace{.12cm}
-{\small Đây là phát lại nhanh, không phải một năm hoạt động thật.}
+\begin{frame}{Kiểm tra mỗi tối và giữ lịch rà soát tuần}\nguon{Chuỗi tiểu cầu công khai. Khuyến nghị S1 dựa trên 2017--2018. Việc giữ lịch rà soát tuần dựa trên thử nghiệm riêng.}
+{\large\bfseries\color{lam}Với chuỗi tiểu cầu này, quy trình đầy đủ phức tạp hơn mức cần thiết.}\par\vspace{.55cm}
+Huấn luyện lại và đổi mô hình có lúc giảm sai số, nhưng kết quả thiếu nhất quán.\par\vspace{.48cm}
+\textbf{Ưu tiên S1.} Phân công người xử lý cảnh báo trong tối và rà soát lại vào thứ Hai.
 \end{frame}
 
-\begin{frame}{Kiểm chứng hai gói bằng chứng dùng Ridge}\nguon{tools/verify\_production.py, tools/reproduce\_run.py}
-\begin{columns}[t,onlytextwidth]\column{.31\textwidth}
-\textbf{Bằng chứng}\par\vspace{.2cm}{\small Mỗi đêm lưu đầu vào, đặc trưng, phân vị, điểm, quyết định, commit và mã băm.}
-\column{.31\textwidth}
-\textbf{Kiểm chứng}\par\vspace{.2cm}{\small Chương trình viết riêng, không dùng mã hệ thống, 19 phép kiểm tra.}
-\column{.31\textwidth}
-\textbf{Tái lập}\par\vspace{.2cm}{\small Huấn luyện lại từ dữ liệu gốc rồi so với số đã lưu, biên $10^{-8}$.}
-\end{columns}\vspace{.8cm}
-\coso{2018}{Diễn tập 2018: \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{kết luận kiểm chứng 2018}} \coso{2019}{Năm 2019: \texttt{COMPLETE}, đạt \kq{2019/pass} phép.}{\cho{kết luận kiểm chứng 2019}}\par\vspace{.35cm}
-{\small Hai gói đã được tái lập trên ARM và x86-64, đủ 19 phép. Kết quả này không xác nhận một lượt chạy với C. Tái lập được không có nghĩa là dự báo đủ tin cậy cho bệnh viện.}
+\section*{Hỏi đáp}
+\begin{frame}{Mô hình học từ nguồn nào, trong bao lâu?}\hoidap{Liang và cộng sự, DOI 10.5281/zenodo.14651033. Bloodcast, bộ đọc Zenodo và cách tạo biến.}
+\textbf{Tiểu cầu công khai.} Zenodo ghi nhận 1\,460 ngày từ 01/01/2016 đến 31/12/2019. Mỗi ngày lấy tổng nhu cầu cấp cứu và thường.\par\vspace{.35cm}
+\centering
+\begin{tabular}{@{}llr@{}}\toprule
+Bắt đầu dự báo & Khoảng huấn luyện ban đầu & Số mẫu ban đầu\\\midrule
+01/01/2017 & 30/01/2016 đến 31/12/2016 & 337\\
+01/01/2018 & 30/01/2016 đến 31/12/2017 & 702\\
+01/01/2019 & 30/01/2016 đến 31/12/2018 & \textbf{\color{lam}1\,067}\\\bottomrule
+\end{tabular}\par\vspace{.35cm}\raggedright
+Bốn lần học lại năm 2019 lần lượt dùng 1\,156, 1\,246, 1\,336 và 1\,426 mẫu.\par\vspace{.15cm}
+Ngày 01/03/2019 thiếu số thật. Nhóm chỉ dùng số điền tạm để tính biến.
 \end{frame}
 
-\begin{frame}{Hạn chế}\nguon{báo cáo, Chương 7}
-\begin{itemize}\setlength{\itemsep}{8pt}
-\item Một chuỗi dữ liệu, của một bệnh viện ở Nam Ninh. Năm 2019 đã được xem một phần.
-\item Ở lượt cũ, biến và mô hình được chọn trên năm 2018. Thứ tự mô hình không lặp lại trên năm 2019.
-\item Với Adaptive 6, cổng chất lượng nghiêng về ứng viên. Bước chạy song song 14 ngày nhiễu.
-\item Các mức 1\%, 2\% và 8 trên 12 tháng của nghiên cứu cũ là quy ước.
-\item Cảnh báo chỉ hiện trên màn hình. Trong bản Compose, chỉ trang nhập số liệu yêu cầu đăng nhập.
-\item Chưa có đánh giá của người dùng.
-\end{itemize}
+\begin{frame}{Khi học lại, nên giữ bao nhiêu lịch sử?}\hoidap{Bảy mô hình khởi đầu, chạy liên tục từ 2017. Pinball sau chỉnh khoảng, 729 ngày trong 2018--2019.}
+\textbf{Bắt đầu với 337 mẫu.} Mỗi 90 ngày, nhóm học lại từ đầu, giữ toàn bộ mẫu hợp lệ hoặc chỉ lấy 337 ngày lịch gần nhất.\par\vspace{.4cm}
+\centering
+\begin{tabular}{@{}lrr@{}}\toprule
+Giữ toàn bộ lịch sử khi học lại & Giảm pinball (túi) & Khoảng tin cậy 95\%\\\midrule
+So với cửa sổ 337 ngày & \textbf{\color{lam}0.101} & $[0.056,\,0.148]$\\
+So với giữ trọng số (S2) & $0.012$ & $[-0.022,\,0.043]$\\\bottomrule
+\end{tabular}\par\vspace{.4cm}\raggedright
+\textbf{\color{lam}Nếu học lại, nên giữ lịch sử.} Cửa sổ ngắn bỏ bớt cả những kỳ lễ cũ.\par\vspace{.2cm}
+S2 cũng chỉnh khoảng. Chưa thấy học lại giúp thêm rõ rệt.
 \end{frame}
 
-\begin{frame}{Kết luận và hướng phát triển}\nguon{báo cáo, Chương 7}
-Hai lượt phát lại với Ridge đã được kiểm chứng và tái lập. Lợi ích của huấn luyện lại thích ứng chưa được chứng minh ở cả hai năm. Ridge tốt hơn gradient boosting trên năm 2018, nhưng không tốt hơn trên năm 2019.\par\vspace{.25cm}
-\textbf{Đã thử thêm trên năm 2018, không đổi hệ thống:} {\small huấn luyện lại mỗi 1, 7, 90 ngày không khác nhau rõ; cộng sai lệch trung vị 14 ngày làm dự báo kém đi; cảnh báo theo độ lớn không mở lần nào; mốc do PELT tìm thấy thay đổi khi thêm dữ liệu.}\par\vspace{.25cm}
-\textbf{Việc tiếp theo}
-\begin{enumerate}\setlength{\itemsep}{3pt}
-\item So sánh hai loại mô hình trên nhiều năm. Tìm cách phản ứng với đợt tăng tháng 12.
-\item Đánh giá thêm cách C, gửi cảnh báo và phân quyền.
-\item Đánh giá trên dữ liệu và với người dùng của bệnh viện trong đề tài.
-\end{enumerate}\vspace{.2cm}
-{\large\bfseries Cảm ơn. Mời hội đồng đặt câu hỏi.}
+\begin{frame}{Các mốc 90, 56 và 28 ngày dùng để làm gì?}\hoidap{Nghiên cứu nhịp học và ngưỡng năm 2018. Bloodcast, quy trình hiệu chỉnh và chạy song song.}
+\centering
+\begin{tabular}{@{}lll@{}}\toprule
+Bước & Khoảng thời gian & Điều thay đổi\\\midrule
+Tính mức nền & 90 ngày vừa qua & Trung bình đổi mỗi tối\\
+Học lại theo lịch & Cứ 90 ngày & Ước lượng lại hệ số\\
+Chỉnh khoảng & 56 sai số gần nhất & Hai cận, giữ trung vị\\
+So ứng viên & 28 ngày đã có số thật & Chọn bản để thử\\
+Chạy song song & 28 ngày mới có số thật & Xét thay mô hình\\\bottomrule
+\end{tabular}\par\vspace{.45cm}\raggedright
+\textbf{\color{lam}Vì sao phải chờ thêm 28 ngày?} Ứng viên đã thắng trên dữ liệu dùng để chọn nó. Nhóm cần xem nó còn thắng trên những ngày tiếp theo hay không.
+\end{frame}
+
+\begin{frame}{Khi nào chỉnh khoảng, học lại hay tinh chỉnh?}\hoidap{LSTM, năm 2019. Pinball trước chỉnh khoảng. Trung vị thời gian học trên một luồng CPU, chưa tính tạo biến và đăng ký mô hình.}
+\textbf{Trung vị còn sát, khoảng quá hẹp.} Thử chỉnh khoảng trước.\par\vspace{.3cm}
+\textbf{Sai số tăng kéo dài.} Kiểm tra dữ liệu, rồi so các cách cập nhật.\par\vspace{.35cm}
+\centering
+\begin{tabular}{@{}lrr@{}}\toprule
+LSTM năm 2019 & Pinball & Ngày vượt cận trên\\\midrule
+Giữ bản đầu năm & 6.1464 & 116\\
+Học lại toàn bộ & 5.8524 & 102\\
+Tinh chỉnh & 5.8486 & 106\\\bottomrule
+\end{tabular}\par\vspace{.35cm}\raggedright
+\textbf{Thời gian học một mạng giảm từ 1.216 xuống 0.062 giây.}\par Pinball giảm 0.00375 túi nhưng thêm 4 ngày vượt cận trên.
+\end{frame}
+
+\begin{frame}{Biến nào khiến hệ thống mở một lượt thử?}\hoidap{Thử nghiệm riêng trên lịch 90 ngày. Đêm 28/10/2019. So 28 ngày gần nhất với 28 ngày cách 52 tuần.}
+\centering
+\begin{tabular}{@{}lrr@{}}\toprule
+Biến đầu vào & Thống kê KS & Độ nhạy dự báo (túi)\\\midrule
+\textbf{Mức nền 90 ngày} & 1.000 & \textbf{9.390}\\
+Nhiệt độ thấp nhất & 0.607 & 0.075\\
+Nhiệt độ cao nhất & 0.429 & 0.000\\\bottomrule
+\end{tabular}\par\vspace{.45cm}\raggedright
+Chỉ mức nền vượt cả hai ngưỡng hai lần liên tiếp. Pinball cũng tăng hơn 10\% so với giai đoạn khởi động.\par\vspace{.35cm}
+\textbf{Pinball thấp hơn trong 28 ngày thử, cao hơn ở 31 ngày sau.}\par
+Chế độ thử ghi đề nghị để người phụ trách xem lại.
+\end{frame}
+
+\begin{frame}{Khoảng tham khảo cho tổng được tính thế nào?}\hoidap{Kỳ 7 và 30 ngày cùng bắt đầu vào ngày mai. Độ phủ chỉ tính khi đã có khoảng dự báo.}
+\centering
+\includegraphics[width=.80\linewidth]{web-nhieu-ky}\par\vspace{.35cm}
+\raggedright
+Mỗi kỳ cần ít nhất 60 sai số của các tổng đã có đủ dữ liệu thực tế.\par\vspace{.2cm}
+Độ phủ năm 2019 đạt \textbf{86.0\%} với kỳ 7 ngày và \textbf{79.3\%} với kỳ 30 ngày.
+\end{frame}
+
+\begin{frame}{Vì sao lợi ích của học lại có thể khác nhau?}\hoidap{Phân tích thăm dò trên tiểu cầu, 729 ngày, hồi quy phân vị và LightGBM. Đối chiếu hồng cầu chỉ nêu định tính.}
+\textbf{Tiểu cầu, thử thêm sau khi chỉnh khoảng.} Mức nền cập nhật mỗi tối giúp dự báo bám theo nhu cầu dù hệ số không đổi.\par\vspace{.35cm}
+\centering
+\begin{tabular}{@{}lrr@{}}\toprule
+Cách dự báo & Học lại giảm pinball (túi) & Khoảng 95\%\\\midrule
+Dự báo trực tiếp & $0.068$ & $[0.026,\,0.116]$\\
+Dự báo phần dư & $-0.008$ & $[-0.028,\,0.006]$\\\bottomrule
+\end{tabular}\par\vspace{.4cm}\raggedright
+\textbf{Hồng cầu tại bệnh viện.} Học lại giảm rõ pinball sau chỉnh khoảng. Chưa có xác nhận cho phép công bố số liệu.
+\textbf{\color{lam}Muốn kết luận hai lợi ích khác nhau, cần so trực tiếp trên cùng thiết kế.}
+\end{frame}
+
+\begin{frame}{MLOps giúp gì so với chỉ chạy mô hình ML?}\hoidap{Phát lại 2019 v2. Chấm trên 364 ngày có số thật. Thử riêng 5 loại lỗi, mỗi loại 12 lần, có người sửa ngay.}
+Cùng dữ liệu đầu vào và mô hình khởi đầu. Mốc ML có người kiểm tra mỗi tuần.\par\vspace{.3cm}
+\centering
+\begin{tabular}{@{}lrrr@{}}\toprule
+Phép đo năm 2019 & Mốc ML & Kiểm tra mỗi tối & MLOps đầy đủ\\\midrule
+Pinball, không thêm lỗi & \kq{vh2019/A/pinball} & \kq{vh2019/S1/pinball} & \kq{vh2019/C/pinball}\\
+Độ phủ, mục tiêu 80\% & \kq{vh2019/A/phu}\% & \kq{vh2019/S1/phu}\% & \kq{vh2019/C/phu}\%\\
+Độ rộng (túi) & \kq{vh2019/A/rong} & \kq{vh2019/S1/rong} & \kq{vh2019/C/rong}\\\midrule
+Dự báo lệch khi thử lỗi & \kq{vh2019-loi/A/weekly/sai} & \textbf{\color{lam}\kq{vh2019-loi/S1/sai}} & \kq{vh2019-loi/C/sai}\\\bottomrule
+\end{tabular}\par\vspace{.35cm}\raggedright
+\textbf{\color{lam}Năm loại lỗi, 60 lần thử. Người trực sửa ngay trong tối.}\par\vspace{.15cm}
+Bản đầy đủ có khoảng rộng hơn. Mức giảm pinball chưa rõ. Không thể suy ra số túi tiết kiệm được từ số dự báo bị lệch.
+\end{frame}
+
+\begin{frame}{Khi nhiều người cùng xem, hệ thống mở rộng ra sao?}\hoidap{FastAPI và SQLite, không qua mạng. Trung vị ba lượt sau lần đọc đầu. Chưa đo sức tải AWS.}
+\centering
+\begin{tabular}{@{}lll@{}}\toprule
+Thành phần & Docker Compose & Cấu hình AWS\\\midrule
+Trang và API & Máy cục bộ & ECS trên EC2\\
+Tác vụ hằng đêm & Prefect & EventBridge gọi Fargate\\
+Kho vận hành & SQLite & PostgreSQL trên RDS\\\bottomrule
+\end{tabular}\par\vspace{.45cm}\raggedright
+\textbf{Đo cục bộ trên 732 ngày.} Từ 1 lên 4 tác vụ đọc, độ trễ P95 tăng từ 5.55 lên 34.11 ms. Thông lượng từ 174 còn 172 yêu cầu/giây.\par\vspace{.3cm}
+\textbf{Giới hạn.} API đọc bản đã lưu. Chưa đo mạng, RDS hoặc lúc ghi. Mỗi chuỗi vẫn phải xử lý từng đêm theo thứ tự.
+\end{frame}
+
+\begin{frame}{Dự báo tăng có đủ để vận động hiến máu?}\hoidap{Phát lại ngày 12/10/2019 và khảo sát 236 ngày đủ điều kiện. Ngưỡng minh họa, chưa đo hiệu quả vận động.}
+Dự báo 90 túi, khoảng 72--108. Cùng một dự báo dẫn đến ba cách xử lý.\par\vspace{.32cm}
+\centering
+\begin{tabular}{@{}rll@{}}\toprule
+Cung giả định & So với dự báo & Điều phối viên\\\midrule
+80 túi & Thiếu 10 so với trung vị & Xác minh, cân nhắc vận động\\
+100 túi & Còn cách cận trên 8 túi & Tiếp tục theo dõi\\
+108 túi & Bằng cận trên & Chưa đề xuất vận động\\\bottomrule
+\end{tabular}\par\vspace{.45cm}\raggedright
+\textbf{\color{lam}Ngưỡng tăng 20\% chỉ để nhắc kiểm tra.} Trong 46 lần nhắc, có 33 lần nhu cầu thực tăng ít nhất 20\%. Còn 29 ngày tăng bị bỏ sót.
+\end{frame}
+
+\begin{frame}{Học lại giúp bao nhiêu trên dữ liệu xe đạp?}\hoidap{Thăm dò trên UCI Bike Sharing. Gradient Boosting học từ năm 2011, dự báo từng ngày năm 2012. MAE tính bằng lượt thuê.}
+\centering
+\begin{tabular}{@{}lrr@{}}\toprule
+Cách dự báo & Giữ trọng số & Học lại mỗi 28 ngày\\\midrule
+Dự báo trực tiếp & 1\,726.44 & 858.19\\
+Dự báo phần dư & 838.99 & \textbf{\color{lam}810.55}\\\bottomrule
+\end{tabular}\par\vspace{.5cm}\raggedright
+Chỉ lấy trung bình 7 ngày đã đạt MAE \textbf{847.85 lượt}.\par\vspace{.35cm}
+Với phần dư, học lại giảm thêm 28.44 lượt mỗi ngày. Riêng quý I, sai số tăng.
+\end{frame}
+\begin{frame}{Kiểm tra tự động có thay được rà soát tuần?}\hoidap{Thử nghiệm Huber trên tiểu cầu năm 2019. Mỗi lỗi theo dõi 7 dự báo. Lệch so với lượt không lỗi. Thiếu khi chờ sửa.}
+\centering
+48 lỗi giả lập, 336 lượt cần dự báo\par\vspace{.35cm}
+\begin{tabular}{@{}lrr@{}}\toprule
+Cách xử lý & Lệch & Thiếu\\\midrule
+Chỉ rà soát thứ Hai & 190 & 0\\
+Chỉ sửa ngay theo cảnh báo & 88 & 0\\
+Có cảnh báo, chờ thứ Hai mới sửa & 88 & 143\\
+Sửa ngay và rà soát thứ Hai & \textbf{\color{lam}47} & 0\\\bottomrule
+\end{tabular}\par\vspace{.42cm}\raggedright
+Người rà soát được giả định tìm đủ lỗi còn sót.
 \end{frame}
 \end{document}

@@ -1,0 +1,13 @@
+way,series,change,first alert,first action,first action by a signal,model replaced,new version in use,error high,error no longer high,highest error against the limit,days until as good as before
+whole history,cta_bus,2020-03-16,0,5,49,105.0,5,2,872.0,6.985243788648758,202
+365 days,cta_bus,2020-03-16,0,5,14,147.0,42,2,322.0,4.541456622071893,154
+chosen once,cta_bus,2020-03-16,0,5,14,147.0,42,2,322.0,4.541456622071893,154
+chosen at every step,cta_bus,2020-03-16,0,5,14,70.0,14,2,343.0,4.50127489882809,142
+whole history,cta_rail,2020-03-16,0,5,49,105.0,5,1,,11.506373306556718,209
+365 days,cta_rail,2020-03-16,0,5,14,196.0,42,1,340.0,8.739206606897088,196
+chosen once,cta_rail,2020-03-16,0,5,14,196.0,42,1,340.0,8.739206606897088,196
+chosen at every step,cta_rail,2020-03-16,0,5,14,42.0,42,1,343.0,11.77370174981487,203
+whole history,gb_power,2020-03-23,0,35,77,,77,28,29.0,1.0665858107470458,8
+365 days,gb_power,2020-03-23,0,84,84,,248,2,5.0,1.0441370550109106,8
+chosen once,gb_power,2020-03-23,0,35,77,,77,28,29.0,1.0665858107470458,8
+chosen at every step,gb_power,2020-03-23,0,70,70,970.0,70,28,29.0,1.0662243143103336,8

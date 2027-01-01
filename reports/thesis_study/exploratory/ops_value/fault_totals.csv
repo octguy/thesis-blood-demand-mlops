@@ -1,0 +1,9 @@
+series,policy,cases,detected,mean_delay,wrong,missing,total_change
+bikes,delayed,48,36,0.000000,84,123,18324
+bikes,hybrid,48,48,0.854167,41,0,13334
+bikes,immediate,48,36,0.000000,84,0,18324
+bikes,weekly,48,48,3.416667,164,0,497619
+platelets,delayed,48,35,0.000000,88,143,378
+platelets,hybrid,48,48,1.020833,47,0,259
+platelets,immediate,48,35,0.000000,88,0,378
+platelets,weekly,48,48,4.000000,190,0,6753

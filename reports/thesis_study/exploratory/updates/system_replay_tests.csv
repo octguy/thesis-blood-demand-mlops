@@ -1,0 +1,4 @@
+year,days,days_that_differ,gain,gain_low,gain_high,p,p_circular,gain_low_block7,gain_high_block7,gain_low_block28,gain_high_block28,conclusion
+2018,365,0,0.000000,0.000000,0.000000,1.000000,1.000000,0.000000,0.000000,0.000000,0.000000,không có khác biệt nào xảy ra
+2019,364,90,-0.012202,-0.056855,0.029072,0.584742,0.561944,-0.060031,0.038502,-0.060322,0.020188,chưa đủ bằng chứng
+pooled,729,90,-0.006093,-0.029615,0.014297,0.573943,0.569643,-0.030468,0.019077,-0.030106,0.009816,chưa đủ bằng chứng

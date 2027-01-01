@@ -311,6 +311,8 @@ def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day
     flush_run_outcomes(ctx, strict=True)
     version = ctx.registry.client.get_model_version("t", fits[1][2]["version"])
     assert version.tags["data_id"].endswith("d" * 8) and trained[1]["data_dvc_md5"] == "d" * 32
+    assert f"Học từ đầu trên toàn bộ lịch sử đủ điều kiện trước {day(9).date()}" in version.description
+    assert "loại 10 ngày thiếu đầu vào và 1 ngày còn lại thiếu nhãn" in version.description
     used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
     assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
     assert_equal_to_replay(ctx)
@@ -333,15 +335,35 @@ def test_every_version_keeps_the_evidence_of_the_first(make, tmp_path):
         assert said["operations"]["policy"] == ctx.ops["policy"] and said["model"]["name"] == d["model"]
         # Equal scores go to the first model of the pool (protocol, change 40), and the keys of the file are sorted.
         assert said["model_pool_order"] == list(ctx.ops["policy"]["models"]) != sorted(ctx.ops["policy"]["models"])
-        assert said["excluded_dates"] == ([str(day(8).date())] if night > 8 else [])
+        cutoff = pd.Timestamp(d.get("as_of", day(night)))
+        assert params["fit_as_of"] == str(cutoff.date()) <= params["day"]
+        assert (params["fit_method"], params["train_window"]) == ("from_scratch", "expanding")
+        source = ctx.source_rows.index[ctx.source_rows.index < cutoff]
+        assert params["source_start"] == str(FIRST.date()) and params["source_end"] == str(source[-1].date())
+        assert int(params["n_source"]) == len(source)
+        assert int(params["history_days"]) == (cutoff - FIRST).days
+        assert int(params["excluded_features"]) == 10  # level_min_periods in this fixture
+        assert int(params["excluded_labels"]) == int(cutoff > day(8))
+        assert said["excluded_dates"] == ([str(day(8).date())] if cutoff > day(8) else [])
         assert json.loads((folder / "parameters.json").read_text()) == params and params["data_dvc_md5"] == "d" * 32
         table = pd.read_csv(folder / "training.csv")
+        assert pd.DatetimeIndex(table.date).equals(source[10:])
         assert (len(table), table["date"].iloc[-1]) == (int(params["n_train"]), params["train_end"])
     first, *later = kept.values()
     of_the_evaluation = {"evaluation-attempt.json", "fold-models.zip", "inputs.csv", "predictions.csv", "evaluation.png"}
     assert first >= {"training.csv", "configuration.json", "model.json", "environment.json", "parameters.json"}
     assert later and all(files == first - of_the_evaluation for files in later)
     assert {d["role"] for _, _, d in happened(ctx, "train") if "role" in d} == {"champion", "challenger (shadow)"}
+
+
+def test_older_training_runs_keep_their_record_without_inventing_missing_counts(make, monkeypatch):
+    monkeypatch.setattr("bloodcast.ops.evidence.fit_params", lambda *args: {})
+    ctx = make("scheduled", 2)
+    nights(ctx, 1)
+    flush_run_outcomes(ctx, strict=True)
+    version = ctx.registry.client.get_model_version("t", "1")
+    assert "history_days" not in ctx.registry.client.get_run(version.run_id).data.params
+    assert "Học dữ liệu từ" in version.description and "ngày thiếu đầu vào" not in version.description
 
 
 @pytest.mark.parametrize("stops_at", [1, 2])  # the first model, and a refit

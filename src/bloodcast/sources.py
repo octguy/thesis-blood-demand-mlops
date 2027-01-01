@@ -163,6 +163,23 @@ def load_malaysia_donations(cfg: dict) -> SourceData:
     return SourceData(demand=demand[["date", "series", "y"]])
 
 
+@register("public_totals")
+def load_public_totals(cfg: dict) -> SourceData:
+    """Một chuỗi công khai có ngày và một tổng mỗi ngày, để chạy cùng hệ thống trên nhu cầu khác tiểu cầu.
+
+    cfg: path, column (cột chứa tổng), start_date (ngày đầu tiên của tệp), published_at (địa chỉ nơi dữ liệu được công bố).
+    `published_at` là bắt buộc: nguồn này được phép ghi kết quả ra ngoài data/private_reports/, nên phải nói được nó công khai ở đâu.
+    Dữ liệu bệnh viện dùng `hospital_daily`, không dùng nguồn này.
+    """
+    if not str(cfg.get("published_at") or "").startswith("https://"):
+        raise ValueError("public_totals needs `published_at`, the https address where the data is public")
+    raw = pd.read_csv(Path(cfg["path"]), parse_dates=["date"])
+    dates = pd.DatetimeIndex(raw["date"])
+    if not dates.is_unique or not dates.is_monotonic_increasing or dates[0] != pd.Timestamp(cfg["start_date"]):
+        raise ValueError("public_totals: each day once, in order, beginning on start_date")
+    return SourceData(demand=pd.DataFrame({"date": dates, "series": cfg["column"], "y": raw[cfg["column"]].astype(float)}))
+
+
 @register("hospital_log")
 def load_hospital_log(cfg: dict) -> SourceData:
     """Nhật ký cấp phát của bệnh viện theo data contract (src/bloodcast/hospital.py).

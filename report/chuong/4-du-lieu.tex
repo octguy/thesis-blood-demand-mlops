@@ -1,0 +1,139 @@
+\chapter[Thu thập, phân tích dữ liệu và xây dựng đặc trưng]{Thu thập, phân tích dữ liệu\protect\\ và xây dựng đặc trưng}\label{ch:dulieu}
+Chương này trình bày nguồn dữ liệu và cách chuẩn hóa, các đặc điểm của chuỗi nhu cầu, sau đó là các đặc trưng được xây dựng từ những đặc điểm đó. Các nhận định dùng để giải thích lựa chọn thiết kế chỉ dựa trên giai đoạn 2016--2018. Số liệu năm 2019 được đặt bên cạnh để đối chiếu.
+
+\section{Thu thập dữ liệu}
+\subsection{Nguồn dữ liệu và phạm vi chế phẩm}\label{sec:dulieu}
+Nguồn dữ liệu chính là bộ Zenodo 14651033 do Liang và cộng sự công bố ngày 15/01/2025 theo giấy phép CC BY 4.0 \cite{zenodo}. Bộ dữ liệu ghi nhu cầu tiểu cầu từng ngày từ 01/01/2016 đến 31/12/2019, tách thành nhu cầu cấp cứu ($D_1$) và nhu cầu thường quy ($D_2$). Khóa luận dự báo tổng $y_t=D_{1,t}+D_{2,t}$, trong đó phần cấp cứu chiếm \so{dl/D1}\% tổng nhu cầu của cả giai đoạn. Việc dùng tổng giúp đánh giá một chuỗi thống nhất, nhưng cũng che đi khác biệt giữa hai nhóm. Nguồn không định nghĩa rõ đơn vị đo, nên từ ``túi'' trong khóa luận là cách gọi quy ước và trị số được giữ nguyên.
+
+Bài báo cùng tên và cùng nhóm tác giả mô tả dữ liệu của một bệnh viện ở Nam Ninh, Trung Quốc \cite{liang2026}. Giai đoạn và số quan sát của bài báo phù hợp với tệp công khai, nhưng bản ghi Zenodo không nêu địa điểm và bài báo không dẫn mã Zenodo. Vì vậy khóa luận xem Nam Ninh là xuất xứ được suy ra gián tiếp. Lịch nghỉ Tết Nguyên đán, Quốc tế Lao động và Quốc khánh của Trung Quốc được bổ sung từ nguồn bên ngoài theo giả định này.
+
+Ngoài tiểu cầu, khóa luận chạy cùng chương trình trên một chuỗi hồng cầu của bệnh viện để đối chiếu. Theo quy định hiện hành của dự án, dữ liệu này chỉ được lưu tại máy cục bộ, không đưa vào kho mã nguồn hay hệ thống trên AWS. Tuy nhiên, lịch sử của kho công khai vẫn còn một số tệp trình chiếu và hình từ đầu tháng 12/2026, trước khi có quy định, mang nội dung liên quan đến nhu cầu tại bệnh viện (Mục~\ref{sec:hanche}). Bảng~\ref{tab:chepham} tóm tắt vai trò của hai chuỗi.
+
+\begin{table}[!htb]\caption{Hai chuỗi chế phẩm máu được sử dụng}\label{tab:chepham}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.1cm} Y Y@{}}\toprule
+ & Tiểu cầu & Hồng cầu\\\midrule
+Nguồn & Zenodo 14651033, công khai & Bệnh viện, nội bộ\\
+Vai trò & Dữ liệu chính của mọi phép đo & Đối chiếu kết luận\\
+Cách báo cáo & Đầy đủ số liệu, có thể tái lập & Chỉ nêu kết luận bằng lời\\
+Đặc thù & Hạn dùng ngắn, nên dự báo sát ngày sử dụng có ý nghĩa & Bảo quản được lâu hơn tiểu cầu\\
+Giới hạn & Một bệnh viện, không có biến lâm sàng & Khác cơ sở với chuỗi tiểu cầu, nên không thể quy khác biệt cho loại chế phẩm\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+\subsection{Lược đồ dữ liệu đầu vào}\label{sec:luocdo}
+Tệp công khai có 28 cột và \so{dl/ngay} dòng, mỗi dòng ứng với một ngày. Bảng~\ref{tab:luocdo} mô tả các nhóm cột và cách hệ thống sử dụng chúng. Ngoài tệp này, trang nhập số liệu của hệ thống nhận một tệp CSV đơn giản hơn gồm ngày, số túi cấp cứu, số túi thường quy, và hai cột không bắt buộc là dấu ``chưa biết'' cùng lý do.
+
+\begin{table}[!htb]\caption{Lược đồ tệp dữ liệu công khai và cách sử dụng}\label{tab:luocdo}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.4cm} P{2.3cm} Y@{}}\toprule
+Nhóm cột & Kiểu & Cách sử dụng\\\midrule
+\code{D1}, \code{D2} & Số nguyên & Nhu cầu cấp cứu và thường quy, cộng lại thành $y_t$\\
+\code{Monday}--\code{Sunday} & 0 hoặc 1 & Thứ trong tuần. Tên cột lệch một ngày: cột \code{Monday} ứng với Chủ nhật\\
+\code{January}--\code{December} & 0 hoặc 1 & Tháng, dùng để đối chiếu lịch\\
+\code{Y2016}--\code{Y2019} & 0 hoặc 1 & Năm, dùng để đối chiếu lịch\\
+\code{MaxTemp}, \code{MinTemp} & Số thực & Nhiệt độ cao nhất và thấp nhất trong ngày\\
+\code{rainy} & 0 hoặc 1 & Ngày có mưa\\\midrule
+Lịch nghỉ lễ & Khoảng ngày & Bổ sung từ nguồn ngoài, không có trong tệp\\\bottomrule
+\end{tabularx}\nguon{khóa luận tổng hợp từ tệp Zenodo 14651033 \cite{zenodo}.}\end{table}
+
+\subsection{Dựng lại lịch và ngày thiếu số}
+Tệp công khai không có cột ngày, nên hệ thống phải dựng lại lịch từ các cột thứ, tháng và năm. Bộ đọc bắt đầu từ ngày 01/01/2016, sửa độ lệch một ngày của cột thứ, sau đó tiến dần theo từng dòng cho đến khi thứ trong tuần khớp và đối chiếu với tháng, năm của dòng đó. Toàn bộ 1\,460 dòng đều khớp. So với \so{dl/lich} ngày dương lịch của giai đoạn, lịch dựng lại thiếu đúng một ngày là \so{dl/thieu}. Bài báo gốc cũng ghi nhận 364 ngày hợp lệ trong năm 2019, tuy không nêu cụ thể ngày nào bị thiếu.
+
+Ngày thiếu số không được gán bằng 0. Để tính các đặc trưng của những ngày sau, hệ thống tạm dùng nhu cầu của cùng thứ tuần trước, nhưng giá trị tạm này không được dùng làm nhãn huấn luyện, không được chấm điểm và không tham gia hiệu chỉnh khoảng dự báo.
+
+\subsection{Phân chia dữ liệu và cửa sổ huấn luyện}\label{sec:vaitronam}
+Các đặc trưng cần tối đa 28 ngày lịch sử cộng với một ngày trễ, do đó ngày đầu tiên đủ điều kiện huấn luyện là 30/01/2016. Mỗi năm được giao một vai trò riêng để việc lựa chọn và việc đánh giá không dùng chung điểm số, như trình bày ở Bảng~\ref{tab:data}.
+
+\begin{table}[!htb]\caption{Tập huấn luyện ban đầu và vai trò của từng năm}\label{tab:data}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}l l r Y@{}}\toprule
+Năm dự báo & Thời gian huấn luyện ban đầu & Số ngày & Vai trò\\\midrule
+2017 & 30/01/2016--31/12/2016 & 337 & Chọn nhóm đặc trưng và siêu tham số\\
+2018 & 30/01/2016--31/12/2017 & 702 & Chọn mô hình, nhịp cập nhật và ngưỡng\\
+2019 & 30/01/2016--31/12/2018 & 1\,067 & Phát lại theo giao thức đã khóa\\\bottomrule
+\end{tabularx}\nguon{lịch sử tiểu cầu và quy tắc tạo đặc trưng.}\end{table}
+
+Cửa sổ huấn luyện được mở rộng dần: mỗi lần học lại dùng toàn bộ lịch sử tính đến ngày trước đó. Trong năm 2019, sau lần học đầu năm với 1\,067 ngày, bốn lần học lại theo lịch dùng lần lượt 1\,156, 1\,246, 1\,336 và 1\,426 ngày. Trước mỗi năm vận hành có 112 ngày khởi động, trong đó hệ thống dự báo thử để có sai số ban đầu cho việc hiệu chỉnh. Khóa luận đã xem dữ liệu năm 2019 trong các lượt chạy trước khi khóa giao thức, vì vậy năm này không phải là một tập kiểm tra hoàn toàn mới. Giao thức khóa chỉ bảo đảm rằng không có lựa chọn nào được sửa theo kết quả năm 2019.
+
+\section{Phân tích dữ liệu}\label{sec:phantich}
+\subsection{Thống kê mô tả và xu hướng}
+Bảng~\ref{tab:thongke} tóm tắt phân phối nhu cầu theo từng năm. Trong giai đoạn 2016--2018, một nửa số ngày có nhu cầu từ \so{dl/2016-2018/q1} đến \so{dl/2016-2018/q3} túi và trung vị là \so{dl/2016-2018/tv} túi. Nhu cầu trung bình tăng đều qua các năm, từ \so{dl/2016/tb} túi mỗi ngày năm 2016 lên \so{dl/2018/tb} túi năm 2018. Năm 2019 tiếp tục tăng \so{dl/tang/18-19}\% so với năm 2018, đồng thời độ lệch chuẩn cũng lớn hơn. Như vậy một mô hình chỉ học mức nhu cầu của những năm đầu sẽ dự báo thấp dần theo thời gian.
+
+\begin{table}[!htb]\caption{Thống kê mô tả nhu cầu tiểu cầu mỗi ngày (túi)}\label{tab:thongke}\small\centering
+\setlength{\tabcolsep}{4.2pt}\input{generated/dl-thong-ke}
+\nguon{khóa luận tính từ dữ liệu \cite{zenodo}. $Q_1$, $Q_3$: tứ phân vị thứ nhất và thứ ba. Ngày thiếu số không được tính.}\end{table}
+
+Hình~\ref{fig:dl-chuoi} cho thấy mức nền tăng chậm trong khi nhu cầu từng ngày dao động rất mạnh quanh mức đó. Kiểm định ADF trên giai đoạn 2016--2018, với bảy độ trễ, bác bỏ giả thuyết nghiệm đơn vị (thống kê $\so{dl/adf/t}$, $p\,\so{dl/adf/p}$). Kết quả này cho thấy chuỗi không trôi đi tự do như một bước ngẫu nhiên, nhưng không cho biết nhu cầu quay về mức nào. Từ đó và từ Hình~\ref{fig:dl-chuoi}, khóa luận đặt một giả thiết mô hình hóa: tách mức nền 90 ngày ra khỏi chuỗi và dự báo phần dao động quanh nó.
+
+\begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{generated/dl-chuoi}
+\caption{Nhu cầu tiểu cầu từng ngày và mức nền 90 ngày, 2016--2019}\label{fig:dl-chuoi}\nguon{khóa luận vẽ từ dữ liệu \cite{zenodo}.}\end{figure}
+
+\subsection{Quy luật theo tuần và theo tháng}
+Hình~\ref{fig:dl-lich} trình bày nhu cầu theo thứ và theo tháng. Trung bình cao nhất rơi vào \so{dl/thu/cao} (\so{dl/thu/cao/tb} túi) và thấp nhất vào \so{dl/thu/thap} (\so{dl/thu/thap/tb} túi). Chênh lệch khoảng bảy túi này nhỏ hơn nhiều so với dao động trong cùng một thứ, do đó thứ trong tuần là một tín hiệu có thật nhưng không mạnh. Theo tháng, tháng 2 có nhu cầu trung bình thấp nhất (\so{dl/thang/2} túi), một phần do trùng với kỳ nghỉ Tết, còn tháng 3 cao nhất (\so{dl/thang/3} túi). Quy luật theo tháng thay đổi giữa các năm: tháng 7/2016 đặc biệt thấp nhưng hiện tượng này không lặp lại ở các năm sau. Ba năm dữ liệu chưa đủ để xác nhận một chu kỳ năm ổn định, vì vậy tháng không được đưa vào làm đặc trưng.
+
+\begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{generated/dl-lich}
+\caption{Nhu cầu theo thứ trong tuần và theo tháng}\label{fig:dl-lich}\nguon{khóa luận vẽ từ dữ liệu \cite{zenodo}. Hộp thể hiện tứ phân vị, vạch giữa là trung vị.}\end{figure}
+
+\subsection{Ngày lễ và sự phụ thuộc giữa các ngày}
+Trong kỳ nghỉ Tết Nguyên đán, nhu cầu trung bình chỉ còn \so{dl/le/spring_festival} túi, bằng một nửa mức \so{dl/le/ngoai} túi của ngày thường (Hình~\ref{fig:dl-le-tre}). Kỳ Quốc khánh cũng giảm nhưng ở mức nhẹ hơn, còn kỳ Quốc tế Lao động chỉ có \so{dl/le/labour_day/n} ngày trong ba năm nên chưa thể kết luận. Mỗi kỳ nghỉ chỉ diễn ra một lần trong năm, do đó một cửa sổ huấn luyện ngắn sẽ chứa rất ít hoặc không có ví dụ nào về các dịp này.
+
+Hệ số tự tương quan với ngày liền trước là \so{dl/2016-2018/tre1}, sau đó giảm dần theo độ trễ. Tại độ trễ 7 ngày, hệ số tăng nhẹ trở lại mức \so{dl/2016-2018/tre7}, phù hợp với nhịp tuần yếu đã nêu ở trên. Từ độ trễ khoảng bốn tuần, tương quan gần như không còn. Kết quả này cho thấy thông tin hữu ích nhất nằm ở vài ngày gần đây.
+
+\begin{figure}[!htb]\centering\includegraphics[width=\linewidth]{generated/dl-le-tre}
+\caption{Nhu cầu trong các kỳ nghỉ và tự tương quan theo độ trễ}\label{fig:dl-le-tre}\nguon{khóa luận vẽ từ dữ liệu \cite{zenodo}. Đường đứt là ngưỡng 95\% cho chuỗi không có tương quan.}\end{figure}
+
+\subsection{Giá trị thiếu và giá trị bất thường}\label{sec:batthuong}
+Toàn bộ giai đoạn có một ngày thiếu số và không có ngày nào bằng 0. Có \so{dl/thap/n} ngày thấp hơn một phần năm mức nền, trong đó \so{dl/thap/le} ngày rơi vào kỳ nghỉ lễ, ví dụ ngày 15/02/2018 chỉ có 4 túi. Ở chiều ngược lại, giá trị cao nhất trong giai đoạn 2016--2018 là \so{dl/cao/so} túi vào ngày \so{dl/cao/ngay}. Nguồn dữ liệu không giải thích các ngày này nên khóa luận giữ nguyên tất cả quan sát, không loại bỏ hay thay thế.
+
+Phân tích trên dẫn đến một yêu cầu thiết kế. Một con số rất thấp có thể là nhu cầu thật của ngày Tết nhưng cũng có thể là lỗi nhập thiếu chữ số. Máy tính không thể tự phân biệt hai trường hợp này, vì vậy khi gặp số nằm ngoài khoảng từ $1/5$ đến 5 lần mức nền, hệ thống dừng lại và hỏi người phụ trách thay vì tự sửa (Mục~\ref{sec:kiemtra}).
+
+\section{Xây dựng đặc trưng}
+\subsection{Dự báo phần chênh lệch so với mức nền}\label{sec:mucnen}
+Từ nhận xét rằng mức nhu cầu tăng dần và dao động quanh mức nền, hệ thống không dự báo trực tiếp nhu cầu. Mức nền $m_t$ được định nghĩa là trung bình nhu cầu của tối đa 90 ngày trước ngày $t$, cần ít nhất 28 ngày. Mô hình học phần chênh lệch $d_t=y_t-m_t$, sau đó cộng mức nền trở lại:
+\begin{equation}
+\hat q_{\tau,t}=\max\bigl(0,\ m_t+\hat d_{\tau,t}\bigr).\label{eq:mucnen}
+\end{equation}
+Mức nền được tính lại mỗi đêm. Nhờ vậy, khi nhu cầu chung tăng lên, dự báo tăng theo ngay cả khi trọng số của mô hình không đổi. Độ dài 90 ngày cho pinball thấp nhất trong các độ dài đã thử trên năm 2017; các độ dài 56, 180 và 365 ngày có điểm cao hơn từ 0.013 đến 0.033 túi. Mục~\ref{sec:cuasohoc} sẽ cho thấy thiết kế này ảnh hưởng đáng kể đến lợi ích của việc học lại.
+
+\subsection{Các nhóm đặc trưng}\label{sec:dactrung}
+Bảng~\ref{tab:dactrung} liệt kê các đặc trưng ứng viên cùng công thức và lý do đưa vào. Hai đặc trưng đầu tiên là bắt buộc với mọi mô hình; sáu nhóm còn lại được chọn riêng cho từng mô hình. Mọi đặc trưng lấy từ nhu cầu đều được trừ cùng một mức nền $m_T$ của ngày dự báo $T$.
+
+\begin{table}[!htb]\caption{Các nhóm đặc trưng của ngày dự báo $T$}\label{tab:dactrung}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.3cm} P{4.6cm} Y@{}}\toprule
+Nhóm & Cách tính & Lý do\\\midrule
+Nhu cầu hôm trước (bắt buộc) & $y_{T-1}-m_T$ & Tương quan mạnh nhất với ngày cần dự báo\\
+Trung bình 7 ngày (bắt buộc) & $\frac17\sum_{k=1}^{7}y_{T-k}-m_T$ & Mức gần đây, bớt nhiễu của một ngày\\
+Trễ ngắn & $y_{T-2}-m_T$, $y_{T-3}-m_T$ & Tương quan giảm dần trong vài ngày\\
+Trễ dài & Trễ 7, 14, 28 ngày và trung bình 28 ngày, trừ $m_T$ & Nhịp tuần và mức của tháng gần nhất\\
+Thứ trong tuần & Bảy cột 0/1 & Khác biệt giữa các thứ. Không ép quan hệ thành đường cong trơn như mã hóa sin--cos\\
+Ngày lễ & Ngày lễ; ngày lễ rơi vào thứ Hai--thứ Sáu & Nhu cầu giảm trong kỳ nghỉ\\
+Quanh kỳ lễ & Trong 7 ngày trước; trong 7 ngày sau & Khả năng dồn hoặc giãn lịch điều trị\\
+Thời tiết & Nhiệt độ cao nhất, thấp nhất và mưa của ngày $T-1$ & Có sẵn trong nguồn. Chỉ dùng của ngày đã qua\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Các nghiên cứu liên quan cũng sử dụng những nhóm tương tự. Motamedi và cộng sự kết hợp nhu cầu quá khứ, thứ trong tuần với các xét nghiệm và số ca nhập viện \cite{motamedi2024}; phần lâm sàng này không có trong bộ dữ liệu công khai. Do đó sai số của khóa luận không thể so trực tiếp với nghiên cứu có thông tin người bệnh.
+
+\subsection{Lựa chọn đặc trưng}\label{sec:chonbien}
+Với mỗi mô hình, các nhóm đặc trưng được thêm lần lượt theo cách tham lam. Ở mỗi vòng, nhóm làm pinball năm 2017 giảm nhiều nhất được thêm vào, và quá trình dừng khi không còn nhóm nào làm giảm điểm. Lợi ích của bộ đặc trưng đã chọn sau đó được đo lại trên năm 2018 (Bảng~\ref{tab:nc-bien}).
+
+\bangkhoa{nc-bien}
+
+Trên năm 2018, bộ đặc trưng bổ sung làm giảm pinball ở cả bảy mô hình, nhưng mức giảm nhỏ. Chỉ khoảng tin cậy của HistGBDT không chứa 0, và sau khi hiệu chỉnh Holm cho bảy phép so, giá trị $p$ của mô hình này là 0.598. Vì vậy chưa đủ bằng chứng để khẳng định các nhóm bổ sung giúp dự báo tốt hơn. Ngược lại, khi bỏ đặc trưng nhu cầu hôm trước, pinball trung bình của bảy mô hình tăng \so{nc/lag1/phan-tram}\% và cả bảy mô hình đều kém đi, phù hợp với hệ số tự tương quan cao ở độ trễ một ngày.
+
+Không mô hình nào chọn nhóm trễ dài. Tuy nhiên khi lặp lại quy trình với siêu tham số đã dò, hồi quy phân vị lại chọn nhóm này, chứng tỏ kết quả lựa chọn phụ thuộc vào cấu hình lúc sàng lọc. Khóa luận cũng thử chọn lại bộ đặc trưng theo lịch trong khi vận hành, và cách này làm pinball tăng 0.020 túi, khoảng tin cậy 95\% $[0.003;\,0.042]$. Từ các kết quả đó, hệ thống giữ cố định bộ đặc trưng trong suốt quá trình vận hành. Mô hình khởi đầu dùng \so{nc/bien/quantile_regression/cot} đặc trưng thuộc mọi nhóm ở Bảng~\ref{tab:dactrung}, trừ nhóm trễ dài.
+
+\subsection{Quy tắc chống rò rỉ dữ liệu}\label{sec:ronri}
+Một hàm duy nhất tạo đặc trưng cho cả huấn luyện, đánh giá và dự báo một ngày hằng đêm, nhờ đó định nghĩa đặc trưng không bị lệch giữa các giai đoạn. Bảng~\ref{tab:ronri} tổng hợp các quy tắc về thời điểm dữ liệu được phép sử dụng.
+
+\begin{table}[!htb]\caption{Quy tắc về thời điểm sử dụng dữ liệu khi dự báo ngày $T$}\label{tab:ronri}\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{4.1cm} P{4.0cm} Y@{}}\toprule
+Thành phần & Dữ liệu được phép dùng & Cách bảo đảm\\\midrule
+Trễ, trung bình trượt, mức nền & Đến hết ngày $T-1$ & Dịch chuỗi một ngày trước khi tính cửa sổ trượt\\
+Thời tiết & Đến hết ngày $T-1$ & Dịch một ngày; thiếu thì lấy ngày gần nhất trước đó\\
+Thứ, ngày lễ & Ngày $T$ & Lịch được biết trước\\
+Chuẩn hóa đặc trưng & Tập huấn luyện & Học lại trong mỗi lần huấn luyện\\
+Nhãn huấn luyện & Ngày có số thật trước $T$ & Loại các ngày điền tạm\\
+Hiệu chỉnh khoảng & 56 ngày có số thật trước $T$ & Tính lại mỗi đêm\\
+Tổng 7 và 30 ngày & Kỳ đã kết thúc trước ngày dự báo & Loại kỳ còn chứa ngày chưa có số\\\bottomrule
+\end{tabularx}\nguon{\tutao}\end{table}
+
+Để kiểm chứng các quy tắc này, khóa luận thay toàn bộ nhu cầu và thời tiết từ ngày dự báo trở đi bằng giá trị khác tại 17 mốc thời gian. Dự báo của bảy mô hình và của cả lượt chạy đêm đều không đổi. Phép thử này kiểm tra chương trình dự báo, không bao gồm bước chọn đặc trưng và siêu tham số trên năm 2017.
+
+Tóm lại, chuỗi tiểu cầu có mức nền tăng dần, nhịp tuần yếu, nhu cầu giảm mạnh trong dịp Tết và phụ thuộc chủ yếu vào vài ngày gần nhất. Các đặc điểm này giải thích việc dự báo phần chênh lệch so với mức nền, giữ toàn bộ lịch sử khi huấn luyện và dừng lại hỏi người khi gặp số bất thường.

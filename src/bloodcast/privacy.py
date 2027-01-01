@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_REPORTS = ROOT / "data" / "private_reports"
 HOSPITAL_RAW = ROOT / "data" / "raw"  # nơi đặt dữ liệu gốc của bệnh viện (xem README)
-PUBLIC_SOURCES = {"zenodo_platelet", "malaysia_donations"}
+PUBLIC_SOURCES = {"zenodo_platelet", "malaysia_donations", "public_totals"}
 
 
 class PrivacyError(Exception):

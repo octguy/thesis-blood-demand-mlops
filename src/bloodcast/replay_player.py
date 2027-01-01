@@ -353,6 +353,7 @@ def recorded_snapshot(bundle, frame):
     return {
         "state": state,
         "latest": latest,
+        "outlook": forecast.get("outlook"),
         "monitoring": monitoring,
         "unscored": unscored,
         "alerts": alerts,

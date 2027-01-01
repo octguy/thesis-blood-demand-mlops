@@ -1,0 +1,4571 @@
+[
+  {
+    "date": "2019-04-01",
+    "h": "1",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1
+      ],
+      "baseline": 17.821428571428573,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 17.36904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 17.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 18.107142857142858
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 18.142857142857142
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 18.154761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 18.19047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.416666666666668
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 18.416666666666668
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 18.452380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.523809523809526
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.678571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 18.773809523809526
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.797619047619047
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 19.238095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.238095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 20.61904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.261904761904763
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 22.38095238095238
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.535714285714285
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.535714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.595238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 22.642857142857142
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.654761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 22.785714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 22.797619047619047
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 22.964285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 22.976190476190474
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 22.988095238095237
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 23.095238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 23.345238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 23.535714285714285
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 23.678571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 23.88095238095238
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 23.928571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 24.583333333333332
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 24.952380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 25.404761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 25.642857142857142
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 25.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 25.892857142857142
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 26.25
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 26.5
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 26.702380952380953
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 27.607142857142858
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 28.44047619047619
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-01-16",
+        "2019-01-31",
+        "2019-02-15",
+        "2019-03-03",
+        "2019-03-18"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-03-31"
+    }
+  },
+  {
+    "date": "2019-04-02",
+    "h": "7",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "insufficient_history"
+    }
+  },
+  {
+    "date": "2019-04-25",
+    "h": "30",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "insufficient_history"
+    }
+  },
+  {
+    "date": "2019-04-30",
+    "h": "1",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "look": 1,
+      "n": 28,
+      "outcomes": [
+        {
+          "action": "reject",
+          "quantile": 0.9875,
+          "n": 28,
+          "disjoint": 28,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 10.821428571428571,
+          "scheduled_mae": 10.464285714285714,
+          "challenger_mae": 10.5,
+          "bias": [
+            -1.75,
+            -0.10714285714285714,
+            -3.7142857142857144
+          ],
+          "upper_gap": [
+            1.6071428571428572,
+            2.1785714285714284
+          ],
+          "candidate": {
+            "kind": "tree",
+            "features": "recent",
+            "window": 365,
+            "cutoff": "2019-04-01",
+            "first": "2018-04-01",
+            "last": "2019-03-31",
+            "samples": 364,
+            "update": "alternative",
+            "rank": 1
+          }
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-05-28",
+    "h": "7",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "keep",
+      "ranks": [],
+      "baseline": 87.28571428571429,
+      "ranking": [
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 86.52380952380952
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 86.73809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 87.42857142857143
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 88.22619047619048
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 88.77380952380952
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 89.0952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 89.23809523809524
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 89.25
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 89.97619047619048
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 90.76190476190476
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 90.92857142857143
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 91.79761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 92.22619047619048
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 92.42857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 92.48809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 92.92857142857143
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 93.3452380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 94.19047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 94.44047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 94.51190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 95.30952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 95.47619047619048
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 96.1547619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 98.19047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 98.86904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 100.23809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 101.41666666666667
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 101.73809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 102.1547619047619
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 102.4047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 105.19047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 108.45238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 109.02380952380952
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 110.60714285714286
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 112.42857142857143
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 112.64285714285714
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 114.5952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 115.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 116.36904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 120.57142857142857
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 123.04761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 124.05952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 126.21428571428571
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 127.8452380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 137.3095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 160.60714285714286
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-01-25",
+        "2019-02-18",
+        "2019-03-21",
+        "2019-04-14",
+        "2019-05-08"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-05-21",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.8928571428571429,
+          "impact": 46.892857142857146,
+          "at": 76.73333333333333,
+          "cdf_gap": 0.8928571428571429,
+          "reference_mean": 72.57142857142857,
+          "current_mean": 79.13242375601924
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3214285714285714,
+          "impact": 0.9642857142857143,
+          "at": 0.09625480902076666,
+          "cdf_gap": -0.3214285714285714,
+          "reference_mean": 0.0706263711120969,
+          "current_mean": 0.047355404277384286
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 16.678571428571427,
+          "at": -0.0668075759459571,
+          "cdf_gap": -0.2142857142857143,
+          "reference_mean": 0.07824107736675598,
+          "current_mean": 0.03499115425372666
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.17857142857142858,
+          "impact": 23.428571428571427,
+          "at": -0.16833860107187026,
+          "cdf_gap": -0.17857142857142858,
+          "reference_mean": 0.05496318477427239,
+          "current_mean": -0.0009259473385230611
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.1428571428571429,
+          "impact": 3.5357142857142856,
+          "at": 0.30153203342618373,
+          "cdf_gap": -0.1428571428571429,
+          "reference_mean": 0.08828013986359963,
+          "current_mean": 0.07067907572539135
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.9650822308041306e-17,
+          "current_mean": -3.9650822308041306e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.1895246692412391e-17,
+          "current_mean": 1.1895246692412391e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-06-16",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "rollback",
+      "n": 28,
+      "blocks": [
+        [
+          86.71428571428571,
+          78.28571428571429
+        ],
+        [
+          57.42857142857143,
+          50.57142857142857
+        ]
+      ],
+      "replaced": {
+        "kind": "huber",
+        "features": "recent",
+        "window": 0,
+        "cutoff": "2019-01-01",
+        "first": "2016-03-16",
+        "last": "2018-12-31",
+        "samples": 1015
+      },
+      "cancelled": []
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-06-20",
+    "h": "30",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1,
+        2
+      ],
+      "baseline": 223.13095238095238,
+      "ranking": [
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 212.6547619047619
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 218.0595238095238
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 223.39285714285714
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 225.29761904761904
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 226.5952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 227.29761904761904
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 228.28571428571428
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 230.63095238095238
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 232.16666666666666
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 235.27380952380952
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 235.85714285714286
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 240.36904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 240.54761904761904
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 244.11904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 248.16666666666666
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 251.10714285714286
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 256.7857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 262.3809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 274.1904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 280.39285714285717
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 287.89285714285717
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 294.2261904761905
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 298.26190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 300.1190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 306.8690476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 315.9166666666667
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 318.29761904761904
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 331.23809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 336.70238095238096
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 348.64285714285717
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 354.7857142857143
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 358.6309523809524
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 368.3095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 410.35714285714283
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 478.5595238095238
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 652.1309523809524
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 721.6785714285714
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-01-21",
+        "2019-03-11",
+        "2019-03-30",
+        "2019-04-18",
+        "2019-05-08"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-05-21",
+      "drift": [
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.8928571428571429,
+          "impact": 3.392857142857143,
+          "at": -0.029616724738675937,
+          "cdf_gap": -0.8928571428571429,
+          "reference_mean": 0.014352452826142817,
+          "current_mean": -0.07763496973318022
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.6785714285714286,
+          "impact": 59.892857142857146,
+          "at": -0.1092344983970599,
+          "cdf_gap": -0.6785714285714286,
+          "reference_mean": 0.003996892508436192,
+          "current_mean": -0.12833709987834377
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.4642857142857143,
+          "impact": 10.0,
+          "at": -0.1423766816143498,
+          "cdf_gap": -0.4642857142857143,
+          "reference_mean": 0.0226011274055981,
+          "current_mean": -0.14585839536449854
+        },
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3928571428571429,
+          "impact": 59.357142857142854,
+          "at": 80.1,
+          "cdf_gap": 0.3928571428571429,
+          "reference_mean": 78.80952380952378,
+          "current_mean": 79.96793739967896
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.39285714285714285,
+          "impact": 52.357142857142854,
+          "at": -0.2014084507042253,
+          "cdf_gap": -0.39285714285714285,
+          "reference_mean": -0.012403988090458642,
+          "current_mean": -0.12233916285090815
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -7.93016446160826e-18,
+          "current_mean": -7.93016446160826e-18
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.586032892321652e-17,
+          "current_mean": 1.586032892321652e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-06-30",
+    "h": "1",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1,
+        2,
+        3
+      ],
+      "baseline": 16.714285714285715,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.452380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.464285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.511904761904763
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.61904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 16.738095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.738095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 16.773809523809526
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 16.928571428571427
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 16.964285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 17.035714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.666666666666668
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.666666666666668
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 17.86904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 18.035714285714285
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.428571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 18.535714285714285
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.988095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 19.0
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 19.107142857142858
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 19.333333333333332
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 19.80952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 19.80952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.178571428571427
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 20.226190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.25
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 20.273809523809526
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.333333333333332
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 20.345238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.547619047619047
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.63095238095238
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.666666666666668
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.86904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.86904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.904761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.916666666666668
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 21.047619047619047
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 21.392857142857142
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 21.416666666666668
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 21.678571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 21.80952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 21.821428571428573
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 21.928571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 22.035714285714285
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 22.404761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 22.404761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 23.333333333333332
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-02-03",
+        "2019-03-09",
+        "2019-04-11",
+        "2019-05-14",
+        "2019-06-16"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-06-29"
+    }
+  },
+  {
+    "date": "2019-07-29",
+    "h": "1",
+    "reason": null,
+    "verdict": {
+      "action": "extend",
+      "look": 1,
+      "n": 28,
+      "outcomes": [
+        {
+          "action": "reject",
+          "quantile": 0.9958333333333333,
+          "n": 28,
+          "disjoint": 28,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 8.5,
+          "scheduled_mae": 8.5,
+          "challenger_mae": 9.25,
+          "bias": [
+            -0.42857142857142855,
+            0.0,
+            -1.1785714285714286
+          ],
+          "upper_gap": [
+            2.392857142857143,
+            2.392857142857143
+          ],
+          "candidate": {
+            "kind": "tree",
+            "features": "recent",
+            "window": 365,
+            "cutoff": "2019-06-30",
+            "first": "2018-06-30",
+            "last": "2019-06-29",
+            "samples": 364,
+            "update": "alternative",
+            "rank": 1
+          }
+        },
+        {
+          "action": "reject",
+          "quantile": 0.9958333333333333,
+          "n": 28,
+          "disjoint": 28,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 8.5,
+          "scheduled_mae": 8.5,
+          "challenger_mae": 8.607142857142858,
+          "bias": [
+            -0.42857142857142855,
+            0.0,
+            0.6071428571428571
+          ],
+          "upper_gap": [
+            0.8571428571428571,
+            0.7142857142857143
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "recent",
+            "window": 337,
+            "cutoff": "2019-06-30",
+            "first": "2018-07-28",
+            "last": "2019-06-29",
+            "samples": 336,
+            "update": "alternative",
+            "rank": 2
+          }
+        },
+        {
+          "action": "extend",
+          "quantile": 0.9958333333333333,
+          "n": 28,
+          "disjoint": 28,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 8.5,
+          "scheduled_mae": 8.5,
+          "challenger_mae": 8.428571428571429,
+          "bias": [
+            -0.42857142857142855,
+            0.0,
+            0.35714285714285715
+          ],
+          "upper_gap": [
+            0.5714285714285714,
+            0.42857142857142855
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "recent",
+            "window": 365,
+            "cutoff": "2019-06-30",
+            "first": "2018-06-30",
+            "last": "2019-06-29",
+            "samples": 364,
+            "update": "alternative",
+            "rank": 3
+          }
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-08-12",
+    "h": "1",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "look": 2,
+      "n": 42,
+      "outcomes": [
+        {
+          "action": "reject",
+          "quantile": 0.9958333333333333,
+          "n": 42,
+          "disjoint": 42,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 10.19047619047619,
+          "scheduled_mae": 10.30952380952381,
+          "challenger_mae": 10.285714285714286,
+          "bias": [
+            0.14285714285714285,
+            0.5476190476190477,
+            1.0
+          ],
+          "upper_gap": [
+            0.6428571428571429,
+            0.42857142857142855
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "recent",
+            "window": 365,
+            "cutoff": "2019-06-30",
+            "first": "2018-06-30",
+            "last": "2019-06-29",
+            "samples": 364,
+            "update": "alternative",
+            "rank": 3
+          }
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-08-17",
+    "h": "7",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1,
+        2,
+        9,
+        12,
+        3
+      ],
+      "baseline": 56.67857142857143,
+      "ranking": [
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 50.51190476190476
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 52.17857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 52.26190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 52.57142857142857
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 52.79761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 52.892857142857146
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 53.01190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 53.333333333333336
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 53.345238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 54.285714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 55.17857142857143
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 55.63095238095238
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 55.845238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 55.916666666666664
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 56.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 56.94047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 57.0
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 57.36904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 58.083333333333336
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 58.166666666666664
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 58.357142857142854
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 58.642857142857146
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 58.666666666666664
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 58.86904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 58.892857142857146
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 59.20238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 59.285714285714285
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 59.416666666666664
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 59.654761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 60.29761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 60.67857142857143
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 60.75
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 60.916666666666664
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 62.083333333333336
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 62.29761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 63.92857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 64.44047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 65.5
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 66.73809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 70.45238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 71.30952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 72.19047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 73.8452380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 77.10714285714286
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 83.39285714285714
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 84.48809523809524
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-04-02",
+        "2019-04-25",
+        "2019-05-18",
+        "2019-06-11",
+        "2019-07-04",
+        "2019-07-28"
+      ],
+      "validation_first": "2019-04-02",
+      "validation_last": "2019-08-10",
+      "drift": [
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 0.2857142857142857,
+          "at": -0.027532823829120256,
+          "cdf_gap": 1.0,
+          "reference_mean": -0.05549022265092257,
+          "current_mean": 0.00478179101555246
+        },
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.7857142857142857,
+          "impact": 15.178571428571429,
+          "at": 73.94444444444444,
+          "cdf_gap": 0.7857142857142857,
+          "reference_mean": 72.62063492063491,
+          "current_mean": 74.8
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.4642857142857143,
+          "impact": 11.535714285714286,
+          "at": -0.047547493828485554,
+          "cdf_gap": 0.4642857142857143,
+          "reference_mean": -0.07040465057544085,
+          "current_mean": -0.004038463691808797
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3571428571428572,
+          "impact": 21.142857142857142,
+          "at": 0.097226455348979,
+          "cdf_gap": 0.3571428571428572,
+          "reference_mean": -0.08710735058846428,
+          "current_mean": 0.01671341841840137
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.1785714285714285,
+          "impact": 2.5,
+          "at": 0.11111111111111094,
+          "cdf_gap": 0.1785714285714285,
+          "reference_mean": -0.054600945174461554,
+          "current_mean": -0.009400440642784554
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.568574007723718e-17,
+          "current_mean": -3.568574007723718e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 2.3790493384824782e-17,
+          "current_mean": 2.3790493384824782e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-08-25",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "keep",
+      "ranks": [],
+      "baseline": 11.702380952380953,
+      "ranking": [
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 11.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 11.75
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 11.869047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 11.869047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 11.94047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 12.023809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 12.071428571428571
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 12.619047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 12.892857142857142
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 12.916666666666666
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 13.428571428571429
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 13.571428571428571
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.666666666666666
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 14.023809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 14.916666666666666
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 15.333333333333334
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 15.476190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.011904761904763
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 16.404761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 16.452380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.845238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.011904761904763
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.214285714285715
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 17.511904761904763
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 17.535714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 17.547619047619047
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 17.607142857142858
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 17.61904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 17.761904761904763
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.94047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.952380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.988095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 18.226190476190474
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 18.261904761904763
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.333333333333332
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 18.464285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.476190476190474
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.61904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.678571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 18.773809523809526
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.797619047619047
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 19.11904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 19.19047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 19.904761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.5
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 20.916666666666668
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-02-15",
+        "2019-04-01",
+        "2019-05-15",
+        "2019-06-28",
+        "2019-08-11"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-08-24",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 3.0,
+          "at": 72.9,
+          "cdf_gap": 1.0,
+          "reference_mean": 71.53730158730157,
+          "current_mean": 74.334126984127
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 0.03571428571428571,
+          "at": -0.027532823829120256,
+          "cdf_gap": 1.0,
+          "reference_mean": -0.04607490966293024,
+          "current_mean": 0.01926694510157163
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.5357142857142858,
+          "impact": 3.5357142857142856,
+          "at": -0.00024053705363979994,
+          "cdf_gap": 0.5357142857142858,
+          "reference_mean": -0.07617809325267082,
+          "current_mean": 0.05020475446647655
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.4285714285714286,
+          "impact": 0.14285714285714285,
+          "at": 0.11111111111111094,
+          "cdf_gap": 0.4285714285714286,
+          "reference_mean": -0.062218352377115045,
+          "current_mean": 0.03471660406554249
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3571428571428572,
+          "impact": 6.392857142857143,
+          "at": 0.11484936534638335,
+          "cdf_gap": 0.3571428571428572,
+          "reference_mean": -0.07054132396655612,
+          "current_mean": 0.06538237433486348
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -4.460717509654647e-17,
+          "current_mean": -4.460717509654647e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 3.96508223080413e-18,
+          "current_mean": 3.96508223080413e-18
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-09-29",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "extend",
+      "look": 1,
+      "n": 36,
+      "outcomes": [
+        {
+          "action": "reject",
+          "quantile": 0.9975,
+          "n": 36,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 37.25,
+          "scheduled_mae": 36.916666666666664,
+          "challenger_mae": 38.138888888888886,
+          "bias": [
+            -2.9166666666666665,
+            4.138888888888889,
+            -6.75
+          ],
+          "upper_gap": [
+            39.5,
+            37.83375000000009
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "trend",
+            "window": 0,
+            "cutoff": "2019-08-17",
+            "first": "2016-03-16",
+            "last": "2019-08-16",
+            "samples": 1236,
+            "update": "alternative",
+            "rank": 1
+          }
+        },
+        {
+          "action": "reject",
+          "quantile": 0.9975,
+          "n": 36,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 37.25,
+          "scheduled_mae": 36.916666666666664,
+          "challenger_mae": 42.97222222222222,
+          "bias": [
+            -2.9166666666666665,
+            4.138888888888889,
+            -2.9722222222222223
+          ],
+          "upper_gap": [
+            47.166666666666664,
+            46.0
+          ],
+          "candidate": {
+            "kind": "tree",
+            "features": "recent",
+            "window": 365,
+            "cutoff": "2019-08-17",
+            "first": "2018-08-17",
+            "last": "2019-08-16",
+            "samples": 352,
+            "update": "alternative",
+            "rank": 2
+          }
+        },
+        {
+          "action": "reject",
+          "quantile": 0.9975,
+          "n": 36,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 37.25,
+          "scheduled_mae": 36.916666666666664,
+          "challenger_mae": 44.27777777777778,
+          "bias": [
+            -2.9166666666666665,
+            4.138888888888889,
+            11.277777777777779
+          ],
+          "upper_gap": [
+            37.166666666666664,
+            36.333333333333336
+          ],
+          "candidate": {
+            "kind": "ridge",
+            "features": "trend",
+            "window": 337,
+            "cutoff": "2019-08-17",
+            "first": "2018-09-14",
+            "last": "2019-08-16",
+            "samples": 324,
+            "update": "alternative",
+            "rank": 9
+          }
+        },
+        {
+          "action": "extend",
+          "quantile": 0.9975,
+          "n": 36,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 37.25,
+          "scheduled_mae": 36.916666666666664,
+          "challenger_mae": 36.72222222222222,
+          "bias": [
+            -2.9166666666666665,
+            4.138888888888889,
+            -8.88888888888889
+          ],
+          "upper_gap": [
+            39.8362500000006,
+            38.83375000000009
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "week",
+            "window": 365,
+            "cutoff": "2019-08-17",
+            "first": "2018-08-17",
+            "last": "2019-08-16",
+            "samples": 352,
+            "update": "alternative",
+            "rank": 12
+          }
+        },
+        {
+          "action": "reject",
+          "quantile": 0.9975,
+          "n": 36,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": true,
+            "uncertainty": false
+          },
+          "champion_mae": 37.25,
+          "scheduled_mae": 36.916666666666664,
+          "challenger_mae": 44.083333333333336,
+          "bias": [
+            -2.9166666666666665,
+            4.138888888888889,
+            -1.5833333333333333
+          ],
+          "upper_gap": [
+            59.833333333333336,
+            60.333333333333336
+          ],
+          "candidate": {
+            "kind": "tree",
+            "features": "recent",
+            "window": 337,
+            "cutoff": "2019-08-17",
+            "first": "2018-09-14",
+            "last": "2019-08-16",
+            "samples": 324,
+            "update": "alternative",
+            "rank": 3
+          }
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-10-20",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "look": 2,
+      "n": 57,
+      "outcomes": [
+        {
+          "action": "reject",
+          "quantile": 0.9975,
+          "n": 57,
+          "disjoint": 9,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 49.10526315789474,
+          "scheduled_mae": 47.98245614035088,
+          "challenger_mae": 48.12280701754386,
+          "bias": [
+            -10.052631578947368,
+            -0.2631578947368421,
+            -7.2105263157894735
+          ],
+          "upper_gap": [
+            30.000555555555668,
+            26.77777777777778
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "week",
+            "window": 365,
+            "cutoff": "2019-08-17",
+            "first": "2018-08-17",
+            "last": "2019-08-16",
+            "samples": 352,
+            "update": "alternative",
+            "rank": 12
+          }
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-10-21",
+    "h": "7",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1,
+        7,
+        13,
+        4,
+        5
+      ],
+      "baseline": 55.73809523809524,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 43.04761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 46.67857142857143
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 46.833333333333336
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 47.95238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 48.19047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 48.73809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 49.07142857142857
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 49.61904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 49.70238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 49.75
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 49.75
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 49.94047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 50.166666666666664
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 50.30952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 50.464285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 50.476190476190474
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 50.51190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 50.54761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 50.76190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 50.86904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 50.976190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 51.214285714285715
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 51.23809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 51.476190476190474
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 53.142857142857146
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 53.214285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 53.357142857142854
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 53.476190476190474
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 53.607142857142854
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 53.833333333333336
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 54.154761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 54.55952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 54.654761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 54.714285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 56.19047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 56.38095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 56.57142857142857
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 56.607142857142854
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 57.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 57.79761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 57.80952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 58.05952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 58.845238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 61.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 65.26190476190476
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 73.38095238095238
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-04-02",
+        "2019-05-08",
+        "2019-06-13",
+        "2019-07-20",
+        "2019-08-25",
+        "2019-10-01"
+      ],
+      "validation_first": "2019-04-02",
+      "validation_last": "2019-10-14",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 62.82142857142857,
+          "at": 69.56666666666666,
+          "cdf_gap": 1.0,
+          "reference_mean": 68.66746031746031,
+          "current_mean": 77.76746031746032
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.9285714285714286,
+          "impact": 0.2857142857142857,
+          "at": -0.005134788189987249,
+          "cdf_gap": -0.9285714285714286,
+          "reference_mean": 0.02477484161109152,
+          "current_mean": -0.02769220678034135
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.32142857142857145,
+          "impact": 18.607142857142858,
+          "at": -0.013673469387755155,
+          "cdf_gap": -0.32142857142857145,
+          "reference_mean": 0.003081249134322545,
+          "current_mean": -0.014152067205058174
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.25,
+          "impact": 3.2857142857142856,
+          "at": 0.14342179559570867,
+          "cdf_gap": -0.25,
+          "reference_mean": 0.012022950044595684,
+          "current_mean": -0.02054565126919507
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 23.428571428571427,
+          "at": -0.1797249760153502,
+          "cdf_gap": 0.2142857142857143,
+          "reference_mean": -0.03448951587607203,
+          "current_mean": -0.01308689058218862
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -2.7755575615628914e-17,
+          "current_mean": -2.7755575615628914e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 1.1895246692412391e-17,
+          "current_mean": 1.1895246692412391e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-10-26",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "keep",
+      "ranks": [],
+      "baseline": 13.75,
+      "ranking": [
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 13.666666666666666
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.738095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 13.738095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 13.738095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 13.785714285714286
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 13.904761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 14.25
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 14.345238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 14.535714285714286
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 14.678571428571429
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 14.880952380952381
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 14.904761904761905
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 15.119047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 15.214285714285714
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 15.273809523809524
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 15.345238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 15.523809523809524
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 15.619047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 15.678571428571429
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 15.69047619047619
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 15.833333333333334
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 15.845238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.154761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.238095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 16.321428571428573
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.321428571428573
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.38095238095238
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 16.416666666666668
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 16.476190476190474
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 16.55952380952381
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 16.571428571428573
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.642857142857142
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 16.69047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.702380952380953
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.761904761904763
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 16.988095238095237
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 17.071428571428573
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.464285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 17.547619047619047
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.785714285714285
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.833333333333332
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 18.25
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.333333333333332
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 19.107142857142858
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 19.904761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 20.5
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-02-27",
+        "2019-04-25",
+        "2019-06-21",
+        "2019-08-16",
+        "2019-10-12"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-10-25",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 8.964285714285714,
+          "at": 69.56666666666666,
+          "cdf_gap": 1.0,
+          "reference_mean": 68.59087301587302,
+          "current_mean": 77.7654761904762
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.75,
+          "impact": 0.07142857142857142,
+          "at": -0.008867276887871811,
+          "cdf_gap": -0.75,
+          "reference_mean": 0.013494287775389222,
+          "current_mean": -0.029422872482223854
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.32142857142857145,
+          "impact": 2.392857142857143,
+          "at": -0.013673469387755155,
+          "cdf_gap": -0.32142857142857145,
+          "reference_mean": -0.026240369375140498,
+          "current_mean": -0.01885321145127853
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.21428571428571436,
+          "impact": 5.928571428571429,
+          "at": -0.011553273427471145,
+          "cdf_gap": -0.21428571428571436,
+          "reference_mean": -0.014038515574812964,
+          "current_mean": -0.015813023207895578
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.2142857142857143,
+          "impact": 0.07142857142857142,
+          "at": 0.14342179559570867,
+          "cdf_gap": -0.2142857142857143,
+          "reference_mean": -0.009059735194474419,
+          "current_mean": -0.010402874401226154
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.568574007723718e-17,
+          "current_mean": -3.568574007723718e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 2.3790493384824782e-17,
+          "current_mean": 2.3790493384824782e-17
+        }
+      ]
+    }
+  },
+  {
+    "date": "2019-11-19",
+    "h": "7",
+    "reason": null,
+    "verdict": {
+      "action": "rollback",
+      "n": 28,
+      "blocks": [
+        [
+          69.64285714285714,
+          63.0
+        ],
+        [
+          63.92857142857143,
+          52.0
+        ]
+      ],
+      "replaced": {
+        "kind": "huber",
+        "features": "recent",
+        "window": 0,
+        "cutoff": "2019-04-01",
+        "first": "2016-03-16",
+        "last": "2019-03-31",
+        "samples": 1098
+      },
+      "cancelled": [
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "cutoff": "2019-10-21",
+          "first": "2016-03-16",
+          "last": "2019-10-20",
+          "samples": 1301,
+          "update": "alternative",
+          "rank": 1
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "cutoff": "2019-10-21",
+          "first": "2019-07-23",
+          "last": "2019-10-20",
+          "samples": 84,
+          "update": "alternative",
+          "rank": 7
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "cutoff": "2019-10-21",
+          "first": "2019-04-24",
+          "last": "2019-10-20",
+          "samples": 174,
+          "update": "alternative",
+          "rank": 13
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "cutoff": "2019-10-21",
+          "first": "2018-11-18",
+          "last": "2019-10-20",
+          "samples": 324,
+          "update": "alternative",
+          "rank": 4
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "cutoff": "2019-10-21",
+          "first": "2018-10-21",
+          "last": "2019-10-20",
+          "samples": 352,
+          "update": "alternative",
+          "rank": 5
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-12-18",
+    "h": "30",
+    "reason": null,
+    "verdict": {
+      "action": "reject",
+      "look": 1,
+      "n": 151,
+      "outcomes": [
+        {
+          "action": "reject",
+          "quantile": 0.99375,
+          "n": 151,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": false,
+            "uncertainty": false
+          },
+          "champion_mae": 205.18543046357615,
+          "scheduled_mae": 203.9933774834437,
+          "challenger_mae": 213.27814569536423,
+          "bias": [
+            -143.96688741721854,
+            -131.25165562913907,
+            -132.43046357615893
+          ],
+          "upper_gap": [
+            77.16666666666667,
+            88.5
+          ],
+          "candidate": {
+            "kind": "ridge",
+            "features": "week",
+            "window": 0,
+            "cutoff": "2019-06-20",
+            "first": "2016-03-16",
+            "last": "2019-06-19",
+            "samples": 1132,
+            "update": "alternative",
+            "rank": 1
+          }
+        },
+        {
+          "action": "reject",
+          "quantile": 0.99375,
+          "n": 151,
+          "disjoint": 6,
+          "checks": {
+            "margin": false,
+            "bias": true,
+            "uncertainty": false
+          },
+          "champion_mae": 205.18543046357615,
+          "scheduled_mae": 203.9933774834437,
+          "challenger_mae": 211.841059602649,
+          "bias": [
+            -143.96688741721854,
+            -131.25165562913907,
+            -122.59602649006622
+          ],
+          "upper_gap": [
+            98.66666666666667,
+            106.0
+          ],
+          "candidate": {
+            "kind": "huber",
+            "features": "week",
+            "window": 0,
+            "cutoff": "2019-06-20",
+            "first": "2016-03-16",
+            "last": "2019-06-19",
+            "samples": 1132,
+            "update": "alternative",
+            "rank": 2
+          }
+        }
+      ]
+    },
+    "proposal": null
+  },
+  {
+    "date": "2019-12-19",
+    "h": "30",
+    "reason": "schedule",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1,
+        3,
+        4,
+        2
+      ],
+      "baseline": 242.53571428571428,
+      "ranking": [
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 231.0952380952381
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 238.1547619047619
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 238.52380952380952
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 239.98809523809524
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 241.64285714285714
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 243.11904761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 243.82142857142858
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 244.20238095238096
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 245.47619047619048
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 245.77380952380952
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 246.32142857142858
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 246.4404761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 249.86904761904762
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 251.26190476190476
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 254.21428571428572
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 255.0
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 257.4404761904762
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 257.9761904761905
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 258.35714285714283
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 258.7738095238095
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 259.57142857142856
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 265.0595238095238
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 266.4404761904762
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 271.6309523809524
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 277.1309523809524
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 282.7857142857143
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 290.10714285714283
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 298.76190476190476
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 302.79761904761904
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 328.51190476190476
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 332.42857142857144
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 336.6309523809524
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 340.5
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 353.45238095238096
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 375.2142857142857
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 567.2738095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 748.5
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-03-28",
+        "2019-05-23",
+        "2019-07-17",
+        "2019-09-11",
+        "2019-11-06"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-11-19"
+    }
+  },
+  {
+    "date": "2019-12-21",
+    "h": "1",
+    "reason": "error",
+    "verdict": null,
+    "proposal": {
+      "decision": "shadow",
+      "ranks": [
+        1
+      ],
+      "baseline": 17.273809523809526,
+      "ranking": [
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 16.773809523809526
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 17.38095238095238
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "refit",
+          "mae": 17.428571428571427
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.464285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.5
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 17.63095238095238
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 17.654761904761905
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 17.714285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 0,
+          "update": "fine_tune",
+          "mae": 17.714285714285715
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 180,
+          "update": "alternative",
+          "mae": 17.738095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 337,
+          "update": "alternative",
+          "mae": 17.833333333333332
+        },
+        {
+          "kind": "ridge",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 17.964285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 365,
+          "update": "alternative",
+          "mae": 18.011904761904763
+        },
+        {
+          "kind": "huber",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.202380952380953
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 90,
+          "update": "alternative",
+          "mae": 18.595238095238095
+        },
+        {
+          "kind": "tree",
+          "features": "recent",
+          "window": 0,
+          "update": "alternative",
+          "mae": 18.928571428571427
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 19.095238095238095
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 19.178571428571427
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 19.25
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 19.25
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 19.261904761904763
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 19.5
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 19.642857142857142
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 365,
+          "update": "alternative",
+          "mae": 19.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 0,
+          "update": "alternative",
+          "mae": 19.738095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 19.94047619047619
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 337,
+          "update": "alternative",
+          "mae": 19.952380952380953
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 20.452380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.488095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.5
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.535714285714285
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 20.595238095238095
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 90,
+          "update": "alternative",
+          "mae": 20.61904761904762
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 20.666666666666668
+        },
+        {
+          "kind": "ridge",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.666666666666668
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 337,
+          "update": "alternative",
+          "mae": 20.714285714285715
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 365,
+          "update": "alternative",
+          "mae": 20.797619047619047
+        },
+        {
+          "kind": "huber",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 20.988095238095237
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 180,
+          "update": "alternative",
+          "mae": 21.202380952380953
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 21.273809523809526
+        },
+        {
+          "kind": "tree",
+          "features": "week",
+          "window": 0,
+          "update": "alternative",
+          "mae": 21.44047619047619
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 21.488095238095237
+        },
+        {
+          "kind": "ridge",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 21.583333333333332
+        },
+        {
+          "kind": "tree",
+          "features": "trend",
+          "window": 180,
+          "update": "alternative",
+          "mae": 22.178571428571427
+        },
+        {
+          "kind": "huber",
+          "features": "trend",
+          "window": 90,
+          "update": "alternative",
+          "mae": 22.61904761904762
+        }
+      ],
+      "validation_n": 84,
+      "fold_starts": [
+        "2019-01-02",
+        "2019-03-11",
+        "2019-05-18",
+        "2019-07-24",
+        "2019-09-30",
+        "2019-12-07"
+      ],
+      "validation_first": "2019-01-02",
+      "validation_last": "2019-12-20",
+      "drift": [
+        {
+          "feature": "level",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 20.571428571428573,
+          "at": 73.2,
+          "cdf_gap": 1.0,
+          "reference_mean": 70.48849206349207,
+          "current_mean": 87.44444444444446
+        },
+        {
+          "feature": "mean28",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 1.0,
+          "impact": 0.32142857142857145,
+          "at": 0.11387587822014056,
+          "cdf_gap": 1.0,
+          "reference_mean": 0.005806152118744801,
+          "current_mean": 0.19369897635217542
+        },
+        {
+          "feature": "mean7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.7857142857142857,
+          "impact": 7.928571428571429,
+          "at": 0.1808191808191808,
+          "cdf_gap": 0.7857142857142857,
+          "reference_mean": 0.07513536125472411,
+          "current_mean": 0.3077208022049004
+        },
+        {
+          "feature": "lag7",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.6428571428571428,
+          "impact": 0.10714285714285714,
+          "at": 0.10350318471337583,
+          "cdf_gap": 0.6428571428571428,
+          "reference_mean": -0.007862569348379755,
+          "current_mean": 0.27604324293974586
+        },
+        {
+          "feature": "lag1",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.3928571428571429,
+          "impact": 11.964285714285714,
+          "at": 0.1061452513966481,
+          "cdf_gap": 0.3928571428571429,
+          "reference_mean": 0.15282131673124866,
+          "current_mean": 0.3190104099809405
+        },
+        {
+          "feature": "cos",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9009688679024191,
+          "cdf_gap": 0.0,
+          "reference_mean": -3.568574007723718e-17,
+          "current_mean": -3.568574007723718e-17
+        },
+        {
+          "feature": "sin",
+          "reference_n": 28,
+          "current_n": 28,
+          "ks": 0.0,
+          "impact": 0.0,
+          "at": -0.9749279121818236,
+          "cdf_gap": 0.0,
+          "reference_mean": 2.3790493384824782e-17,
+          "current_mean": 2.3790493384824782e-17
+        }
+      ]
+    }
+  }
+]

@@ -9,6 +9,7 @@ A change of a number inside one design is not decided here: that is a release (f
 from __future__ import annotations
 
 import contextlib
+import copy
 import json
 
 from . import database, store as stores
@@ -35,9 +36,27 @@ def differences(state: dict, ops: dict) -> list[str]:
     """What sets the two apart, one phrase each. An empty state is of every design."""
     if not state:
         return []
+    from .policies import resolve
+
+    ops = copy.deepcopy(ops)
+    resolve(ops)
     ours, found = ops.get("policy") or {}, []
     if (theirs := state.get("policy")) is not None and (theirs.get("kind"), sorted(theirs.get("models") or {})) != (ours.get("kind"), sorted(ours.get("models") or {})):
         found.append(f"the history has {_words(theirs)}, the configuration {_words(ours)}")
+    if theirs is not None and (theirs.get("finetune") or {}) != (ours.get("finetune") or {}):
+        said = lambda p: ", ".join(p.get("finetune") or {}) or "no model"  # noqa: E731
+        found.append(f"the history fine-tunes {said(theirs)}, the configuration {said(ours)}" if set(theirs.get("finetune") or {}) != set(ours.get("finetune") or {})
+                     else "the two add another number of trees when they fine-tune")
+    if theirs is not None and (old := theirs.get("training_window", "all")) != (new := ours.get("training_window", "all")):
+        said = lambda w: f"{' or '.join(map(str, w['any_of']))} (changes after: {w['changes_after']})" if isinstance(w, dict) else w  # noqa: E731
+        found.append(f"the history learns from {said(old)} days, the configuration from {said(new)}")
+    if theirs is not None and (theirs.get("life_cycle") or {}) != (ours.get("life_cycle") or {}):
+        found.append("the two find a problem and act on it by other rules")
+    # What the history began with, not what serves now: a model that won its trial is no other design.
+    began = {k: (v["days"], state.get("starting_models", {}).get(k, {}).get("model")) for k, v in (state.get("horizons_in_use") or {}).items()}
+    asked = {k: (v["days"], began.get(k, (None, None))[1] if v["model"] == "auto" else v["model"]) for k, v in (ops.get("horizons") or {}).items()}
+    if theirs is not None and began != asked:
+        found.append(f"the history has these models for longer periods (days, first model): {began or 'none'}, the configuration {asked or 'none'}")
     if (name := state.get("registered_model")) and name != ops["registered_model"]:
         found.append(f"its model is registered as {name!r}, not {ops['registered_model']!r}")
     return found
@@ -51,6 +70,6 @@ def check(place, ops: dict, what: str = "This history") -> None:
     with contextlib.closing(database.connect(place, stores.BUSY_TIMEOUT_SECONDS)) as conn:
         if not stores.has_table(conn, "state"):
             return
-        state = {r["key"]: json.loads(r["value"]) for r in database.query(conn, "SELECT key, value FROM state WHERE key IN ('policy', 'registered_model')")}
+        state = {r["key"]: json.loads(r["value"]) for r in database.query(conn, "SELECT key, value FROM state WHERE key IN ('policy', 'registered_model', 'horizons_in_use', 'starting_models')")}
     if found := differences(state, ops):
         raise OtherDesign(f"{what} was made by another design: {'; '.join(found)}. {WHAT_TO_DO}.")

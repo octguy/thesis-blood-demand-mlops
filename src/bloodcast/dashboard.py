@@ -14,9 +14,11 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from bloodcast import hospital, months, tour
+from bloodcast import donation, hospital, months, tour
 from bloodcast import reliability as rel
+from bloodcast.ops.outlook import HORIZONS, WEEKS
 from bloodcast.ops.store import SNAPSHOT_DAYS
+from bloodcast.run_tags import rule_words
 
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
@@ -76,6 +78,13 @@ STYLE = """
 .bc .k s,.bc .skip s{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--inside)}.bc s.empty{border-radius:2px}
 .bc .k s.above{background:var(--above)}.bc .k s.below{background:var(--below)}
 .bc .skip{font-size:13px;color:var(--muted);margin-top:6px}
+.bo{display:grid;grid-template-columns:1fr 1fr;gap:12px;color:var(--text);font-size:14px}
+.bo section{border:1px solid var(--border);border-radius:10px;padding:14px 18px}
+.bo small{display:block;color:var(--muted);font-size:13px}
+.bo strong{display:block;font-size:22px;margin:6px 0;font-weight:600}
+.bm .bar{width:44%}.bm .bar i{display:block;height:8px;background:var(--muted);border-radius:2px}
+.bm .week th,.bm .week td{border-bottom:2px solid var(--muted)}
+@media(max-width:480px){.bo{grid-template-columns:1fr;gap:8px}.bo section{padding:10px 14px}.bm .bar{width:26%}}
 .bm{color:var(--text);font-size:14px;line-height:1.35}
 .bm .d{font-weight:600;font-size:17px;margin-bottom:8px}
 .bm .d:focus:not(:focus-visible){outline:0}.bm .note{font-size:13px;color:var(--muted);margin-bottom:8px}
@@ -149,6 +158,8 @@ def reason(seen: rel.Reliability) -> str:
     said = reasons(seen)
     if seen.missing == "yesterday":
         said.append(f"Chưa có số của hôm qua ({seen.target - rel.DAY:%d/%m})")
+    if seen.missing == "week":
+        said.append(f"Mới có số của {seen.known_week} trong 7 ngày gần nhất. Dự báo này dựa nhiều vào số tạm nên chưa đủ tin cậy")
     if seen.missing == "forecast":
         said.append("Chưa có dự báo cho ngày mai" + (f". Dự báo mới nhất là cho ngày {seen.target:%d/%m/%Y}" if seen.target is not None else ""))
     return "<br>".join(said)
@@ -306,6 +317,239 @@ def month_page(name: str, days: pd.DataFrame, mode: str = "light") -> str:
 {_days_table(days)}</div>"""
 
 
+def _adaptive_outlook(plan: dict, first: pd.Timestamp) -> None:
+    st.markdown("**Dự báo trực tiếp theo từng tầm · Thử nghiệm**")
+    st.caption("Ba mô hình dự báo tổng nhu cầu từ cùng một ngày. Kết quả ở đây độc lập với thẻ dự báo chính và gợi ý vận động hiến.")
+    names = {"huber": "Huber", "tree": "Cây quyết định", "ridge": "Ridge"}
+    features = {"week": "Theo thứ", "recent": "Gần đây", "trend": "Xu hướng"}
+    rows = []
+    for h, row in plan["periods"].items():
+        model = row.get("champion")
+        bounds = f'{_bags(row["lower"])} – {_bags(row["upper"])}' if "lower" in row else "Chưa đủ dữ liệu"
+        rows.append({
+            "Tầm dự báo": f"{h} ngày",
+            "Đến hết": (first + (int(h) - 1) * rel.DAY).strftime("%d/%m/%Y"),
+            "Tổng": _bags(row["total"]),
+            "Mức thấp – cao (80%)": bounds,
+            "Champion": names[model["kind"]] if model else "Dự phòng",
+            "Bộ đặc trưng": features[model["features"]] if model else "—",
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    with st.expander("Xem quyết định và dự báo từng ngày"):
+        st.caption("Theo thứ dùng thứ trong tuần và nhu cầu cách 7 ngày. Gần đây thêm hôm qua và trung bình 7, 28 ngày. "
+                   "Xu hướng thêm tháng và trung bình 28, 56 ngày vào bộ Theo thứ.")
+        for h, row in plan["periods"].items():
+            if "error" in row:
+                st.warning(f"{h} ngày · Nhánh này gặp lỗi, dùng tổng dự phòng sau khi đối chiếu với tầm ngắn hơn.")
+                continue
+            m = row["champion"]
+            window = f'{m["window"]} ngày' if m["window"] else "toàn bộ lịch sử"
+            st.write(f'{h} ngày · {names[m["kind"]]} / {features[m["features"]]} · {window} · '
+                     f'{m["samples"]} nhãn từ {m["first"]} đến {m["last"]}.')
+            if "scheduled_total" in row:
+                st.caption(f'Huber huấn luyện lại mỗi 90 ngày dự báo {_bags(row["scheduled_total"])} túi '
+                           f'· mốc huấn luyện {row["scheduled_cutoff"]}.')
+            for failed in row.get("failed_trials", []):
+                st.warning(f'Đã dừng Challenger hạng {failed["rank"]} do lỗi dự báo.')
+            if trials := row.get("challengers"):
+                phase = "Đang kéo dài thử nghiệm" if row["extended"] else "Đang chạy thử"
+                st.caption(f'{phase} · {len(trials)} Challenger · đã đối chiếu {row["matched"]} kỳ.')
+                st.dataframe([{
+                    "Hạng": r["rank"], "Challenger": names[r["kind"]], "Đặc trưng": features[r["features"]],
+                    "Lịch sử": f'{r["window"]} ngày' if r["window"] else "Toàn bộ",
+                    "Dự báo (túi)": r["total"],
+                } for r in trials], hide_index=True)
+            elif trial := row.get("challenger"):
+                st.caption(f'Challenger {names[trial["kind"]]} / {features[trial["features"]]} · đã đối chiếu {row["matched"]} kỳ.')
+            if verdict := row.get("verdict"):
+                if verdict["action"] == "rollback":
+                    st.write("Tự động chuyển về Huber theo lịch. MAE của Champion cao hơn trên 10% ở cả hai giai đoạn.")
+                    for i, (active, control) in enumerate(verdict["blocks"], 1):
+                        st.caption(f'Giai đoạn {i} · Champion {active:.2f} · Huber theo lịch {control:.2f} túi.')
+                    if cancelled := verdict.get("cancelled"):
+                        st.caption(f'Đã dừng chạy thử {len(cancelled)} Challenger.')
+                elif outcomes := verdict.get("outcomes"):
+                    first_result = outcomes[0]
+                    st.caption(f'Lần xét {verdict["look"]} · {first_result["disjoint"]} kỳ không chồng lấn '
+                               f'trong {verdict["n"]} kỳ. MAE của Champion {first_result["champion_mae"]:.2f}, '
+                               f'Huber theo lịch {first_result["scheduled_mae"]:.2f} túi.')
+                    decisions = {"reject": "Loại", "extend": "Chạy thêm", "promote": "Thay Champion",
+                                 "superseded": "Đã chọn ứng viên khác"}
+                    checks = {"margin": "MAE", "bias": "Độ lệch", "uncertainty": "Độ bất định"}
+                    st.dataframe([{
+                        "Hạng": r["candidate"]["rank"], "Challenger": names[r["candidate"]["kind"]],
+                        "MAE (túi)": round(r["challenger_mae"], 2),
+                        "Chưa đạt": ", ".join(checks[k] for k, ok in r["checks"].items() if not ok) or "—",
+                        "Quyết định": decisions[r["action"]],
+                    } for r in outcomes], hide_index=True)
+                else:
+                    st.write("Đổi Champion" if verdict["action"] == "promote" else "Giữ Champion",
+                             f'· MAE của Champion {verdict["champion_mae"]:.2f}, '
+                             f'Challenger {verdict["challenger_mae"]:.2f} túi.')
+                    if "checks" in verdict:
+                        st.caption(f'Huber theo lịch đạt MAE {verdict["scheduled_mae"]:.2f} túi. '
+                                   f'Có {verdict["disjoint"]} kỳ không chồng lấn trong {verdict["n"]} kỳ.')
+                        labels = {"margin": "mức giảm MAE", "bias": "độ lệch trung bình",
+                                  "uncertainty": "độ bất định trên các kỳ không chồng lấn"}
+                        failed = [labels[k] for k, ok in verdict["checks"].items() if not ok]
+                        if failed:
+                            st.caption("Chưa đạt yêu cầu về " + ", ".join(failed) + ".")
+            if selection := row.get("selection"):
+                if ranking := selection.get("ranking"):
+                    st.caption(f'MAE của Champion trên {selection.get("validation_n", 42)} mốc: {selection["baseline"]:.2f} túi. '
+                               'Ba phương án có MAE thấp nhất trong lần xét vừa qua:')
+                    method = {"refit": "Huấn luyện lại", "fine_tune": "Fine-tuning", "alternative": "Cấu hình khác"}
+                    st.dataframe([{
+                        "Mô hình": names[r["kind"]], "Đặc trưng": features[r["features"]],
+                        "Lịch sử": f'{r["window"]} ngày' if r["window"] else "Toàn bộ",
+                        "Cập nhật": method[r["update"]], "MAE (túi)": round(r["mae"], 2),
+                    } for r in ranking[:3]], hide_index=True)
+                elif selection["decision"] == "rollback":
+                    st.caption("Đã khôi phục Champion trước đó.")
+                else:
+                    st.caption("Chưa đủ kỳ có dữ liệu thực tế để so sánh.")
+        st.caption("Các ngày sau ngày đầu là phần phân bổ theo thứ trong tuần để khớp tổng 7 và 30 ngày.")
+        st.dataframe(pd.DataFrame({"Ngày": pd.date_range(first, periods=30).strftime("%d/%m/%Y"),
+                                   "Số túi": plan["daily"]}), hide_index=True)
+
+
+def _day_by_day(daily: list, first: pd.Timestamp) -> str:
+    peak, rows = max(1, max(daily)), []
+    for i, bags in enumerate(daily):
+        day = first + i * rel.DAY
+        rows.append(f"""<tr class="{'week' if i == 6 else ''}"><th scope="row">{day:%d/%m} · {WEEKDAYS[day.day_of_week]}</th>
+<td class="bar" aria-hidden="true"><i style="width:{100 * bags / peak:.1f}%"></i></td><td>{bags:.0f}</td></tr>""")
+    return f"""<div class="bm" style="{_colours(_mode())}"><table><thead><tr><th scope="col">Ngày</th>
+<th colspan="2" scope="col">Dự kiến (túi)</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>"""
+
+
+def _outlook(plan: dict, first: pd.Timestamp) -> None:
+    if plan.get("adaptive") and st.radio(
+        "Cách lập kế hoạch", ["Hiện hành", "Mô hình riêng cho 1, 7 và 30 ngày"], horizontal=True,
+    ) != "Hiện hành":
+        _adaptive_outlook(plan["adaptive"], first)
+        return
+    cards = []
+    for n in HORIZONS:
+        period = plan["periods"][str(n)]
+        last = pd.Timestamp(period["through"])
+        detail = "Chưa đủ kỳ để ước tính khoảng cho tổng."
+        if "lower" in period:
+            detail = f'Khoảng tham khảo cho tổng<br>{_bags(period["lower"])} – {_bags(period["upper"])}'
+        cards.append(f"""<section><b>{n} ngày tới</b><small>{first:%d/%m/%Y} – {last:%d/%m/%Y}</small>
+<strong>{_bags(period["total"])}</strong><small>{detail}</small></section>""")
+    st.markdown("**Tổng nhu cầu dự kiến · Thử nghiệm**")
+    st.html(f'<div class="bo" style="{_colours(_mode())}">{"".join(cards)}</div>')
+    st.caption("Hai kỳ cùng bắt đầu từ ngày trên thẻ. Kỳ 30 ngày gồm đúng 30 ngày liên tiếp, không theo tháng dương lịch. "
+               "Khoảng tham khảo dựa trên sai số của tổng các kỳ trước, với mục tiêu bao phủ 8 trong 10 kỳ. "
+               "Cảnh báo trên thẻ chỉ áp dụng cho dự báo một ngày.")
+    with st.expander("Xem dự báo từng ngày", on_change="rerun") as panel:
+        if not panel.open:
+            return
+        st.caption(f"Ngày đầu dùng dự báo trên thẻ. Các ngày sau dùng trung bình cùng thứ trong {WEEKS} tuần qua, "
+                   "bỏ qua ngày thiếu số. Đường kẻ đậm đánh dấu hết 7 ngày đầu.")
+        st.html(_day_by_day(plan["daily"], first))
+
+
+MODEL_WORDS = {"ridge": "Ridge", "lasso": "Lasso", "elasticnet": "Elastic Net", "quantile_regression": "Hồi quy phân vị", "hist_gbdt": "HistGBDT", "lightgbm": "LightGBM", "xgboost": "XGBoost"}
+CHOICES = {"Ngày mai": 1, "7 ngày tới": 7, "30 ngày tới": 30}
+
+
+def _reason_of(model: dict) -> str:
+    kind, _, what = model["reason"].partition(":")
+    return {"initial": "Bản đầu tiên", "calendar": "Đến lịch cập nhật", "alert": "Có cảnh báo sai số", "trial won": "Thắng khi chạy thử", "rollback": "Người vận hành quay lại bản này"}.get(kind) or (
+        rule_words(what, 1).capitalize() + ("" if what == "error_rise" else " thay đổi"))
+
+
+def _longer(plan: dict, first: pd.Timestamp, days: int, recent: float | None) -> None:
+    """The total of the next 7 or 30 days, by the model made for that period."""
+    period = plan["periods"][str(days)]
+    beside = "" if recent is None else f"<small>{days} ngày vừa qua đã dùng {_bags(recent)}</small>"
+    bounds = f'{_bags(period["lower"])} – {_bags(period["upper"])}' if "lower" in period else "Chưa có"
+    if period.get("failed"):
+        st.warning("Mô hình của kỳ này gặp lỗi. Tổng dưới đây tạm tính từ trung bình cùng thứ của các tuần gần đây.")
+    st.html(f"""<div class="bo" style="{_colours(_mode())}"><section><b>Tổng dự kiến dùng</b><small>{first:%d/%m/%Y} – {pd.Timestamp(period["through"]):%d/%m/%Y}</small>
+<strong>{_bags(period["total"])}</strong>{beside}</section><section><b>Có thể thấp đến – cao đến</b><small>Mục tiêu: 8 trong 10 kỳ nằm trong mức này</small>
+<strong>{bounds}</strong><small>Tính từ sai số của {period["completed"]} kỳ đã qua</small></section></div>""")
+    with st.expander("Xem từng ngày", on_change="rerun") as panel:
+        if panel.open:
+            st.caption("Tổng ở trên do mô hình của kỳ này dự báo. Từng ngày là phần chia ra theo thứ trong tuần cho khớp tổng.")
+            st.html(_day_by_day(plan["daily"][:days], first))
+
+
+def compared_with_stock(low: float, middle: float, high: float, stock: int) -> tuple[str, str]:
+    """What usable stock means beside the forecast: (kind, sentence). It says what to check, never how much to order."""
+    if stock >= high:
+        return "success", f"{stock} túi đủ cả khi nhu cầu lên mức cao ({high:.0f} túi)."
+    if stock >= middle:
+        return "info", f"{stock} túi đủ cho mức dự kiến ({middle:.0f} túi), nhưng thiếu {high - stock:.0f} túi nếu nhu cầu lên mức cao. Nên hỏi trước nguồn bổ sung."
+    if stock >= low:
+        return "warning", f"{stock} túi thấp hơn mức dự kiến {middle - stock:.0f} túi. Kiểm tra lại tồn kho và lịch hàng về, rồi báo người phụ trách."
+    return "error", f"{stock} túi thấp hơn cả mức thấp ({low:.0f} túi). Báo người phụ trách ngay."
+
+
+def _use(seen: rel.Reliability, plan: dict | None, days: int) -> None:
+    """What a person at the blood bank does with the number."""
+    period = plan["periods"][str(days)] if days > 1 else None
+    if period and "lower" not in period:
+        return
+    low, middle, high = (period["lower"], period["total"], period["upper"]) if period else (seen.lower, seen.bags, seen.upper)
+    with st.expander("Dùng con số này thế nào?", on_change="rerun") as panel:
+        if not panel.open:
+            return
+        stock = st.number_input("Số túi chắc chắn dùng được trong kỳ này", min_value=0, value=None, step=1, key=f"bc_stock_{days}",
+                                help="Tồn còn hạn, trừ số đã giữ cho người bệnh, cộng số chắc chắn sẽ về. Số này không được lưu.")
+        if stock is not None:
+            kind, said = compared_with_stock(low, middle, high, stock)
+            getattr(st, kind)(said)
+        st.caption("**Chọn mức nào để chuẩn bị?** Thiếu và thừa hại như nhau thì nhìn mức dự kiến. Thiếu một túi hại hơn nhiều so với thừa một túi thì nhìn mức cao: "
+                   "mức này ứng với việc coi thiếu một túi nặng khoảng gấp 9 lần thừa một túi. Khoa quyết định, hệ thống không đặt hàng.")
+        if days == 1 and seen.days:
+            short = [d.demand - d.forecast for d in seen.days if d.demand > d.forecast]
+            over = [d.forecast - d.demand for d in seen.days if d.demand < d.forecast]
+            st.caption(f"Trong {len(seen.days)} ngày gần nhất: {len(short)} ngày dùng nhiều hơn dự kiến, tổng {sum(short):.0f} túi; "
+                       f"{len(over)} ngày dùng ít hơn, tổng {sum(over):.0f} túi. Vượt cả mức cao: {seen.above} ngày.")
+
+
+def _life(life: dict) -> str:
+    """What the system has noticed about the forecasts for tomorrow, what it does about it, and when it looks again."""
+    look, found = life.get("look") or {}, []
+    for g in life.get("still_open") or []:
+        named = (look.get("strongest") or {}).get(g)
+        found.append({"upper_misses": "nhiều ngày dùng vượt mức cao", "error_rise": "sai số cao hơn bình thường"}.get(g) or f"sai số còn phụ thuộc vào {rule_words(g, 1)}" + (f" ({rule_words(named, 1)})" if named else ""))
+    said = (f'Hệ thống nhận thấy: {"; ".join(found)}. ' if found else "Cảnh báo vượt mức cao còn mở vì tính cả những ngày do mô hình trước dự báo. Mô hình đang dùng chưa có dấu hiệu bất thường. " if life.get("alert")
+            else "Hệ thống không thấy dấu hiệu bất thường nào ở dự báo ngày mai. ")
+    if trial := life.get("trial"):
+        return said + f'{MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử bên cạnh mô hình đang dùng từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["nights"]} ngày.'
+    if watch := life.get("watch"):
+        return said + f'Mô hình đã được cập nhật ngày {pd.Timestamp(watch["since"]):%d/%m/%Y} và đang được theo dõi.'
+    if found and life.get("again"):
+        return said + f'Vấn đề chưa được giải quyết. Sớm nhất {pd.Timestamp(life["again"]):%d/%m/%Y} hệ thống xét lại. Nên kiểm tra thêm trước khi dùng con số.'
+    return said
+
+
+def _memory(learns_from) -> str:
+    """Said only where the system has a choice."""
+    return "" if learns_from is None else ", toàn bộ lịch sử" if learns_from == "all" else f", {learns_from} ngày gần nhất"
+
+
+def _models(plan: dict) -> None:
+    """Which model answers which question, when it last learned, and why."""
+    with st.expander("Mô hình đang dùng", on_change="rerun") as panel:
+        if not panel.open:
+            return
+        st.dataframe([{"Dự báo": {1: "Ngày mai"}.get(m["days"], f'{m["days"]} ngày tới'), "Mô hình": MODEL_WORDS.get(m["model"], m["model"]), "Phiên bản": f'v{m["version"]}',
+                       "Cập nhật": f'{pd.Timestamp(m["date"]):%d/%m/%Y}', "Cách cập nhật": {"fine-tuned": "Fine-tune"}.get(m["update"], "Train từ đầu") + _memory(m.get("learns_from")), "Lý do": _reason_of(m)}
+                      for m in plan["models"]], hide_index=True, width="stretch")
+        if life := plan.get("life"):
+            st.caption(_life(life))
+        for days, period in plan["periods"].items():
+            if trial := period.get("trial"):
+                st.caption(f'Kỳ {days} ngày: {MODEL_WORDS.get(trial["model"], trial["model"])} đang chạy thử từ {pd.Timestamp(trial["since"]):%d/%m/%Y}, đã so được {trial["periods"]} kỳ.')
+            if period.get("error_ratio", 0) > 1:
+                st.caption(f"Kỳ {days} ngày: sai số gần đây cao hơn mọi giai đoạn trước khi vận hành." + (" Hệ thống đang chờ đủ số kỳ đã kết thúc để xét lại mô hình này." if period.get("waiting") else " Mô hình này được xét lại khi dự báo ngày mai có dấu hiệu bất thường."))
+
+
 def _monthly(snap: dict, target: pd.Timestamp) -> None:
     with st.expander("Xem theo tháng", on_change="rerun") as panel:
         if not panel.open:
@@ -379,6 +623,13 @@ Chỉ tính ngày có đủ số của cả 7 ngày liền trước. {against_th
 """)
 
 
+def _used_before(snap: dict, first: pd.Timestamp, days: int) -> float | None:
+    """What was used in the `days` days before, or None if a day of them has no number."""
+    rows = {str(r["date"])[:10]: r.get("actual", r.get("y")) for r in snap.get("monitoring") or []}
+    values = [rows.get(str((first - k * rel.DAY).date())) for k in range(1, days + 1)]
+    return None if any(v is None for v in values) else float(sum(values))
+
+
 def _entry_link(env: str, product: str) -> None:
     url = os.getenv("BLOODCAST_ENTRY_URL", "").strip() if env == "prod" else ""
     if url.startswith(("https://", "http://")):
@@ -398,7 +649,9 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     with st.container(horizontal=True, vertical_alignment="center", gap="small", key="bc_title"):
         st.subheader(f"Dự báo nhu cầu {product}", anchor=False, width="content")
         tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}", state.get("reference_mae"))
-    st.caption("Không phải số lượng cần đặt hàng.")
+    tomorrow = today is None or seen.target == today.normalize() + rel.DAY
+    label = "Dự báo cho ngày mai. " if tomorrow and snap.get("outlook") else ""
+    st.caption(label + "Không phải số lượng cần đặt hàng." + (f" {counts}" if (counts := (state.get("display") or {}).get("counts")) else ""))
     if "review_actual" in snap:
         actual = snap["review_actual"]
         if actual is None:
@@ -406,14 +659,38 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         else:
             where = {rel.INSIDE: "trong", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}[str(rel.where(actual, seen.lower, seen.upper))]
             st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
+    if seen.missing == "forecast" and today is not None:
+        st.error(f"**Chưa có dự báo cho ngày mai ({today + rel.DAY:%d/%m/%Y}).** Lượt chạy tối nay chưa xong hoặc đã dừng. Báo người trực hệ thống, "
+                 f"và chuẩn bị theo quy trình thường ngày. Số dưới đây là của ngày {seen.target:%d/%m/%Y}.")
+    elif seen.missing == "week":
+        st.warning(f"**Không đủ dữ liệu.** Mới có số của {seen.known_week} trong 7 ngày gần nhất.")
+    if differs := state.get("source_differs"):
+        st.warning("Nguồn vừa có số khác với số đã nhập cho ngày " + ", ".join(f"{pd.Timestamp(d):%d/%m/%Y}" for d in differs[:5]) + ". Mở trang nhập số liệu để chọn số đúng.")
     if snap.get("pending_totals"):
         st.caption(f"Thẻ này dùng số liệu lúc lập dự báo ngày {seen.target:%d/%m/%Y}.")
-    st.html(card(seen, _mode(), state.get("reference_mae"), ops_start=state.get("ops_start")))
+    plan = snap.get("outlook")
+    plan = plan if plan and plan["first"] == str(seen.target.date()) and seen.missing != "forecast" else None
+    days = 1
+    if plan and plan.get("models"):
+        days = CHOICES[st.segmented_control("Dự báo cho", list(CHOICES), default="Ngày mai", required=True, key="bc_period")]
+    if days == 1:
+        st.html(card(seen, _mode(), state.get("reference_mae"), ops_start=state.get("ops_start")))
+    else:
+        _longer(plan, seen.target, days, _used_before(snap, seen.target, days))
     for item in snap.get("pending_totals", ()):
         value = "ghi “Chưa biết”" if item["total"] is None else f"nhập {_bags(item['total'])}"
         st.write(f"**{pd.Timestamp(item['day']):%d/%m}** đã {value}, dùng từ dự báo ngày {pd.Timestamp(item['first_night']):%d/%m/%Y}.")
     _entry_link(env, product)
+    if seen.late_forecasts:
+        st.caption(f"{seen.late_forecasts} dự báo ra sau khi ngày đã bắt đầu nên không tính vào sai số ở trên.")
+    if not overlay_on() and seen.missing not in ("forecast", "week"):
+        _use(seen, plan, days)
+    if plan and plan.get("models"):
+        _models(plan)
+    elif plan:
+        _outlook(plan, seen.target)
     if overlay_on():
+        donation.show(seen, snap, env)
         _definitions(seen, state)
     with st.container(key="bc_month"):
         _monthly(snap, seen.target)

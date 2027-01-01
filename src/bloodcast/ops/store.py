@@ -16,7 +16,7 @@ Bảng:
                  khi cấu hình có `policy` (ops/policies.py): thêm comparison, proposal, refit_invalid, refit_blocked
 - night_runs:    (runner, runner_id, log_url: cái gì đã chạy đêm đó, mã của nó, chỗ xem nhật ký) siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
 - night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
-                 toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
+                 toàn bộ đặc trưng), hiệu chỉnh, dự báo 7 và 30 ngày, số giây từng bước; ghi trong cùng giao dịch của đêm
 - received_days: SHA-256 của mỗi ngày dữ liệu đã nhận, để biết ngày nào mới, đến muộn hay bị sửa
 - data_versions: phiên bản dữ liệu (DVC) của mỗi đêm, công thức chạy lại đêm đó và lần chạy MLflow của nó
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
@@ -39,7 +39,7 @@ import tarfile
 import tempfile
 import zipfile
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import database
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS night_details (
     forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
     rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
     imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
-    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT, baseline TEXT
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT, baseline TEXT, outlook TEXT
 );
 CREATE TABLE IF NOT EXISTS received_days (
     date TEXT PRIMARY KEY, sha256 TEXT NOT NULL
@@ -110,7 +110,7 @@ RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events
 ADDED_COLUMNS = {
     "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
     **{table: ("recorded_at",) for table in RECORDED},
-    "night_details": ("recorded_at", "evidence", "baseline"),
+    "night_details": ("recorded_at", "evidence", "baseline", "outlook"),
     "night_runs": ("runner", "runner_id", "log_url"),
 }
 
@@ -237,6 +237,18 @@ class Store:
         with self.conn:
             yield
 
+    @contextmanager
+    def attempt(self):
+        """Part of a transaction that can fail on its own: all it wrote is taken back, and what came before stays."""
+        self.conn.execute("SAVEPOINT attempt")
+        try:
+            yield
+        except BaseException:
+            self.conn.execute("ROLLBACK TO SAVEPOINT attempt")
+            self.conn.execute("RELEASE SAVEPOINT attempt")
+            raise
+        self.conn.execute("RELEASE SAVEPOINT attempt")
+
     def insert(self, table: str, row: dict, replace: bool = False) -> None:
         if table in RECORDED:
             row = {**row, "recorded_at": _now()}
@@ -276,6 +288,16 @@ class Store:
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         return database.query(self.conn, sql, params)
+
+    def outlooks(self, first: str = "0001-01-01", last: str = "9999-12-31") -> dict:
+        """Plans as issued, including when a read-only client opens a pre-upgrade store."""
+        if "outlook" not in _columns(self.conn, "night_details"):
+            return {}
+        rows = self.query(
+            "SELECT forecast_date, outlook FROM night_details WHERE forecast_date BETWEEN ? AND ? AND outlook IS NOT NULL",
+            (first, last),
+        )
+        return {r["forecast_date"]: json.loads(r["outlook"]) for r in rows}
 
     def commit(self) -> None:
         self.conn.commit()
@@ -455,6 +477,16 @@ def target_coverage(state: dict) -> float | None:
     return round(float(quantiles[-1]) - float(quantiles[0]), 4) if quantiles else None
 
 
+def issued_late(issued_at: str | None, target_date: str) -> bool:
+    """Was this forecast made after its day had begun in the hospital (UTC+7)? Only a live system can be late: a replay makes the
+    forecasts of a past year today. A row without a time says nothing."""
+    if not issued_at:
+        return False
+    made = datetime.fromisoformat(issued_at)
+    made = made if made.tzinfo else made.replace(tzinfo=UTC)
+    return made.astimezone(timezone(timedelta(hours=7))).strftime("%Y-%m-%d") >= str(target_date)[:10]
+
+
 def reported_days(store, days: int | None = None) -> list[dict]:
     """The error to report for each day, oldest first: the champion forecast that was issued against the latest value
     received for that day. `scored` says how the day got its value:
@@ -468,7 +500,7 @@ def reported_days(store, days: int | None = None) -> list[dict]:
         """SELECT f.target_date AS date, f.model_version, f.lower, f.forecast, f.upper, a.y AS actual,
                   ABS(f.forecast - a.y) AS abs_error, m.score, m.covered, m.rolling_score, m.rolling_coverage,
                   f.served_lower, f.served_upper, m.served_covered, m.served_rolling_coverage, m.recorded_at,
-                  m.actual AS first_actual,
+                  m.actual AS first_actual, f.issued_at,
                   CASE WHEN m.date IS NULL THEN 'late' WHEN m.actual <> a.y THEN 'corrected' ELSE 'on time' END AS scored
            FROM forecasts f JOIN actuals a ON a.date = f.target_date AND a.series = f.series
            LEFT JOIN monitoring m ON m.date = f.target_date

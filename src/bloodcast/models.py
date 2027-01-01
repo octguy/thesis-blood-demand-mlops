@@ -19,6 +19,8 @@ Model được chọn trong cấu hình bằng `kind` (mặc định = `name`):
 
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
@@ -574,6 +576,62 @@ def make_model(spec: dict):
             clip_zero=clip_zero,
         )
     raise ValueError(f"Model không hỗ trợ: {kind}")
+
+
+# How a kind of model is updated. Trees can go on from the model they have; a linear model is solved again each time.
+TREE_KINDS = ("lightgbm", "xgboost", "gradient_boosting")
+
+
+class AddedTrees:
+    """A scikit-learn boosting model and later stages on top of it, each learned from what the stages before it left over.
+    `warm_start` cannot do this: it puts the inputs into new bins, while the old trees keep the numbers of the old ones."""
+
+    def __init__(self, stages: list):
+        self.stages = stages
+
+    @property
+    def _predictors(self):
+        return [p for stage in self.stages for p in stage._predictors]
+
+    def get_params(self) -> dict:
+        return self.stages[0].get_params()
+
+    def predict(self, X) -> np.ndarray:
+        return sum(stage.predict(X) for stage in self.stages)
+
+
+def _more_trees(estimator, X: pd.DataFrame, y: pd.Series, trees: int):
+    """The estimator with `trees` more trees for the days X, or None if it did not get all of them."""
+    kind, params = type(estimator).__name__, estimator.get_params()
+    if kind == "LGBMRegressor":
+        new = type(estimator)(**{**params, "n_estimators": trees}).fit(X, y, init_model=estimator)
+        return new if new.booster_.num_trees() == estimator.booster_.num_trees() + trees else None
+    if kind == "XGBRegressor":
+        new = type(estimator)(**{**params, "n_estimators": trees}).fit(X, y, xgb_model=estimator.get_booster())
+        return new if new.get_booster().num_boosted_rounds() == estimator.get_booster().num_boosted_rounds() + trees else None
+    stages = estimator.stages if isinstance(estimator, AddedTrees) else [estimator]
+    stage = type(stages[0])(**{**params, "max_iter": trees}).fit(X, y - estimator.predict(X))
+    return AddedTrees([*stages, stage]) if stage.n_iter_ == trees else None
+
+
+def finetuned(model, new: pd.DataFrame, trees: int):
+    """A copy of a fitted quantile model of trees with `trees` more of them for each quantile, learned from the days `new` alone.
+    The trees it has stay as they are, and the given model is not changed. None if the days do not give
+    all the trees, because they are too few or none of them lies outside a quantile: then the update is no real one."""
+    model = copy.deepcopy(model)
+    members, anchor = getattr(getattr(model, "inner", model), "members", []), getattr(model, "anchor", None)
+    known = ("LGBMRegressor", "XGBRegressor", "HistGradientBoostingRegressor", "AddedTrees")
+    if not members or not all(type(getattr(m, "model", None)).__name__ in known for m in members):
+        raise ValueError("Only a model of trees can go on from the model it has")
+    leaf = lambda p: p.get("min_child_samples") or p.get("min_samples_leaf") or p.get("min_child_weight") or 1  # noqa: E731
+    if len(new) < 2 * max(leaf(m.model.get_params()) for m in members):  # no tree can split so few days
+        return None
+    y = new["y"] - new[anchor] if anchor else new["y"]
+    for m in members:
+        if (more := _more_trees(m.model, new[m.columns], y, trees)) is None:
+            return None
+        m.model = more
+    return model
 
 
 def model_quantile(spec: dict) -> float | None:

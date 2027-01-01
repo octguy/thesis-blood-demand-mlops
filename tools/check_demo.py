@@ -139,7 +139,8 @@ def verify_mlflow_split(client, api, mlflow, mlflow_dev, prod):
         return [m["name"] for m in reply.raise_for_status().json().get("registered_models", [])]
 
     foreign = sorted(set(experiments(mlflow)) - {"Default", *EXPERIMENTS.values()})
-    if foreign or models(mlflow) != [model]:
+    longer = [f"{model}-{h['days']}d" for h in (prod.get("horizons") or {}).values()]  # one registered model for each longer period
+    if foreign or sorted(models(mlflow)) != sorted([model, *longer]):
         raise ValueError(f"Production MLflow holds more than Production: experiments {foreign}, models {models(mlflow)}")
     # Both use the same names. The decisions and the monitoring of a Production are never on the workbench.
     leaked = [n for n in experiments(mlflow_dev) if n == EXPERIMENTS["production"]]

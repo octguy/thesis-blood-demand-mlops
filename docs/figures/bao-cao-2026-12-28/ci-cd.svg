@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="922" viewBox="0 0 760 922" role="img" aria-labelledby="title desc">
+<title id="title">Từ thay đổi mã nguồn đến ứng dụng trên AWS</title>
+<desc id="desc">Kiểm tra yêu cầu gộp mã và nhánh main, phát hành ảnh ứng dụng, năm bước triển khai. Lịch hạ tầng và ảnh Grafana riêng có quy trình khác.</desc>
+<defs>
+  <marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#536b83"/></marker>
+  <style>
+    text {font: 14px 'DejaVu Sans', sans-serif; fill: #253c53}
+    .head {font-size: 15px; font-weight: bold; fill: #153251}
+    .label {font-size: 14px; font-weight: bold; fill: #235489}
+    .action {fill: #ecf4ff; stroke: #7da1cb}
+    .note {fill: #f4f7fa; stroke: #c8d3df}
+    .stop {fill: #fff6e9; stroke: #d0a263}
+    .live {fill: #eaf7f4; stroke: #62a39a}
+    .arrow {fill: none; stroke: #536b83; stroke-width: 1.6; marker-end: url(#tip)}
+  </style>
+</defs>
+  <text x="2" y="19" class="label">GITHUB ACTIONS   /   KIỂM TRA VÀ PHÁT HÀNH</text>
+  <text x="446" y="19" class="label">NHÁNH RẼ VÀ ĐIỀU KIỆN DỪNG</text>
+<g>
+  <rect x="2" y="32" width="402" height="78" rx="7" class="action"/>
+  <text x="15" y="56" class="head">CI 1 · Kiểm tra thay đổi · ci.yml</text>
+  <text x="15" y="76">PR, push lên main hoặc chạy tay.</text>
+  <text x="15" y="96">Kiểm tra dữ liệu riêng, bí mật và cú pháp.</text>
+</g>
+<g>
+  <rect x="446" y="32" width="312" height="78" rx="7" class="note"/>
+  <text x="459" y="56" class="head">Chỉ sửa tài liệu thông thường</text>
+  <text x="459" y="76">Bỏ qua kiểm thử và dựng ảnh.</text>
+  <text x="459" y="96">Không triển khai lên AWS.</text>
+</g>
+<path class="arrow" d="M404 61H443"/>
+<path class="arrow" d="M203 110V131"/>
+<g>
+  <rect x="2" y="134" width="402" height="78" rx="7" class="action"/>
+  <text x="15" y="158" class="head">CI 2 · Kiểm thử khi có thay đổi mã</text>
+  <text x="15" y="178">5 nhóm chạy song song, có PostgreSQL,</text>
+  <text x="15" y="198">Terraform và các truy vấn Grafana.</text>
+</g>
+<g>
+  <rect x="446" y="134" width="312" height="78" rx="7" class="note"/>
+  <text x="459" y="158" class="head">Với yêu cầu gộp mã (PR)</text>
+  <text x="459" y="178">Dựng, chạy thử và quét nếu</text>
+  <text x="459" y="198">đầu vào ảnh đổi. Dừng ở CI.</text>
+</g>
+<path class="arrow" d="M404 163H443"/>
+<path class="arrow" d="M203 212V233"/>
+<g>
+  <rect x="2" y="236" width="402" height="98" rx="7" class="action"/>
+  <text x="15" y="260" class="head">CI 3 · Phát hành ứng dụng · docker.yml</text>
+  <text x="15" y="280">Push lên main, kiểm thử đạt. Dựng ảnh</text>
+  <text x="15" y="300">amd64 và arm64, chạy thử, quét Trivy.</text>
+  <text x="15" y="320">Đẩy lên GHCR, ghi mã ảnh vào release.env.</text>
+</g>
+<g>
+  <rect x="446" y="236" width="312" height="98" rx="7" class="stop"/>
+  <text x="459" y="260" class="head">Chặn phát hành</text>
+  <text x="459" y="280">Ảnh lỗi, chứa dữ liệu hoặc có</text>
+  <text x="459" y="300">lỗ hổng HIGH hay CRITICAL</text>
+  <text x="459" y="320">đã có bản vá.</text>
+</g>
+<path class="arrow" d="M404 265H443"/>
+<path class="arrow" d="M203 334V371"/>
+  <text x="220" y="359" class="label">Cho phép tự triển khai · deploy-aws.yml</text>
+<g>
+  <rect x="2" y="374" width="402" height="78" rx="7" class="live"/>
+  <text x="15" y="398" class="head">CD 1 · So với phiên bản đang chạy</text>
+  <text x="15" y="418">Kiểm tra bản phát hành của commit trên main.</text>
+  <text x="15" y="438">GitHub nhận quyền AWS tạm thời qua OIDC.</text>
+</g>
+<g>
+  <rect x="446" y="374" width="312" height="78" rx="7" class="note"/>
+  <text x="459" y="398" class="head">Đã đúng bản hoặc không cần đổi</text>
+  <text x="459" y="418">Giữ bản đang chạy. Không chép</text>
+  <text x="459" y="438">ảnh và không khởi động lại.</text>
+</g>
+<path class="arrow" d="M404 403H443"/>
+<path class="arrow" d="M203 452V473"/>
+<g>
+  <rect x="2" y="476" width="402" height="58" rx="7" class="live"/>
+  <text x="15" y="500" class="head">CD 2 · Chép ảnh từ GHCR sang Amazon ECR</text>
+  <text x="15" y="520">Giữ nguyên mã ảnh, không dựng lại.</text>
+</g>
+<g>
+  <rect x="446" y="476" width="312" height="58" rx="7" class="note"/>
+  <text x="459" y="500" class="head">Nếu chép hoặc đối chiếu lỗi</text>
+  <text x="459" y="520">Dừng trước khi đổi ứng dụng.</text>
+</g>
+<path class="arrow" d="M404 505H443"/>
+<path class="arrow" d="M203 534V555"/>
+<g>
+  <rect x="2" y="558" width="402" height="78" rx="7" class="live"/>
+  <text x="15" y="582" class="head">CD 3 · Cập nhật các trang trên ECS</text>
+  <text x="15" y="602">Chờ đêm đang chạy kết thúc. Chuyển bản</text>
+  <text x="15" y="622">rồi chờ dịch vụ hoạt động bình thường.</text>
+</g>
+<g>
+  <rect x="446" y="558" width="312" height="78" rx="7" class="stop"/>
+  <text x="459" y="582" class="head">Nếu bản mới không khởi động</text>
+  <text x="459" y="602">ECS có thể quay về bản trước.</text>
+  <text x="459" y="622">Tác vụ đêm vẫn dùng bản cũ.</text>
+</g>
+<path class="arrow" d="M404 587H443"/>
+<path class="arrow" d="M203 636V657"/>
+<g>
+  <rect x="2" y="660" width="402" height="78" rx="7" class="live"/>
+  <text x="15" y="684" class="head">CD 4 · Cập nhật tác vụ đêm trên Fargate</text>
+  <text x="15" y="704">Dùng cùng ảnh với các trang. Lưu mã ảnh</text>
+  <text x="15" y="724">vào SSM để Terraform đọc khi cần.</text>
+</g>
+<g>
+  <rect x="446" y="660" width="312" height="78" rx="7" class="stop"/>
+  <text x="459" y="684" class="head">Nếu bước này lỗi</text>
+  <text x="459" y="704">Hai bên có thể khác phiên bản.</text>
+  <text x="459" y="724">Chạy lại từ bước lỗi.</text>
+</g>
+<path class="arrow" d="M404 689H443"/>
+<path class="arrow" d="M203 738V759"/>
+<g>
+  <rect x="2" y="762" width="402" height="58" rx="7" class="live"/>
+  <text x="15" y="786" class="head">CD 5 · Kiểm tra từng container của dịch vụ</text>
+  <text x="15" y="806">Báo lỗi nếu có container chưa chạy.</text>
+</g>
+<g>
+  <rect x="446" y="762" width="312" height="58" rx="7" class="note"/>
+  <text x="459" y="786" class="head">Còn phải kiểm tra riêng</text>
+  <text x="459" y="806">Kết quả dự báo lúc 20:00.</text>
+</g>
+<path class="arrow" d="M404 791H443"/>
+<g>
+  <rect x="2" y="840" width="756" height="78" rx="7" class="note"/>
+  <text x="15" y="864" class="head">Ngoài luồng phát hành ứng dụng</text>
+  <text x="15" y="884">08:00 thứ Hai · docker-check.yml thử và quét ứng dụng cùng ảnh Grafana riêng, không phát hành.</text>
+  <text x="15" y="904">Hạ tầng và lịch gọi đêm cần chạy Terraform riêng. AWS dùng ảnh Grafana chính thức.</text>
+</g>
+</svg>

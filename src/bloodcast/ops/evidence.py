@@ -31,6 +31,22 @@ def public(ctx):
     )
 
 
+def fit_params(ctx, before, train, tuned=False, window=None):
+    """Account for each day once, at the fit cutoff even for a candidate registered later. `tuned`: the last step of this version
+    added trees learned from new days; the days counted here are those of all its steps together."""
+    if not public(ctx) or ctx.source_rows is None:
+        return {}
+    source = ctx.source_rows.index
+    seen = source[source < before]
+    reach = lambda index: int(((index < before) & (index >= (index[0] if window is None else before - pd.Timedelta(days=window)))).sum())  # noqa: E731
+    days, features = reach(ctx.total.index), reach(ctx.frame.index)
+    return {
+        "fit_as_of": str(before.date()), "fit_method": "fine_tuned" if tuned else "from_scratch", "train_window": f"new days after {'an expanding history' if window is None else f'the last {window} days'}" if tuned else "expanding" if window is None else f"the last {window} days",
+        "source_start": str(seen[0].date()), "source_end": str(seen[-1].date()), "n_source": len(seen),
+        "history_days": days, "excluded_features": days - features, "excluded_labels": features - len(train),
+    }
+
+
 def training_experiment(name, private, evaluations=None):
     """Select the training experiment. Private artifacts may only be written to PRIVATE_REPORTS.
 

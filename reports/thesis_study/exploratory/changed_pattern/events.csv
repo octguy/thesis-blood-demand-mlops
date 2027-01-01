@@ -1,0 +1,82 @@
+series,date,event,active,candidate
+cta_bus,2018-03-03,comparison,quantile_regression,
+cta_bus,2018-09-05,comparison,quantile_regression,
+cta_bus,2018-09-05,proposal,quantile_regression,lightgbm
+cta_bus,2018-09-05,shadow start,quantile_regression,lightgbm
+cta_bus,2018-10-03,rejection,quantile_regression,lightgbm
+cta_bus,2019-07-29,comparison,quantile_regression,
+cta_bus,2019-07-29,proposal,quantile_regression,lightgbm
+cta_bus,2019-07-29,shadow start,quantile_regression,lightgbm
+cta_bus,2019-08-26,switch,quantile_regression,lightgbm
+cta_bus,2019-09-06,comparison,lightgbm,
+cta_bus,2019-10-04,comparison,lightgbm,
+cta_bus,2019-10-04,proposal,lightgbm,quantile_regression
+cta_bus,2019-10-04,shadow start,lightgbm,quantile_regression
+cta_bus,2019-11-01,switch,lightgbm,quantile_regression
+cta_bus,2020-06-21,comparison,quantile_regression,
+cta_bus,2020-06-21,proposal,quantile_regression,elasticnet
+cta_bus,2020-06-21,shadow start,quantile_regression,elasticnet
+cta_bus,2020-07-19,switch,quantile_regression,elasticnet
+cta_bus,2020-12-20,comparison,elasticnet,
+cta_bus,2020-12-20,proposal,elasticnet,xgboost
+cta_bus,2020-12-20,shadow start,elasticnet,xgboost
+cta_bus,2021-01-17,switch,elasticnet,xgboost
+cta_bus,2021-01-17,comparison,xgboost,
+cta_bus,2021-03-08,comparison,xgboost,
+cta_bus,2021-09-02,comparison,xgboost,
+cta_bus,2021-09-30,comparison,xgboost,
+cta_bus,2021-09-30,proposal,xgboost,elasticnet
+cta_bus,2021-09-30,shadow start,xgboost,elasticnet
+cta_bus,2021-10-28,rejection,xgboost,elasticnet
+cta_bus,2022-02-10,comparison,xgboost,
+cta_bus,2022-05-05,comparison,xgboost,
+cta_bus,2022-05-05,proposal,xgboost,hist_gbdt
+cta_bus,2022-05-05,shadow start,xgboost,hist_gbdt
+cta_bus,2022-06-02,switch,xgboost,hist_gbdt
+cta_rail,2018-09-13,comparison,quantile_regression,
+cta_rail,2019-09-19,comparison,quantile_regression,
+cta_rail,2020-07-13,comparison,quantile_regression,
+cta_rail,2020-07-13,proposal,quantile_regression,lightgbm
+cta_rail,2020-07-13,shadow start,quantile_regression,lightgbm
+cta_rail,2020-08-10,switch,quantile_regression,lightgbm
+cta_rail,2020-08-10,comparison,lightgbm,
+cta_rail,2020-08-10,proposal,lightgbm,elasticnet
+cta_rail,2020-08-10,shadow start,lightgbm,elasticnet
+cta_rail,2020-09-07,switch,lightgbm,elasticnet
+cta_rail,2021-02-21,comparison,elasticnet,
+cta_rail,2021-02-21,proposal,elasticnet,xgboost
+cta_rail,2021-02-21,shadow start,elasticnet,xgboost
+cta_rail,2021-03-21,switch,elasticnet,xgboost
+cta_rail,2021-03-21,comparison,xgboost,
+cta_rail,2021-06-19,comparison,xgboost,
+cta_rail,2021-06-19,proposal,xgboost,lightgbm
+cta_rail,2021-06-19,shadow start,xgboost,lightgbm
+cta_rail,2021-07-17,rejection,xgboost,lightgbm
+cta_rail,2021-08-02,comparison,xgboost,
+cta_rail,2022-03-06,comparison,xgboost,
+cta_rail,2022-03-06,proposal,xgboost,lightgbm
+cta_rail,2022-03-06,shadow start,xgboost,lightgbm
+cta_rail,2022-04-03,switch,xgboost,lightgbm
+cta_rail,2022-04-03,comparison,lightgbm,
+cta_rail,2022-04-03,proposal,lightgbm,hist_gbdt
+cta_rail,2022-04-03,shadow start,lightgbm,hist_gbdt
+cta_rail,2022-05-01,rejection,lightgbm,hist_gbdt
+gb_power,2018-08-29,comparison,quantile_regression,
+gb_power,2018-10-30,comparison,quantile_regression,
+gb_power,2018-12-15,comparison,quantile_regression,
+gb_power,2020-11-27,comparison,quantile_regression,
+gb_power,2020-11-27,proposal,quantile_regression,lasso
+gb_power,2020-11-27,shadow start,quantile_regression,lasso
+gb_power,2020-12-25,rejection,quantile_regression,lasso
+gb_power,2021-11-09,comparison,quantile_regression,
+gb_power,2022-10-21,comparison,quantile_regression,
+gb_power,2022-10-21,proposal,quantile_regression,ridge
+gb_power,2022-10-21,shadow start,quantile_regression,ridge
+gb_power,2022-11-18,switch,quantile_regression,ridge
+gb_power,2022-11-20,comparison,ridge,
+gb_power,2022-11-20,proposal,ridge,lasso
+gb_power,2022-11-20,shadow start,ridge,lasso
+gb_power,2022-12-18,rejection,ridge,lasso
+gb_power,2022-12-18,comparison,ridge,
+gb_power,2022-12-18,proposal,ridge,quantile_regression
+gb_power,2022-12-18,shadow start,ridge,quantile_regression

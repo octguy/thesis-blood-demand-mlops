@@ -1,0 +1,228 @@
+% Biên dịch hai lần bằng XeLaTeX. Bản in lời nói dùng loi-trinh-bay.tex.
+\ifdefined\banloi
+  \documentclass[12pt,a4paper]{article}
+  \usepackage[margin=2.05cm]{geometry}
+  \usepackage{xcolor}
+  \newcounter{cauhoi}
+  \newcommand{\cau}[5]{%
+    \ifnum\value{cauhoi}>0
+      \ifnum\numexpr\value{cauhoi}/3*3\relax=\value{cauhoi}\clearpage\fi
+    \fi
+    \stepcounter{cauhoi}
+    {\small\color{lam}\bfseries BLOODCAST\quad / \quad SLIDE \arabic{cauhoi}}\par
+    {\Large\bfseries #1\par}\smallskip
+    {\color{luc}\bfseries #2\par}\medskip
+    #5\par\smallskip{\small\color{xam}#4\par}\vfill}
+  \setlength\parindent{0pt}
+  \linespread{1.12}
+\else
+  \documentclass[aspectratio=169,11pt]{beamer}
+  \usepackage{booktabs}
+  \graphicspath{{figures/}}
+  \setbeamertemplate{navigation symbols}{}
+  \setbeamersize{text margin left=.85cm,text margin right=.85cm}
+  \setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+  \setbeamertemplate{frametitle}{\vspace{.28cm}{\small\color{lam}\bfseries BLOODCAST\quad / \quad \insertframenumber}\par\vspace{.11cm}\insertframetitle\par}
+  \newcommand{\nguon}{}
+  \setbeamertemplate{footline}{\hspace{.85cm}\scriptsize\color{xam}\nguon\par\vspace{.25cm}}
+  \newcommand{\cau}[5]{\gdef\nguon{#4}\begin{frame}[t]\frametitle{#1}
+    {\color{luc}\bfseries\large #2\par}\vspace{.3cm}#3\end{frame}}
+  \newcommand{\ket}[1]{\par\vspace{.34cm}\raggedright #1}
+  \newcommand{\bang}[2]{\par{\centering\begin{tabular}{@{}#1@{}}\toprule #2\bottomrule\end{tabular}\par}}
+  \renewcommand{\arraystretch}{1.27}
+\fi
+\usepackage{fontspec}
+\setsansfont{Liberation Sans}
+\renewcommand{\familydefault}{\sfdefault}
+\definecolor{ink}{HTML}{172C47}
+\definecolor{lam}{HTML}{225CAF}
+\definecolor{luc}{HTML}{076A60}
+\definecolor{xam}{HTML}{4C627A}
+\ifdefined\banloi\else
+  \setbeamercolor{normal text}{fg=ink}
+  \setbeamercolor{frametitle}{fg=ink}
+\fi
+\newcommand{\kq}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
+\input{generated/vh2018-chot-loi-so-lieu}
+\input{generated/vh2019-loi-so-lieu}
+\input{generated/vh2019-so-lieu}
+\begin{document}
+\raggedright
+\cau{MLOps giúp gì khi đã có mô hình dự báo?}
+{Phát hiện sớm giúp giảm số dự báo lệch nếu có người sửa.}
+{\bang{lrr}{
+Cách xử lý & Tiểu cầu & Thuê xe\\\midrule
+Chỉ đối chiếu mỗi thứ Hai & 190 & 164\\
+Chỉ sửa ngay khi có cảnh báo & 88 & 84\\
+Kết hợp cả hai & \textbf{\color{luc}47} & \textbf{\color{luc}41}\\}
+\ket{Mỗi chuỗi thử riêng 48 lỗi. Đếm dự báo lệch trong 7 ngày sau mỗi lỗi.}
+\ket{Cả hai chuỗi đều lọt 12/12 lần nhập cao hơn thực tế 30\%.}}
+{Thử nghiệm Huber một ngày. Giả định người kiểm tra thứ Hai sửa hết lỗi còn lại.}
+{Trong nghiên cứu chính, nhóm em thử 60 lỗi trên tiểu cầu năm 2019. Khi có người sửa ngay, số dự báo lệch giảm từ 228 xuống 0. Bảng này là phép thử riêng với bốn loại lỗi. Hệ thống phát hiện 35/48 lỗi trên tiểu cầu và 36/48 trên thuê xe. Nếu chỉ sửa theo cảnh báo nhưng chờ đến thứ Hai mới trả lời, ngoài số dự báo lệch còn thiếu 143 dự báo tiểu cầu và 123 dự báo thuê xe. Riêng lỗi nhập tăng 30\%, bỏ kiểm tra tuần làm số dự báo lệch tăng từ 46 lên 81 trên tiểu cầu và từ 41 lên 84 trên thuê xe.}
+
+\cau{Khi dữ liệu đúng, dự báo có sát hơn không?}
+{Chưa thấy sai số giảm rõ. Độ phủ tăng nhờ nới khoảng.}
+{\bang{lrrrr}{
+Năm 2019 & Pinball & MAE & Độ phủ & Độ rộng\\\midrule
+ML cố định & \kq{vh2019/A/pinball} & \kq{vh2019/A/mae} & \kq{vh2019/A/phu}\% & \kq{vh2019/A/rong}\\
+Thêm kiểm tra & \kq{vh2019/S1/pinball} & \kq{vh2019/S1/mae} & \kq{vh2019/S1/phu}\% & \kq{vh2019/S1/rong}\\
+Thêm chỉnh khoảng & \kq{vh2019/S2/pinball} & \kq{vh2019/S2/mae} & \textbf{\color{luc}\kq{vh2019/S2/phu}\%} & \kq{vh2019/S2/rong}\\
+Đầy đủ & \kq{vh2019/C/pinball} & \kq{vh2019/C/mae} & \kq{vh2019/C/phu}\% & \kq{vh2019/C/rong}\\}
+\ket{Chỉnh khoảng giảm số ngày vượt cận trên từ 54 còn 39. Đổi lại, khoảng rộng thêm gần 9 túi. Trung vị giữ nguyên.}}
+{Tiểu cầu năm 2019, 364 ngày có nhãn. MAE và độ rộng tính bằng túi. Pinball càng thấp càng tốt.}
+{MAE là sai số tuyệt đối trung bình của trung vị. Pinball chấm cả trung vị và hai cận. Độ phủ là tỷ lệ ngày có nhu cầu nằm giữa hai cận, mục tiêu là 80\%. Khi bật đủ các bước, mức giảm pinball so với ML là \kq{vh2019/C-A/dau}, khoảng tin cậy 95\% \kq{vh2019/C-A/khoang} chứa 0. Tính cả thiết lập, phát lại 365 đêm mất 20,4 giây khi chạy riêng ML và 347,7 giây với MLOps đầy đủ. Mỗi cách đo một lần. Với 12 lỗi thiếu ngày, ước tính công của người giảm từ 77 còn 38 thao tác. Đến 51 lỗi, hai bên đều cần 155 thao tác. Đây là số thao tác, chưa đo thời gian. Nhóm đã xem năm 2019 trước khi khóa giao thức.}
+
+\cau{Dữ liệu huấn luyện lấy từ đâu, đến ngày nào?}
+{Mỗi lần học dùng số thực từ 30/01/2016 tới trước ngày cắt.}
+{\bang{lrr}{
+Mốc học năm 2019 & Ngày cuối có thể dùng & Số nhãn\\\midrule
+01/01 & 31/12/2018 & 1\,067\\
+01/04 & 31/03/2019 & 1\,156\\
+30/06 & 29/06/2019 & 1\,246\\
+28/09 & 27/09/2019 & 1\,336\\
+27/12 & 26/12/2019 & 1\,426\\}
+\ket{Zenodo 14651033, tổng nhu cầu tiểu cầu cấp cứu và thường. Ngày thiếu 01/03/2019 chỉ được điền tạm để tính đầu vào.}}
+{Liang và cộng sự, 2016--2019. Các mốc của cách học lại định kỳ.}
+{Dữ liệu công khai có 1\,460 ngày quan sát trên 1\,461 ngày lịch. Nhóm em dùng 29 ngày đầu để tạo biến trễ. Đầu năm 2017 có 337 nhãn, đầu 2018 có 702. Nhịp học lại 90 ngày quy định thời điểm chạy, còn tập học tiếp tục mở rộng. Khi tra MLflow cần xem mốc cắt dữ liệu. Ví dụ ứng viên Lasso xét ngày 23/08 dùng bản học ở mốc 30/06, chỉ có 1\,246 nhãn. Ngày đăng ký không cho biết ngày cuối của tập học.}
+
+\cau{Nên học lại từ toàn bộ lịch sử hay một cửa sổ?}
+{Trên tiểu cầu, nếu học lại thì giữ lịch sử có lợi hơn.}
+{\bang{lrr}{
+Học lại toàn bộ so với & Mức giảm pinball & Khoảng 95\%\\\midrule
+Học lại trên 337 ngày gần nhất & \textbf{\color{luc}0.101} & $[0.056\,;\,0.148]$\\
+Giữ mô hình đầu kỳ & 0.012 & $[-0.022\,;\,0.043]$\\}
+\ket{Cửa sổ ngắn giúp loại dữ liệu cũ nhưng có thể bỏ mất các dịp lễ từng xuất hiện.}
+\ket{\textbf{Hai quyết định riêng.} Biết nên giữ bao nhiêu dữ liệu khi học lại vẫn chưa đủ để khuyên học lại định kỳ.}}
+{T4, bảy mô hình khởi đầu, 729 ngày trong 2018--2019. Pinball sau chỉnh khoảng.}
+{Phép thử này chạy liên tục từ năm 2017 với 337 mẫu ban đầu. Cứ 90 ngày, một bản giữ tất cả nhãn hợp lệ và một bản chỉ nhìn lại 337 ngày lịch. Hai khoảng trên là đối chiếu mô tả. Khi so với bản giữ nguyên mô hình, khoảng vẫn chứa 0. Mốc 90 ngày để tính mức nền, lịch học lại 90 ngày và 56 sai số để chỉnh khoảng phục vụ ba việc khác nhau.}
+
+\cau{Vì sao học lại giúp hồng cầu rõ hơn tiểu cầu?}
+{Trên tiểu cầu, mức nền đã tự điều chỉnh mỗi tối.}
+{\bang{lrr}{
+Thử trên cùng chuỗi tiểu cầu & Học lại giảm pinball & Khoảng 95\%\\\midrule
+Dự báo trực tiếp & 0.068 & $[0.026\,;\,0.116]$\\
+Học phần lệch so với nền & $-0.008$ & $[-0.028\,;\,0.006]$\\}
+\ket{\textbf{Hồng cầu.} Sau khi chỉnh khoảng, học lại vẫn giảm rõ pinball. Lợi ích thêm về độ phủ chưa rõ.}
+\ket{Cần lặp cùng phép thử trên hồng cầu để biết mức nền giải thích được bao nhiêu. Chưa thể quy khác biệt cho loại chế phẩm.}}
+{Phân tích thăm dò sau chỉnh khoảng trên tiểu cầu. Hồng cầu chỉ đối chiếu định tính theo T10.}
+{Mô hình có thể giữ nguyên hệ số mà dự báo vẫn tăng, vì mỗi tối nhóm cộng lại trung bình 90 ngày mới nhất. Khi thay cách biểu diễn đầu vào và đích học trên tiểu cầu, chênh lệch lợi ích học lại sau chỉnh khoảng là 0.076 túi. Thay đổi tùy đầu vào cũng góp phần. Trên hồng cầu, có thể mức nền theo chưa kịp hoặc quan hệ giữa biến và nhu cầu đã đổi. Đó là giả thuyết. Muốn kết luận hai hiệu ứng khác nhau, cần so trực tiếp mức giảm tương đối giữa hai chuỗi.}
+
+\cau{Biến nào khiến hệ thống đề nghị thử học lại?}
+{Mức nền 90 ngày vừa dịch chuyển mạnh vừa làm dự báo đổi nhiều.}
+{\bang{lrrr}{
+Tối 28/10/2019 & Trước → nay & Khoảng cách & Độ nhạy (túi)\\\midrule
+\textbf{\color{luc}Mức nền} & 68.45 → 77.84 & 1.000 & \textbf{\color{luc}9.390}\\
+Nhiệt độ thấp nhất & 19.00 → 21.54 & 0.607 & 0.075\\
+Nhiệt độ cao nhất & 26.68 → 30.21 & 0.429 & 0.000\\}
+\ket{Cùng biến phải đạt cả hai ngưỡng qua hai tuần liên tiếp. Pinball 28 ngày cũng phải xấu đi trên 10\%.}
+\ket{\textbf{Chế độ thử chỉ đề nghị xem xét.} Chưa bật mặc định.}}
+{Hai cửa sổ 28 ngày cách nhau 52 tuần. Ngưỡng khoảng cách 0.40 và độ nhạy 0.5 túi.}
+{Nhóm đo khoảng cách lớn nhất giữa hai hàm phân phối thực nghiệm, rồi thay riêng từng cột bằng số cùng thứ năm trước để xem ba phân vị đổi bao nhiêu. Tối này pinball gốc 4.499 vượt ngưỡng 4.351. Chỉ thử khi đủ điểm cùng phiên bản, không trùng lịch học hay lượt thử khác. Trong sáu lượt mở thêm, một bản thắng sau 28 ngày nhưng lại kém hơn 0.054 túi trên 31 ngày tiếp. Khi chọn lại biến theo lịch, pinball tăng 0.020 túi. Chọn lại theo cảnh báo chưa có lợi rõ. Nhóm theo dõi từng biến để điều tra và giữ nguyên bộ đầu vào.}
+
+\cau{Khi nào huấn luyện lại, khi nào tinh chỉnh?}
+{Nếu chỉ khoảng quá hẹp, hãy thử chỉnh hai cận trước.}
+{\bang{lrrr}{
+LSTM năm 2019 & Pinball & Ngày vượt trên & Giây/lần học\\\midrule
+Học lại toàn bộ & 5.8524 & 102 & 1.216\\
+Học lại 337 ngày & 5.3323 & 76 & 0.330\\
+Tinh chỉnh trọng số & 5.8486 & 106 & \textbf{\color{luc}0.062}\\}
+\ket{Sai số tăng kéo dài sau khi kiểm tra dữ liệu → thử học lại từ đầu.}
+\ket{Khi có thể học tiếp và cần giảm chi phí → thử tinh chỉnh, rồi kiểm tra cả dữ liệu mới lẫn các giai đoạn cũ.}}
+{LSTM thăm dò, pinball trước chỉnh khoảng. Thời gian trung vị một mạng tại một mốc, CPU một luồng, gộp hai năm.}
+{Bảy mô hình vận hành học lại từ đầu. Nhóm em dùng LSTM riêng để thử học tiếp. Bản học lại khởi tạo mới, học 19 vòng. Tinh chỉnh giữ trọng số và thang chuẩn hóa, học 10 vòng trên 89 hoặc 90 nhãn mới. Đây là cập nhật trọng số, khác với chọn siêu tham số. Chỉ năm trong mười lần khởi tạo cho pinball thấp hơn khi tinh chỉnh. Cửa sổ ngắn có lợi năm 2019 nhưng bất lợi năm 2018. Không thể áp kết quả của LSTM cho bảy mô hình kia.}
+
+\cau{Khi nào hệ thống đổi mô hình dự báo ngày mai?}
+{Trong quy trình một ngày, điều kiện đổi mô hình tùy loại cập nhật.}
+{\bang{lll}{
+Điều kiện & Việc thực hiện & Lý do chưa đổi\\\midrule
+Dữ liệu đáng ngờ & Dừng để hỏi & Chờ sửa hoặc xác nhận\\
+Đến lịch 90 ngày & Học lại cùng loại & Lệch quá ngưỡng\\
+Từ 7/28 ngày vượt cận trên & Xét so bảy mô hình & Chưa có bản tốt hơn\\
+Đủ 28 ngày thử mới & So trên cùng ngày & Ứng viên hòa hoặc thua\\}
+\ket{\textbf{Sau quyết định,} hệ thống dự báo, chỉnh khoảng và lưu phiên bản, dữ liệu cùng lý do để có thể tra lại.}}
+{Quy trình đầy đủ, mục 3.7. Các ngày dùng để chấm đều phải có số thực.}
+{Tổng bằng 0, trên năm lần hoặc dưới một phần năm mức thường đều cần xác minh trong bản trình diễn. Sau khi nhận số thật, hệ thống chấm dự báo đã phát hành. Nếu hai bản dự báo lệch nhau trung bình quá khoảng 2.6 túi trên 28 ngày lịch gần nhất thì hệ thống giữ bản cũ. Khi cảnh báo mở, cần đủ lịch sử, hết thời gian chờ, không bị tạm dừng và không có bản đang chạy song song. Ứng viên thắng trên 28 ngày mới sẽ được thay tự động. Đây là quy trình khác với thử nghiệm nhận diện biến ở slide 6.}
+
+\cau{Người dùng xem ngày mai, tuần tới và tháng tới thế nào?}
+{Cả hai kỳ đều bao gồm 90 túi dự kiến cho ngày mai.}
+{\centering\includegraphics[width=.88\linewidth]{web-nhieu-ky}
+\ket{Từ ngày thứ hai, lấy trung bình cùng thứ trong tám tuần qua. Kỳ tháng tính tròn 30 ngày.}
+\ket{Khoảng cho cả kỳ dùng sai số của các tổng đã biết, tránh cộng các cận từng ngày.}}
+{Trang dự báo, mốc 11/10/2019. Khoảng chỉ hiện sau khi đã có ít nhất 60 sai số tổng hợp lệ cho từng kỳ.}
+{Đây là giao diện mặc định. Ngày đầu dùng dự báo của mô hình đang phục vụ. Với ngày xa hơn, cách dùng trung bình cùng thứ giữ nhịp tuần và chỉ cần số liệu đã có. Đổi lại, có thể bỏ lỡ một ngày lễ bất thường. Tuần tới là 12 đến 18 tháng 10, tháng tới là 12 tháng 10 đến 10 tháng 11. Người dùng có thể mở chi tiết từng ngày. Hai tổng chồng lên nhau, không cộng hai số để lập nhu cầu.}
+
+\cau{Vì sao phải theo dõi Challenger lâu hơn?}
+{Sau 21 kỳ nữa, Challenger mất lợi thế trước Huber định kỳ.}
+{\bang{lrr}{
+MAE (túi/tuần) & Sau 36 kỳ & Sau 57 kỳ\\\midrule
+Champion & 37,25 & 49,11\\
+Huber định kỳ & 36,92 & 47,98\\
+Challenger & \textbf{36,72} & \textbf{48,12}\\
+Quyết định & Theo dõi thêm & Loại\\}
+\ket{Thử một hay tối đa năm Challenger với hai đối chứng đều cho cùng 1.022 dự báo.}}
+{Thử nghiệm cục bộ ngày 17/08/2019. Mỗi cột tính MAE từ kỳ đầu, các kỳ có thể chồng lấn.}
+{Ngày 17/08, nhóm thử năm ứng viên, trong đó có Huber xếp thứ 12 vì bản này dùng bộ đặc trưng khác. Sau 36 kỳ dự báo tuần, MAE thấp hơn Huber định kỳ 0,53\%, chưa vượt ngưỡng giảm 1\%. Sau 57 kỳ, bản này dự báo kém hơn Huber định kỳ nên bị loại. Trên 352 kỳ cả năm, MAE là 77,04 túi nếu chỉ so với Champion, 71,74 túi khi dùng hai đối chứng với một hoặc tối đa năm ứng viên, và 70,28 túi nếu chỉ dùng Huber định kỳ. Nhóm thiết kế quy tắc sau khi xem kết quả năm 2019.}
+
+\cau{Khi nào giao diện gợi ý vận động hiến tiểu cầu?}
+{Chỉ cân nhắc vận động sau khi đối chiếu nguồn cung.}
+{\begin{columns}[c,onlytextwidth]
+\column{.50\textwidth}\includegraphics[width=\linewidth]{web-dieu-phoi}
+\column{.47\textwidth}
+\textbf{Thứ Bảy 12/10/2019}\\
+68 túi tuần trước → dự kiến 90 túi, khoảng 72--108.\par\medskip
+\textbf{\color{luc}Cung giả định 80 túi}\\
+Thiếu 10 so với trung vị.\\[4pt]
+\textbf{100 túi} → theo dõi.\\[4pt]
+\textbf{108 túi} → chưa đề xuất.
+\end{columns}}
+{Mô phỏng trên dữ liệu công khai. Không kết nối kho thực, không liên hệ người hiến.}
+{Trong 363 ngày chấm được, thẻ cần kiểm tra có MAE cao hơn, nhưng tỷ lệ vượt cận trên chỉ 8.2\% so với 11.0\% ở nhóm không cảnh báo. Em mở Xem ngày khác và chọn 12/10/2019. Dự báo tăng 32.4\% so với thứ Bảy trước. Ở phần mô phỏng, em nhập 80 và xác nhận. Người phụ trách cần xem hạn dùng, lịch tiếp nhận và thời gian xử lý trước khi cân nhắc vận động. Em bỏ xác nhận và thử 100, rồi 108. Mức 100 vẫn cách cận trên 8 túi. Ngay ở 108, nhu cầu vẫn có thể vượt khoảng. Chọn 19/10, dự báo giảm nên ô nhập không hiện.}
+
+\cau{Vì sao dùng ngưỡng tăng 20\% để nhắc kiểm tra?}
+{20\% là mức minh họa. Hạ ngưỡng giảm bỏ sót, tăng nhắc sai.}
+{\bang{rrrrr}{
+Ngưỡng dự báo & Số lần nhắc & Trúng & Không trúng & Bỏ sót\\\midrule
+10\% & 70 & 48 & 22 & 14\\
+\textbf{\color{luc}20\%} & 46 & 33 & 13 & 29\\
+30\% & 30 & 23 & 7 & 39\\}
+\ket{Trong 236 ngày đủ điều kiện, 62 ngày có nhu cầu thực tăng ít nhất 20\% so với cùng thứ tuần trước.}
+\ket{Chưa có nguồn cung thực để biết bao nhiêu lần cần vận động.}}
+{Phát lại năm 2019, mục 6.10.1. Giữ nguyên tiêu chí chấm khi thay ngưỡng dự báo.}
+{Trang chỉ hỏi khi có dự báo dùng được, không có cảnh báo và có số so sánh hợp lệ. Khi chấm còn cần số thực về sau. Vì vậy có 129 ngày ngoài phép thử. Nếu hạ ngưỡng dự báo từ 20 xuống 10 phần trăm, nhận ra thêm 15 ngày tăng mạnh và nhắc không trúng thêm 9 lần. Để quyết định ngưỡng phù hợp, cần biết chi phí kiểm tra và hậu quả bỏ sót. Một ngày tăng mạnh chưa chắc là ngày thiếu hàng.}
+
+\cau{Từ một thay đổi mã đến lượt chạy trên AWS có gì?}
+{Dịch vụ và tác vụ đêm dùng cùng ảnh đã qua kiểm tra.}
+{\bang{ll}{
+Bước & Điều kiện chuyển tiếp\\\midrule
+GitHub Actions & Kiểm thử, dựng ảnh, chạy thử và quét Trivy\\
+GHCR → Amazon ECR & Đối chiếu mã ảnh, giữ nguyên bản đã kiểm tra\\
+ECS trên EC2 & Chờ dịch vụ ổn định trước khi đổi tác vụ đêm\\
+EventBridge → Fargate & 20:00 và dự phòng 20:30, ghi PostgreSQL, sao lưu S3\\}
+\ket{Trong 24 lỗi cài thử, kiểm thử bắt 19, kiểm tra cấu hình bắt thêm 4. Một lỗi ánh xạ nhiệt độ chỉ lộ khi chạy đêm.}}
+{AWS phát hành dự báo đầu tiên theo lịch ngày 28/12/2026. Lượt 20:30 bỏ qua nếu đã ghi dự báo.}
+{Thay lịch gọi cần áp dụng Terraform riêng. Trên máy nhóm dùng Docker Compose, SQLite và Prefect. Trên AWS, dữ liệu ở RDS và trang nhập chưa triển khai. Khi đưa bản mới lên ECS, nếu dịch vụ chưa ổn định thì chưa cập nhật tác vụ đêm. Nếu bước sau lỗi, hai bên có thể lệch phiên bản. Vì vậy phải kiểm tra từng container và kết quả của lượt đêm. Nhóm dùng quy trình đầy đủ để trình diễn MLOps. Ba lần phục hồi trên bản sao mất 902,4--908,9 giây từ đầu diễn tập, trong đó 16,6--22,1 giây từ lúc gọi lại. Thời gian còn lại chủ yếu do chờ nhả khóa. Chưa đo phục hồi trên AWS.}
+
+\cau{Hệ thống mở rộng được đến đâu?}
+{Với 732 ngày lịch sử, độ trễ tăng mà thông lượng không tăng.}
+{\bang{rrrr}{
+Ngày lịch sử & Tác vụ đọc & P95 (ms) & Yêu cầu đúng/giây\\\midrule
+30 & 1 & 1.84 & 650\\
+30 & 4 & 7.44 & 693\\
+732 & 1 & 5.55 & 174\\
+732 & 4 & \textbf{\color{luc}34.11} & 172\\}
+\ket{Có thể tách tài nguyên cho trang đọc và tác vụ đêm. Mỗi chuỗi vẫn cần một thứ tự ghi để tránh chấm sai ngày.}}
+{Đo API trong tiến trình, SQLite cục bộ. Chưa đo tải AWS, mạng, RDS hay đọc đồng thời với ghi.}
+{P95 là thời gian mà ít nhất 95\% yêu cầu hoàn tất. Với lịch sử 732 ngày, tăng từ một lên bốn tác vụ đọc làm P95 tăng hơn sáu lần. Tổng cộng cả ba độ dài lịch sử có 576 phản hồi sau khởi động đều đúng. Phép thử chưa xác định được số người dùng đồng thời trên AWS. Khi tăng số cơ sở, cần tách lịch sử và quyền truy cập rồi đo lại với tải thực, nhất là lúc huấn luyện.}
+
+\cau{Quy trình có dùng được ngoài bài toán máu không?}
+{Trên dữ liệu thuê xe đạp, học lại giảm mạnh sai số trung vị.}
+{\bang{lrrr}{
+UCI Bike Sharing & MAE (lượt) & Độ phủ & Độ rộng (lượt)\\\midrule
+Giữ mô hình & 1\,726 & 18.9\% & 1\,938\\
+Chỉ chỉnh khoảng & 1\,726 & 74.9\% & 5\,292\\
+Chỉ học lại & 858 & 60.1\% & 2\,293\\
+Cả hai & 858 & 77.6\% & 3\,074\\}
+\ket{\textbf{Kết luận.} Tách lợi ích của kiểm tra, chỉnh khoảng và học lại. Với mỗi chuỗi mới, hãy đo từng phần trước khi tự động hóa.}}
+{Học năm 2011, chấm 366 ngày năm 2012. Gradient Boosting, nhịp 28 ngày, tối đa 56 sai số để chỉnh khoảng.}
+{Số lượt thuê trung bình tăng từ 3\,406 lên 5\,600 mỗi ngày. Chỉ chỉnh khoảng giúp tăng độ phủ bằng cách nới khoảng rất rộng. Học lại kéo trung vị về gần mức sử dụng mới. Ở phép thử riêng với Huber, thay đổi nhu cầu khiến hệ thống xét lại mô hình do sai số ở 5/9 lượt trên tiểu cầu và 8/9 trên thuê xe. Khi giữ dữ liệu gốc, mỗi chuỗi vẫn có 2/3 lượt xét lại. Cả 1.620 dự báo sau thay đổi đều trùng với Huber giữ trọng số. Vì thế nhóm chưa thể chỉ dựa vào sai số để nhận ra lúc nhu cầu đổi.}
+\end{document}

@@ -1,0 +1,22 @@
+series,way,coverage until 30 April 2020,days until as good as before
+cta_bus,S1,0.173913,
+cta_bus,S2,0.652174,
+cta_bus,B,0.652174,565.000000
+cta_bus,C,0.652174,202.000000
+cta_bus,chosen every year,,344.000000
+cta_bus,chosen every quarter,,140.000000
+cta_bus,4 same weekdays,,35.000000
+cta_rail,S1,0.217391,
+cta_rail,S2,0.673913,
+cta_rail,B,0.673913,
+cta_rail,C,0.673913,209.000000
+cta_rail,chosen every year,,600.000000
+cta_rail,chosen every quarter,,297.000000
+cta_rail,4 same weekdays,,35.000000
+gb_power,S1,0.641026,8.000000
+gb_power,S2,0.820513,8.000000
+gb_power,B,0.769231,8.000000
+gb_power,C,0.769231,8.000000
+gb_power,chosen every year,,8.000000
+gb_power,chosen every quarter,,8.000000
+gb_power,4 same weekdays,,48.000000

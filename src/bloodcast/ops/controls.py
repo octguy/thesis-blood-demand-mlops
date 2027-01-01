@@ -57,6 +57,8 @@ def _previous_champion(ctx: Context, state: dict) -> tuple[str, dict, str]:
     if policy := ctx.ops.get("policy"):  # the event names the model, whose settings stand in the configuration
         details = json.loads(train[0]["details"])
         spec = (policy.get("models") or {}).get(details["model"], ctx.ops["model"])
+        if "learns_from" in details:
+            spec = {**spec, "learns_from": details["learns_from"]}
         return version, spec, details.get("as_of", train[0]["date"])
     if version == state.get("initial_version"):
         return version, ctx.ops["model"], train[0]["date"]
@@ -71,9 +73,23 @@ def _previous_champion(ctx: Context, state: dict) -> tuple[str, dict, str]:
     return version, spec, train[0]["date"]
 
 
-def rollback(ctx: Context, *, reason: str, operator: str) -> dict:
-    """Restore the previous champion, stop any shadow and pause automatic model changes."""
+def rollback(ctx: Context, *, reason: str, operator: str, horizon: str = "") -> dict:
+    """Restore the previous champion, stop any shadow and pause automatic model changes. `horizon`: do that for the model of a
+    longer period (`week`, `month`) and leave the one for tomorrow as it is."""
     reason, operator = _required(reason, "lý do"), _required(operator, "người thực hiện")
+    if horizon:
+        from . import longer
+
+        with ctx.store.write():
+            state = _state(ctx)
+            effective = _next_day(state)
+            done = longer.rollback(ctx, horizon, effective, reason=reason, operator=operator)
+            if not state.get("automation_paused"):
+                why = f"quay về v{done['restored']} ({horizon}): {reason}"
+                ctx.store.event(effective.date(), "pause", state["champion"], reason=why, operator=operator)
+                ctx.store.set_state({"automation_paused": {"since": str(effective.date()), "reason": why, "operator": operator}})
+            _commit(ctx, aliases_changed=False)
+        return {**done, "horizon": horizon, "effective_from": str(effective.date())}
     with ctx.store.write():
         state = _state(ctx)
         current, challenger = state["champion"], state["challenger"]
@@ -117,6 +133,7 @@ def rollback(ctx: Context, *, reason: str, operator: str) -> dict:
             "challenger_cal_scores": [],
             "shadow_start": None,
             "shadow_scores": [],
+            **({"life": {**state["life"], "version": version, "in_use_since": str(effective.date()), "watch": None, **({"now": {**now, "trial": None}} if (now := state["life"].get("now")) else {})}} if state.get("life") else {}),
             "automation_paused": {
                 "since": str(effective.date()), "reason": f"quay về v{version}: {reason}", "operator": operator,
             },

@@ -39,4 +39,4 @@ bloodcast = ["months.js", "operations_panels.json", "tour.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tools"]

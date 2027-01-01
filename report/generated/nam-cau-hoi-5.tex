@@ -1,0 +1,8 @@
+% Sinh bởi tools/five_question_tables.py từ CSV tiểu cầu công khai.
+\begin{tabular}{@{}lrrrr@{}}\toprule
+LightGBM (trừ dòng cuối) & Giảm pinball & Khoảng 95\% & $n$ & $p$ Holm\\\midrule
+Tinh chỉnh so với học lại & $\kq{nam/5/tinh-hoc/estimate}$ & $[\kq{nam/5/tinh-hoc/low};\,\kq{nam/5/tinh-hoc/high}]$ & \kq{nam/5/tinh-hoc/n} & \kq{nam/5/tinh-hoc/holm}\\
+Tinh chỉnh so với giữ nguyên & $\kq{nam/5/tinh-giu/estimate}$ & $[\kq{nam/5/tinh-giu/low};\,\kq{nam/5/tinh-giu/high}]$ & \kq{nam/5/tinh-giu/n} & \kq{nam/5/tinh-giu/holm}\\
+Học lại so với giữ nguyên & $\kq{nam/5/hoc-giu/estimate}$ & $[\kq{nam/5/hoc-giu/low};\,\kq{nam/5/hoc-giu/high}]$ & \kq{nam/5/hoc-giu/n} & --\\
+Học lại so với giữ (TB hai mô hình) & $\kq{nam/5/trung-binh/estimate}$ & $[\kq{nam/5/trung-binh/low};\,\kq{nam/5/trung-binh/high}]$ & \kq{nam/5/trung-binh/n} & \kq{nam/5/trung-binh/holm}\\
+\bottomrule\end{tabular}

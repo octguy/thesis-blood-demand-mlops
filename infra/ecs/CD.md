@@ -59,13 +59,13 @@ Các trang phải đang chạy.
 |---|---|
 | Bản mới | Merge vào `main` |
 | Quay về bản cũ, hoặc chạy lại | Actions → deploy-aws → Run workflow, nhập SHA đầy đủ của commit. Commit chỉ sửa tài liệu không có bản phát hành: chọn commit có code gần nhất trước nó. Digest được giữ 90 ngày |
-| Bản mới cố ý đổi một con số trong cấu hình, hoặc đổi dữ liệu | Ghi hai mã băm và lý do vào `configs/public/accepted_changes.yaml` trong cùng pull request, hoặc chạy tay như trên và điền `note`. Không có cả hai thì đêm đầu tiên dừng lại và báo lỗi. Đổi chính sách hay danh sách mô hình thì phải [nạp lịch sử mới](#khi-đổi-thiết-kế) |
+| Bản mới cố ý đổi một con số trong cấu hình, hoặc đổi dữ liệu | Ghi hai mã băm và lý do vào `configs/public/accepted_changes.yaml` trong cùng pull request, hoặc chạy tay như trên và điền `note`. Không có cả hai thì đêm đầu tiên dừng lại và báo lỗi. Đổi chính sách, danh sách mô hình hay cách cập nhật thì phải [nạp lịch sử mới](#khi-đổi-thiết-kế) |
 | Tạm tắt, ví dụ gần ngày bảo vệ | `gh variable set AWS_DEPLOY_ENABLED --body false` |
 | Thu hồi hẳn | `github_subject = ""` rồi `apply` |
 
 ## Khi đổi thiết kế
 
-**Thiết kế** là chính sách (`policy.kind`), danh sách loại mô hình, và tên mô hình đã đăng ký. Hai thiết kế không bao giờ nối tiếp nhau trong một lịch sử: không ai còn nói được một quyết định theo quy tắc nào. Bản mới gặp kho của thiết kế khác thì (`src/bloodcast/ops/design.py`):
+**Thiết kế** là chính sách (`policy.kind`), danh sách loại mô hình, mô hình nào được tinh chỉnh (`policy.finetune`), và tên mô hình đã đăng ký. Hai thiết kế không bao giờ nối tiếp nhau trong một lịch sử: không ai còn nói được một quyết định theo quy tắc nào. Bản mới gặp kho của thiết kế khác thì (`src/bloodcast/ops/design.py`):
 
 | Phần | Chuyện gì xảy ra |
 |---|---|
@@ -73,7 +73,9 @@ Các trang phải đang chạy.
 | `./job.sh night`, `./job.sh run ...`, lịch mỗi đêm | Dừng **trước khi ghi gì** vào kho hay MLflow, in một câu cho biết khác ở đâu và phải làm gì. Ghi lý do (`note`) hay sửa `accepted_changes.yaml` cũng không cho qua |
 | `./job.sh load TỆP` với lịch sử của thiết kế cũ | Từ chối |
 
-Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**.
+Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**. 
+
+Thiết kế có một vòng đời (`ops_zenodo_auto2019.yaml`) là **thử nghiệm**, không được đưa lên AWS. AWS chạy `ops_zenodo_prod2019.yaml`.
 
 ### Các bước
 
