@@ -4,7 +4,9 @@ Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc
 
 ## Tra kết quả trong khóa luận
 
-[Bản đầy đủ](../report/bao-cao.pdf) gồm kết quả theo giao thức, các phép kiểm tra độ bền và thử nghiệm thăm dò. [Slide bảo vệ](../report/slides.pdf) có [kịch bản 15 phút](../report/kich-ban.pdf). [Bộ 15 câu hỏi](../report/trinh-bay.pdf) có [lời trình bày riêng](../report/loi-trinh-bay.pdf).
+[Bản đầy đủ](../report/bao-cao.pdf) gồm kết quả theo giao thức, các phép kiểm tra độ bền và thử nghiệm thăm dò. [Slide bảo vệ](../report/bao-ve.pdf) ([bản PowerPoint](../report/bao-ve.pptx), ghi chú người nói nằm trong tệp) đi cùng [kịch bản demo](../report/kich-ban-demo.md). Năm câu hỏi của giảng viên: [slide trả lời](../report/nam-cau-hoi.pdf).
+
+Các tệp `slides`, `kich-ban`, `trinh-bay` và `loi-trinh-bay` trong `report/` là bản cũ, viết theo phiên bản khóa luận trước và còn khuyến nghị cách S1. Không dùng để bảo vệ.
 
 | Nội dung | Mục trong khóa luận | Căn cứ |
 |---|---|---|
