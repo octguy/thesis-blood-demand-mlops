@@ -1,5 +1,7 @@
 # Đề cương Chương 7: hệ thống thích nghi được gì, không được gì
 
+> **Cập nhật 01/01/2027.** Chương 7 giữ bốn câu hỏi của đề cương này, nhưng bằng chứng chính lấy từ hệ thống đang chạy trên AWS. Các lượt chạy của thiết kế mới chuyển thành thử nghiệm mở rộng ở Mục 7.6.
+
 **Bản nháp đã viết theo đề cương này ngày 31/12/2026 (`report/chuong/7-thuc-nghiem.tex`).** Chương 7 hiện sắp theo từng thí nghiệm. Bản này sắp theo điều người đọc muốn biết. Các thí nghiệm giữ nguyên, chỉ đổi chỗ.
 Số liệu của mức B, C và ba tầm dự báo lấy từ các lượt chạy mới; phần khác dùng lại.
 

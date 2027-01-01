@@ -97,7 +97,7 @@ def memory() -> dict[str, str]:
         out[f"nho/{SERIES[r['series']]}/hoi-phuc/{ways[r['way']]}"] = number(r["days until as good as before"], 0)
     for r in pd.read_csv(home / "memory_signals.csv").itertuples():
         key = f"nho/{SERIES[r.series]}/{r.part}/{r.new[0]}-{ways[r.new[2:]]}-{r.old[0]}-{ways[r.old[2:]]}"
-        out |= {f"{key}/{k}": number(getattr(r, k), 2) for k in ("gain", "low", "high")} | {f"nho/{SERIES[r.series]}/{r.part}/{r.new[0]}-{ways[r.new[2:]]}": number(r.new_pinball, 2)}
+        out |= {f"{key}/{k}": number(getattr(r, k), 2) for k in ("gain", "low", "high")} | {f"nho/{SERIES[r.series]}/{r.part}/{r.new[0]}-{ways[r.new[2:]]}": number(r.new_pinball, 2), f"nho/{SERIES[r.series]}/{r.part}/{r.old[0]}-{ways[r.old[2:]]}": number(r.old_pinball, 2)}
     f = pd.read_csv(home / "false_alarms_chosen.csv")
     changed, swapped = f[["memory changed", "week memory changed", "month memory changed"]].sum(axis=1), f[["promote", "week promote", "month promote"]].sum(axis=1)
     return out | {"nho/nham/doi": number(changed.mean(), 1), "nho/nham/nam-doi": str(int((changed > 0).sum())), "nho/nham/thay": number(swapped.mean(), 1), "nho/nham/nam-thay": str(int((swapped > 0).sum()))}

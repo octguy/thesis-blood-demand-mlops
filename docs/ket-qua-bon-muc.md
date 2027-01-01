@@ -1,5 +1,7 @@
 # Kết quả: bốn mức tự động hóa trên tiểu cầu, xe buýt, tàu và điện
 
+> **Thử nghiệm (từ 01/01/2027).** Hệ thống chính của khóa luận là bản đang chạy trên AWS (`configs/public/ops_zenodo_prod2019.yaml`, mô tả ở Chương 5 và 6). Thiết kế trong tài liệu này được xây và đo như một thử nghiệm mở rộng, trình bày ở Mục 7.6, và không được đưa lên AWS.
+
 Chạy ngày 31/12/2026 theo [dac-ta-vong-doi.md](dac-ta-vong-doi.md), mục 3, bằng chính vòng lặp hằng đêm. Bảng đầy đủ ở `reports/thesis_study/config_driven/`. Pinball: càng thấp càng tốt.
 "Rõ" cần khoảng 95 % không chứa 0 và p Holm dưới 0,05. Không rõ không có nghĩa là như nhau. Dữ liệu nào cũng đã được xem trong các nghiên cứu trước.
 

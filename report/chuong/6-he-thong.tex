@@ -35,33 +35,20 @@ Hình~\ref{fig:usecase} thể hiện các chức năng này dưới dạng biể
 
 Về yêu cầu phi chức năng, hệ thống phải bảo đảm bốn điều. Dự báo chỉ được dùng dữ liệu đã có tại thời điểm phát hành. Một đêm bị gián đoạn không được để lại kết quả dở dang. Mọi dự báo đã phát hành phải làm lại được. Dữ liệu nội bộ của bệnh viện không được rời khỏi máy cục bộ.
 
-\subsection{Người vận hành quyết định qua cấu hình}\label{sec:abc}
-Hệ thống không tự đặt ra mục tiêu của mình. Người vận hành ghi các lựa chọn vào một tệp cấu hình, hệ thống thực hiện và ghi lại lý do của từng hành động. Bảng~\ref{tab:cauhinh} liệt kê các lựa chọn chính.
+\subsection{Năm mức tự động hóa}\label{sec:abc}
+Để đo riêng đóng góp của từng thành phần, hệ thống có thể chạy theo năm cách, mỗi cách thêm một phần so với cách trước (Bảng~\ref{tab:namcach}). Cả năm cách dùng cùng mô hình khởi đầu, cùng đặc trưng và cùng lịch nhận số liệu.
 
-\begin{table}[!htb]\caption{Các lựa chọn chính trong cấu hình}\label{tab:cauhinh}\small\singlespacing
-\begin{tabularx}{\linewidth}{@{}P{4.4cm} P{3.4cm} Y@{}}\toprule
-Khóa & Giá trị đang dùng & Ý nghĩa\\\midrule
-\code{policy.level} & \code{C} & Hệ thống tự động đến mức nào\\
-\code{policy.starting\_model} & \code{auto} & Mô hình đầu tiên, tự chọn hoặc ghi tên\\
-\code{policy.training\_window} & \code{all} & Học từ toàn bộ lịch sử hay số ngày gần nhất\\
-\code{policy.update} & tuyến tính học lại, cây tinh chỉnh & Cách cập nhật theo loại mô hình\\
-\code{policy.life\_cycle} & 28 kỳ & Tín hiệu, cổng kiểm tra và chạy thử\\
-\code{horizons} & 7 và 30 ngày & Các tầm dự báo ngoài ngày mai\\\bottomrule
-\end{tabularx}\nguon{\tutao}\end{table}
-
-Mức tự động hóa là lựa chọn quan trọng nhất, gồm năm giá trị, mỗi mức có thêm một phần so với mức trước (Bảng~\ref{tab:namcach}). Một chữ trong cấu hình bật hoặc tắt các phần tương ứng cho cả ba tầm dự báo. Mọi mức dùng cùng mô hình khởi đầu, cùng đặc trưng và cùng lịch nhận số liệu, nhờ đó có thể so sánh với nhau ở Chương~\ref{ch:ketqua}.
-
-\begin{table}[!htb]\caption{Năm mức tự động hóa và thành phần của mỗi mức}\label{tab:namcach}\small\singlespacing
+\begin{table}[!htb]\caption{Năm cách vận hành và thành phần của mỗi cách}\label{tab:namcach}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}Y c c c c@{}}\toprule
-Mức & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Cập nhật mỗi\\\so{nc/nhip} ngày} & \shortstack{Tự phát hiện\\và thay}\\\midrule
+Cách vận hành & \shortstack{Tự kiểm tra\\mỗi tối} & \shortstack{Hiệu chỉnh\\khoảng} & \shortstack{Học lại mỗi\\\so{nc/nhip} ngày} & \shortstack{So và thay\\mô hình}\\\midrule
 A. Mô hình cố định, người kiểm tra mỗi tuần & -- & -- & -- & --\\
 S1. Tự kiểm tra số liệu mỗi tối & có & -- & -- & --\\
 S2. Thêm hiệu chỉnh khoảng & có & có & -- & --\\
-B. Thêm cập nhật theo lịch & có & có & có & --\\
+B. Thêm học lại theo lịch & có & có & có & --\\
 C. Đầy đủ & có & có & có & có\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
 
-Ở mức A, lịch kiểm tra vào thứ Hai là một giả định của thí nghiệm. Ngay cả ở A, đầu vào và mức nền vẫn được cập nhật mỗi ngày, chỉ có trọng số của mô hình là không đổi. Mức C được dùng để trình diễn vì có đủ mọi phần của một hệ thống MLOps.
+Ở cách A, lịch kiểm tra vào thứ Hai là một giả định của thí nghiệm. Ngay cả ở A, đầu vào và mức nền vẫn được cập nhật mỗi ngày, chỉ có trọng số của mô hình là không đổi. Bản triển khai trên AWS chạy cách C vì đây là cách duy nhất thể hiện đầy đủ một quy trình MLOps.
 
 \section{Kiến trúc hệ thống}\label{sec:kientruc}
 \subsection{Kiến trúc tổng thể}
@@ -135,10 +122,8 @@ Phần & Tại máy (Docker Compose) & AWS\\\midrule
 Kho vận hành & SQLite & PostgreSQL trên RDS\\
 Điều phối đêm chạy & Prefect \cite{prefectdeploy} & EventBridge Scheduler và Fargate\\
 Trang nhập số liệu & Có, mặc định tắt & Chưa triển khai, trả lời bằng dòng lệnh\\
-Phiên bản thiết kế & Thiết kế trình bày trong khóa luận & Thiết kế trước, phát hành ngày 27/12/2026\\
-Tổng 7 và 30 ngày & Có, mỗi kỳ một mô hình & Chưa có\\
-Tinh chỉnh mô hình cây & Có & Chưa có\\
-Cập nhật trước, thay mô hình sau & Có & Cảnh báo mở thẳng lượt so bảy mô hình\\
+Tổng 7 và 30 ngày & Có & Chưa có\\
+Tinh chỉnh LightGBM & Tùy chọn & Chưa bật\\
 Cảnh báo dịch vụ & Hiển thị trên màn hình & Gửi email qua CloudWatch và SNS\\
 Truy cập & Chỉ địa chỉ nội bộ & Địa chỉ công khai, phải đăng nhập\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
@@ -150,7 +135,7 @@ Thiết kế này phù hợp với một cơ sở và ít người xem. Hệ th�
 Hình~\ref{fig:dem} mô tả các bước để dự báo cho ngày $T$. Hệ thống lưu phiên bản của tệp số liệu, kiểm tra dữ liệu đến hết ngày $T-1$, sau đó mới chấm dự báo của ngày hôm trước và xét cảnh báo. Thứ tự này ngăn một số liệu đang chờ xác nhận ảnh hưởng đến quyết định về mô hình. Tiếp theo, hệ thống xử lý ứng viên đang chạy song song, học lại nếu đến lịch, tính ba phân vị và hiệu chỉnh khoảng. Nếu kết quả không hợp lệ, đêm chạy dừng lại trước khi phát hành.
 
 \begin{figure}[p]\centering\includegraphics[width=.93\linewidth]{../docs/figures/bao-cao-2026-12-28/vong-dem.pdf}
-\caption{Các bước xử lý trong một đêm của mức C, bản trên AWS}\label{fig:dem}\nguon{\tutao}\end{figure}
+\caption{Các bước xử lý trong một đêm của cách vận hành C trên AWS}\label{fig:dem}\nguon{\tutao}\end{figure}
 
 \subsection{Ví dụ về một đêm thiếu số liệu}
 Đêm dự báo cho ngày 02/03/2019 minh họa cách hệ thống xử lý một trường hợp thật. Tệp số liệu không có dòng của ngày 01/03/2019. Hình~\ref{fig:sequence} trình bày trình tự trao đổi giữa các thành phần trong đêm này.
@@ -193,40 +178,33 @@ Số thấp khác thường & Thấp hơn $1/5$ mức nền & Sửa hoặc xác 
 Khi một ngày cũ được sửa, hệ thống không xóa số cũ mà ghi lại người sửa, thời điểm, giá trị trước, giá trị sau và lý do. Dự báo đã phát hành giữ nguyên, còn sai số được tính lại theo số mới. Mỗi lần xác nhận chỉ có hiệu lực với đúng con số đó. Các quy tắc này không phát hiện được mọi lỗi: một số bị nhập sai nhưng vẫn nằm trong khoảng bình thường sẽ đi qua, vì vậy việc rà soát định kỳ của con người vẫn cần thiết.
 
 \section{Vòng đời mô hình}\label{sec:vongdoi}
-Hình~\ref{fig:vongdoi} tóm tắt vòng đời của mô hình ở mức C, theo các quy tắc đã trình bày ở Mục~\ref{sec:capnhat}. Vòng đời này được viết một lần và dùng chung cho cả ba tầm dự báo. Mọi tín hiệu, lần cập nhật, lần từ chối, lần so sánh và lần thay đều được ghi vào kho vận hành cùng lý do và điểm của hai bên.
+Hình~\ref{fig:vongdoi} tóm tắt cơ chế Champion--Challenger của cách vận hành C, với các ngưỡng đã trình bày ở Mục~\ref{sec:capnhat}. Việc thay mô hình diễn ra tự động, và mọi lần so sánh, đề xuất, thay hoặc từ chối đều được ghi vào kho vận hành.
 
 \begin{figure}[!htb]\centering
-\begin{tikzpicture}[node distance=.55cm,every node/.style={font=\small\linespread{1}\selectfont},
- b/.style={draw,rounded corners=2pt,align=center,minimum height=1.35cm,text width=2.75cm,fill=blue!4},k/.style={b,fill=red!6},t/.style={b,fill=green!8},>={Latex}]
-\node[b](a){Tín hiệu từ\\sai số của\\ngày mai};
-\node[b,right=of a](u){Cập nhật mô hình\\đang dùng};
-\node[b,right=of u](g){Cổng: tốt hơn\\trên 28 kỳ\\chưa học?};
-\node[t,right=of g](d){Dùng bản mới,\\theo dõi 28 kỳ};
-\node[b,below=.95cm of g](s){So bảy mô hình\\trên 28 kỳ\\gần nhất};
-\node[b,left=of s](c){Chạy song song\\28 kỳ};
-\node[t,left=of c](p){Thay mô hình\\nếu vẫn tốt hơn};
-\node[k,below=.7cm of s](n){Không có mô hình\\tốt hơn: giữ,\\báo cho người};
-\node[b,above=.7cm of u](l){Lịch 90 ngày};
-\draw[->](a)--(u);\draw[->](u)--(g);\draw[->](g)--node[above,font=\footnotesize]{có}(d);
-\draw[->](g)--node[right,font=\footnotesize]{không}(s);\draw[->](d)|-node[near end,below,font=\footnotesize]{vẫn sai}(s);
-\draw[->](s)--(c);\draw[->](c)--(p);\draw[->](s)--(n);\draw[->](l)--(u);
+\begin{tikzpicture}[node distance=.5cm,every node/.style={font=\small\linespread{1}\selectfont},
+ b/.style={draw,rounded corners=2pt,align=center,minimum height=1.5cm,text width=2.75cm,fill=blue!4},>={Latex}]
+\node[b](a){Cảnh báo\\\so{nc/canh-bao} ngày vượt\\trong 28 ngày};
+\node[b,right=of a](g){So bảy mô hình\\trên 28 ngày\\gần nhất};
+\node[b,right=of g](s){Chạy song song\\\so{nc/song-song} ngày có\\số thật};
+\node[b,right=of s,fill=green!8](p){Thay mô hình};
+\node[b,below=.7cm of g,fill=red!6](f){Không mô hình nào\\tốt hơn: giữ};
+\node[b,below=.7cm of s,fill=red!6](r){Không tốt hơn:\\giữ};
+\draw[->](a)--(g);\draw[->](g)--(s);\draw[->](s)--(p);\draw[->](g)--(f);\draw[->](s)--(r);
 \end{tikzpicture}
-\caption{Vòng đời của mô hình ở mức C}\label{fig:vongdoi}\nguon{\tutao{} Bản cập nhật theo lịch không qua cổng thì chỉ giữ bản cũ, không mở lượt so bảy mô hình.}
+\caption{Từ cảnh báo đến thay mô hình trong cách vận hành C}\label{fig:vongdoi}\nguon{\tutao}
 \end{figure}
 
 Người bảo trì có thể tạm dừng việc tự động cập nhật hoặc quay về phiên bản mô hình liền trước bằng một lệnh. Khi tạm dừng, hệ thống vẫn dự báo, chấm điểm và giám sát. Lý do và người thực hiện được lưu cùng quyết định.
 
 \section{Giám sát}\label{sec:giamsat}
-Hệ thống theo dõi cả chất lượng dự báo lẫn tình trạng dịch vụ (Bảng~\ref{tab:giamsat}). Ở mức C, ba tín hiệu đầu của bảng khởi động vòng đời ở Mục~\ref{sec:vongdoi}. Ở các mức thấp hơn, chúng chỉ được hiển thị. Các tín hiệu còn lại luôn chỉ báo cho con người.
+Hệ thống theo dõi cả chất lượng dự báo lẫn tình trạng dịch vụ (Bảng~\ref{tab:giamsat}). Chỉ cảnh báo vượt cận trên mới khởi động việc so mô hình. Các tín hiệu còn lại chỉ báo cho người giám sát, vì trong thử nghiệm trên năm 2017--2018 chưa có bằng chứng rằng chúng báo trước việc dự báo kém đi.
 
 \begin{table}[!htb]\caption{Các tín hiệu giám sát và hành động tương ứng}\label{tab:giamsat}\small\singlespacing
 \begin{tabularx}{\linewidth}{@{}P{4.2cm} Y P{3.8cm}@{}}\toprule
 Tín hiệu & Ngưỡng & Hành động\\\midrule
-Nhiều ngày vượt cận trên & Từ \so{nc/canh-bao} trong 28 ngày & Thử cập nhật mô hình\\
-Sai số cao & Xấu hơn mọi đoạn 28 ngày lúc khởi động & Thử cập nhật mô hình\\
-Sai số còn phụ thuộc vào một nhóm đặc trưng & $p\le 0.02$ trên 84 ngày, hai tuần liên tiếp & Thử cập nhật mô hình, nêu tên nhóm\\
+Nhiều ngày vượt cận trên & Từ \so{nc/canh-bao} trong 28 ngày & So bảy mô hình\\
 Nhiều ngày dưới cận dưới & Từ 6 trong 28 ngày & Báo người giám sát\\
-Độ phủ thấp & Xấu hơn mọi đoạn 28 ngày lúc khởi động & Báo người giám sát\\
+Sai số cao, độ phủ thấp & Xấu hơn mọi cửa sổ 28 ngày lúc khởi động & Báo người giám sát\\
 Phân phối nhu cầu (PSI) & 0.10 và 0.25, tính mỗi 7 ngày & Báo người giám sát\\
 API, kho dữ liệu, đêm chạy & Không phản hồi hoặc thiếu đêm & Báo người bảo trì\\\bottomrule
 \end{tabularx}\nguon{\tutao}\end{table}
@@ -240,7 +218,7 @@ Trang dự báo hiển thị trung vị và khoảng dự báo của ngày mai c
 
 \hinh[0.9]{web-du-bao}{Dự báo cho ngày mai và kết quả 28 ngày gần nhất}{ảnh chụp trang dự báo, phát lại dữ liệu công khai đến ngày 30/11/2019.}
 
-\hinh[0.93]{web-nhieu-ky}{Dự báo tổng nhu cầu 7 và 30 ngày trên trang thông tin}{ảnh chụp giao diện của bản trước, phát lại dữ liệu công khai năm 2019.}
+\hinh[0.93]{web-nhieu-ky}{Dự báo tổng nhu cầu 7 và 30 ngày trên trang thông tin}{ảnh chụp bản tại máy, phát lại dữ liệu công khai năm 2019.}
 
 Trang nhập số liệu được tách riêng, yêu cầu đăng nhập và mặc định tắt (Hình~\ref{fig:nhap-xac-nhan}). Khi một con số bất thường, trang yêu cầu người nhập xác nhận trước khi lưu. Một dòng sai trong tệp CSV khiến cả tệp bị từ chối, để người nhập không nhầm rằng mọi số đã được lưu. Lý do sửa được chọn từ danh sách có sẵn để tránh việc ghi thông tin người bệnh vào hệ thống. Giao diện mới được thử bằng các tình huống mô phỏng, chưa được đánh giá với nhân viên bệnh viện.
 
@@ -270,7 +248,7 @@ Lỗi phần mềm cài thử & 24 lỗi được cố ý đưa vào mã & Kiể
 Rò rỉ dữ liệu & Đổi dữ liệu tương lai tại 17 mốc & Không dự báo nào thay đổi\\
 Tệp đầu vào hỏng & 18 tệp sai định dạng hoặc sai nội dung & Chặn được 17\\
 Tương đương khi phát lại & So vòng lặp đêm với bản tính lại & Khớp trong sai số $10^{-8}$\\
-Kiểm chứng độc lập & Tính lại từ dữ liệu gốc tám lượt chạy tiểu cầu của năm 2018 và 2019 & Khớp mọi dự báo và quyết định; đạt 23/24 phép kiểm tra\\
+Kiểm chứng độc lập & Học lại từ dữ liệu gốc, cả năm 2019 & Đạt 19/19 phép kiểm tra\\
 Khôi phục sau sự cố & Ngắt tiến trình ba lần; sao lưu và khôi phục hai loại kho & Cho lại đúng dự báo và đúng dữ liệu\\\bottomrule
 \end{tabularx}\nguon{kết quả kiểm thử của khóa luận, chi tiết ở Phụ lục~\ref{sec:kiemtradoclap}.}\end{table}
 

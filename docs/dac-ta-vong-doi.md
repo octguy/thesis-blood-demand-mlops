@@ -1,5 +1,7 @@
 # Đặc tả vòng đời mô hình và ba phép thử
 
+> **Thử nghiệm (từ 01/01/2027).** Hệ thống chính của khóa luận là bản đang chạy trên AWS (`configs/public/ops_zenodo_prod2019.yaml`, mô tả ở Chương 5 và 6). Thiết kế trong tài liệu này được xây và đo như một thử nghiệm mở rộng, trình bày ở Mục 7.6, và không được đưa lên AWS.
+
 Viết ngày 31/12/2026, trước khi có kết quả nào của thiết kế này. Căn cứ: `docs/kien-truc-khoa-luan.md`. Chỗ nào code khác thì sửa code.
 
 ## 1. Luật của vòng đời (mức C)

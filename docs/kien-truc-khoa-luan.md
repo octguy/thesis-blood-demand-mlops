@@ -1,5 +1,7 @@
 # Kiến trúc của Bloodcast, đi từ bài toán
 
+> **Thử nghiệm (từ 01/01/2027).** Hệ thống chính của khóa luận là bản đang chạy trên AWS (`configs/public/ops_zenodo_prod2019.yaml`, mô tả ở Chương 5 và 6). Thiết kế trong tài liệu này được xây và đo như một thử nghiệm mở rộng, trình bày ở Mục 7.6, và không được đưa lên AWS.
+
 **Đã duyệt ngày 31/12/2026.** Tài liệu này bắt đầu từ điều khóa luận cần chứng minh, rồi mới xét phần code nào dùng lại được.
 Chỗ nào code khác với thiết kế ở đây thì sửa code.
 

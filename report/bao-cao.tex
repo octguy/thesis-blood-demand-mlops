@@ -59,10 +59,7 @@
 \input{generated/dl-so-lieu}
 \input{generated/qd-so-lieu}
 \input{generated/muc-so-lieu}
-\newcommand{\buoc}[2]{\shortstack[r]{\rule{0pt}{2.6ex}$\so{muc/tc/#1/#2/gain}$\\{\footnotesize$[\so{muc/tc/#1/#2/low};\,\so{muc/tc/#1/#2/high}]$}}}
-\newcommand{\pn}[1]{\so{muc/bus/2018-2022/#1/1/pinball} & \so{muc/tau/2018-2022/#1/1/pinball} & \so{muc/dien/2018-2022/#1/1/pinball}}
-\newcommand{\nho}[1]{\so{muc/nho/#1/tat-ca} & \so{muc/nho/#1/365} & \so{muc/nho/#1/mot-lan} & \so{muc/nho/#1/moi-buoc}}
-\newcommand{\hp}[1]{\so{muc/bus/#1/hoi-phuc} & \so{muc/tau/#1/hoi-phuc}}
+\newcommand{\bc}[2]{\so{muc/nho/#1/2020-2022/B-#2} & \so{muc/nho/#1/2020-2022/C-#2} & \so{muc/nho/#1/2020-2022/C-#2-B-#2/gain} $[\so{muc/nho/#1/2020-2022/C-#2-B-#2/low};\,\so{muc/nho/#1/2020-2022/C-#2-B-#2/high}]$}
 
 \newcommand{\hinh}[4][0.95]{\begin{figure}[!htb]\centering
   \fcolorbox{black!20}{white}{\includegraphics[width=#1\linewidth]{#2}}

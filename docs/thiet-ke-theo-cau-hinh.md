@@ -1,5 +1,7 @@
 # Hệ thống làm theo cấu hình
 
+> **Thử nghiệm (từ 01/01/2027).** Hệ thống chính của khóa luận là bản đang chạy trên AWS (`configs/public/ops_zenodo_prod2019.yaml`, mô tả ở Chương 5 và 6). Thiết kế trong tài liệu này được xây và đo như một thử nghiệm mở rộng, trình bày ở Mục 7.6, và không được đưa lên AWS.
+
 Tệp `configs/public/ops_zenodo_auto2019.yaml`. Người dùng quyết định trong cấu hình, hệ thống thực hiện và ghi lại lý do. AWS vẫn chạy
 `ops_zenodo_prod2019.yaml`; lịch sử của hai thiết kế không nối tiếp nhau (`ops/design.py`).
 
