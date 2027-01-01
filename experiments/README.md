@@ -230,7 +230,7 @@ U=sqlite:///$PWD/nghien-cuu.db                    # nơi ghi MLflow, không cầ
 | Căn cứ, phần bổ sung | `run_extra_basis_study.py --stage … --tracking-uri $U`: `trees`, `lag_1`, `schedule_start`, `missing_day`, `alerts`, `missing_day_settings`, `weights`, `edges` | `basis/extra_*` | [giao thức](../docs/giao-thuc-can-cu-bo-sung.md) | Trùng hẳn, 30 phút |
 | Giá trị nào tốt nhất, khi nào | xem [cuối giao thức](../docs/giao-thuc-tot-nhat-khi-nao.md#chạy-lại) | `best_when/` | [kết quả](../docs/ket-qua-tot-nhat-khi-nao.md) | Mới. Ba trong 40 chuỗi chạy hai lần, trùng hẳn |
 | Điền ngày thiếu bằng cách nào | `imputation_sensitivity.py --out …` | `../zenodo_imputation_sensitivity.csv` | [sổ căn cứ](../docs/so-can-cu.md) | Trùng hẳn, 1 phút |
-| Rà soát phương pháp trước năm 2019 | bản mã cũ: `run_method_review.py --part I --output R`, rồi `II`, `IIIa`, `IV` cùng thư mục | `method_review/` | [giao thức](../docs/giao-thuc-phuong-phap.md) | Ba phần đầu trùng hẳn. Phần IV: **Đang chạy lại** (bắt đầu 01/01/2027) |
+| Rà soát phương pháp trước năm 2019 | bản mã cũ: `run_method_review.py --part I --output R`, rồi `II`, `IIIa`, `IV` cùng thư mục | `method_review/` | [giao thức](../docs/giao-thuc-phuong-phap.md) | Trùng hẳn cả bốn phần, khoảng 2 giờ |
 
 ### Hệ thống thích nghi được với điều gì
 
@@ -265,7 +265,7 @@ U=sqlite:///$PWD/nghien-cuu.db                    # nơi ghi MLflow, không cầ
 | Đưa lỗi vào số liệu | bản mã cũ, cùng máy với dòng trên: `run_fault_study.py --policy-study P18 --output …` | các bảng của Chương 7 | [giao thức, mục 4](../docs/giao-thuc-2019-v2.md) | **Đang chạy lại** (bắt đầu 01/01/2027) |
 | Độ bền của kết luận, T1–T12 | `run_robustness_study.py --stage all --references REF` | `robustness/` | [giao thức](../docs/giao-thuc-kiem-tra-do-ben.md), [kết quả](../docs/ket-qua-kiem-tra-do-ben.md) | **Đang chạy lại** (bắt đầu 01/01/2027). Cần tag `robustness-protocol-locked`, chưa có trên GitHub |
 | Chronos, ETS, Prophet, LSTM | `run_gaps_b.py`, `gaps_b_bolt.py`, `run_gaps_e.py`, `gaps_e_convergence.py` | `gaps/B`, `gaps/E` | [B](../docs/ket-qua-bo-sung-B.md), [E](../docs/ket-qua-bo-sung-E.md) | B trùng, 25 phút. E: **Đang chạy lại** (bắt đầu 01/01/2027) |
-| Dữ liệu hỏng và dữ liệu tương lai | bản mã `f2ac70f`: `run_gaps_c.py --references REF --work …` ([ghi chú 4](#ghi-chú)) | `gaps/C` | [C](../docs/ket-qua-bo-sung-C.md) | **Đang chạy lại** (bắt đầu 01/01/2027) |
+| Dữ liệu hỏng và dữ liệu tương lai | bản mã `f2ac70f`: `run_gaps_c.py --references REF --work …` ([ghi chú 4](#ghi-chú)) | `gaps/C` | [C](../docs/ket-qua-bo-sung-C.md) | Trùng, 26 phút |
 | Khôi phục từ bản sao lưu | `gaps_d_restore.py demo`, `postgres` | `gaps/D` | [D](../docs/ket-qua-bo-sung-D.md) | **Người ngoài không chạy lại được**: cần gói lịch sử chưa công bố |
 | Chi phí và thao tác vận hành | `measure_ops.py $F bike.zip …` | `exploratory/ops_value/` | [định lượng](../docs/dinh-luong-van-hanh.md) | Trùng hẳn, trừ thời gian CPU |
 | Lượt thuê xe đạp | `run_bike_trial.py > bikes.csv`, `run_bike_trial.py --point > bike_mae.csv` | `exploratory/bikes.csv`, `bike_mae.csv` | [chuỗi khác](../docs/thu-tren-chuoi-khac.md) | Trùng hẳn, 2 phút |
