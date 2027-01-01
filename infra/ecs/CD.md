@@ -75,12 +75,7 @@ Các trang phải đang chạy.
 
 Ngày 27/12/2026 thiết kế đổi từ "Adaptive 6" (chỉ Ridge) sang bảy mô hình, nên lịch sử trên AWS phải được thay **một lần**. 
 
-**Chuyển sang thiết kế có một vòng đời (`ops_zenodo_auto2019.yaml`, viết ngày 31/12/2026, chưa thực hiện).** Lần này đổi cả tên tệp cấu hình, mà tên này nằm trong Terraform, nên CD không tự chuyển được:
-
-1. Merge và để CD đưa image mới lên. AWS vẫn chạy cấu hình cũ, lịch sử cũ và mọi đêm như trước.
-2. Làm tệp lịch sử mới bằng `make-history.sh` với đúng image đó. Script đọc tên cấu hình từ `infra/ecs/task/main.tf`.
-3. Người có quyền Terraform chạy `terraform apply` để đổi `OPS_CONFIG`, rồi nạp lịch sử với `--replace` ngay sau đó. Giữa hai việc này các đêm từ chối chạy, các trang vẫn hiện lịch sử cũ.
-4. Quay về: `terraform apply` với tên cấu hình cũ, rồi nạp bản sao lưu mà lệnh `load` đã in ra.
+Thiết kế có một vòng đời (`ops_zenodo_auto2019.yaml`) là **thử nghiệm**, không được đưa lên AWS. AWS chạy `ops_zenodo_prod2019.yaml`.
 
 ### Các bước
 
