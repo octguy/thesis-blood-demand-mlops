@@ -43,7 +43,7 @@ Số gõ sai trông bình thường đi lọt; Tết bị nhầm là thay đổi
 Nêu để người đọc cân nhắc, không phải để xin bỏ qua.
 
 1. **Dữ liệu đã được xem trước.** Các ngưỡng được chọn trên năm 2018, rồi 2018 lại được dùng để chấm. Năm 2019 và ba chuỗi ngoài y tế cũng đã xem trong các nghiên cứu trước. Kết quả có thể đẹp hơn trên dữ liệu hoàn toàn mới.
-2. **Phần lớn con số cấu hình không được chứng minh là tốt nhất.** Chúng được giữ vì không giá trị nào khác tốt hơn rõ. Danh sách và bằng chứng: [so-can-cu.md](../docs/so-can-cu.md).
+2. **Phần lớn con số cấu hình không được chứng minh là tốt nhất.** Năm con số quan trọng nhất đã được thử trong bảy tình huống: bốn là lựa chọn an toàn, còn cảnh báo 7 trong 28 ngày thua cách so lại theo lịch. Bằng chứng: [bang-lua-chon.md](../docs/bang-lua-chon.md), [so-can-cu.md](../docs/so-can-cu.md).
 3. **Tín hiệu và cách sửa chưa khớp nhau.** Hệ thống báo quy luật đã đổi, nhưng cập nhật lại học từ toàn bộ lịch sử, phần lớn là quy luật cũ. Kiểm tra thêm cho thấy điều này ảnh hưởng lớn: khi chỉ nhớ 365 ngày, phần hơn của mức C so với mức B trên xe buýt và tàu gần như biến mất ([kết quả](../docs/ket-qua-bon-muc.md#nhớ-dài-hay-nhớ-ngắn-thăm-dò)). Đọc kết luận "C tốt hơn B" kèm điều kiện này.
 4. **Tín hiệu nhanh nhất chỉ nhìn một phía.** Nó báo khi nhu cầu vượt mức cao, vì thiếu máu tốn kém hơn. Khi nhu cầu sụt, hệ thống phản ứng chậm hơn hẳn.
 5. **Cổng 28 ngày có ít sức phân biệt.** Hai bản của cùng một mô hình thường chỉ khác nhau 1–2 %, trong khi nhiễu mỗi ngày lớn hơn nhiều. Cổng vì vậy vừa chặn bản tốt, vừa cho qua bản xấu.

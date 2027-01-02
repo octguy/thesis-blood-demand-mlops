@@ -6,6 +6,8 @@ Tóm tắt để đọc nhanh những giá trị có ảnh hưởng đến dự 
 
 **Điều phải nhớ khi đọc:** phần lớn giá trị được giữ vì *không mức nào tốt hơn rõ ràng*. Điều đó không chứng minh chúng là tốt nhất. Riêng phần bổ sung có 39 phép so có thể làm đổi một giá trị, mỗi phép ở mức 95%, nên một vài kết quả có thể do ngẫu nhiên.
 
+**Đọc thêm.** [Mỗi lựa chọn tốt khi nào, không tốt khi nào](bang-lua-chon.md), gồm cả cách chấm điểm và cách cập nhật mô hình. [Thí nghiệm ngày 01/01/2027](ket-qua-tot-nhat-khi-nao.md) cho thấy so bảy mô hình mỗi 28 ngày tốt hơn chờ cảnh báo 7 trong 28 ngày.
+
 ## 1. Dữ liệu cho thấy rõ là có ích
 
 | Giá trị | So với | Kết quả |
@@ -15,7 +17,7 @@ Tóm tắt để đọc nhanh những giá trị có ảnh hưởng đến dự 
 | Báo số cao bất thường khi vượt 5 lần mức thường ngày | 1,5, 2 và 3 lần | 5 là mức nhỏ nhất không báo nhầm ngày nào trong 1.068 ngày, và bắt được 1.031 trên 1.068 lần gõ thừa một số 0. Mức cũ (3) báo nhầm 2 ngày nên đã đổi |
 | Chặn một lần huấn luyện lại khi dự báo của bản mới khác bản đang dùng, trung bình 28 ngày gần nhất, quá 2,5958 túi | Không chặn; hai cách chặn khác | Trên 2018 chặn 2.765 trên 3.311 bản cố ý làm hỏng và 484 trên 602 bản học số liệu hỏng, đổi lại 2 trên 301 lần huấn luyện bình thường. Mức 2,5958 là phân vị 95 của năm 2017; tỷ lệ chặn nhầm 5% do nhóm chấp nhận, không phải dữ liệu tìm ra. Nguồn: [`II/result.yaml`](../reports/thesis_study/method_review/II/result.yaml) |
 
-**Giới hạn dưới khi vận hành.** Ngày 28/12/2026, phép thử G8 làm mất chữ số cuối của 60, khiến tổng 66 còn 12 mà hệ thống vẫn nhận. Từ đó hệ thống hỏi thêm khi tổng dưới 1/5 mức thường ngày. Nhóm dùng lại hệ số 5 theo chiều ngược lại. **Không có nghiên cứu chọn giới hạn dưới.** [Phép so F.1](giao-thuc-can-cu.md) và [quyết định 6](giao-thuc-can-cu-bo-sung.md) chỉ xét số quá cao và lỗi gõ thừa số 0. Kết quả không báo nhầm ở bảng trên chỉ áp dụng cho phía cao.
+**Giới hạn dưới khi vận hành.** Ngày 28/12/2026, phép thử G8 làm mất chữ số cuối của 60, khiến tổng 66 còn 12 mà hệ thống vẫn nhận. Từ đó hệ thống hỏi thêm khi tổng dưới 1/5 mức thường ngày. Nhóm dùng lại hệ số 5 theo chiều ngược lại. Ngày 01/01/2027, [phép so riêng cho giới hạn dưới](ket-qua-tot-nhat-khi-nao.md#hai-lựa-chọn-chưa-từng-được-so) cho thấy 1/5 có căn cứ: trong 1.068 ngày, mức này hỏi thừa 6 ngày và bắt được 1.064 lần gõ thiếu chữ số cuối. Không mức nào từ 1/2 đến 1/10 tốt hơn ở cả hai mặt. Kết quả không báo nhầm ở bảng trên vẫn chỉ áp dụng cho phía cao.
 
 **Quy tắc khi tái lập.** Các kết quả đã lưu của S1, S2, B, C, các bảng lỗi và số thao tác của người ở [T7](ket-qua-kiem-tra-do-ben.md) dùng quy tắc cũ cho tổng mới nhất (bằng 0 hoặc trên 5 lần mức nền). `run_policy_study.py` giữ quy tắc đó cho cả `run_fault_study.py`, và `run_method_review.py` cũng dùng quy tắc cũ khi tạo lỗi. A giữ danh sách kiểm tra cũ. Các bảng này không tính những lần xác nhận số thấp theo quy tắc vận hành mới.
 

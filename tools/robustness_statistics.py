@@ -642,7 +642,12 @@ def statistics():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", choices=("statistics", "mcs"), default="statistics")
+    parser.add_argument("--runs", type=Path, default=RUNS,
+                        help="folder with the policy studies R2018_paid and R2019/P and their fault studies R2018_paid_F15 and R2019/F15")
+    parser.add_argument("--artifacts", type=Path, default=ARTIFACTS,
+                        help="artifact folder of the MLflow store that the threshold study wrote to (mlruns)")
     args = parser.parse_args()
+    globals().update(RUNS=args.runs, ARTIFACTS=args.artifacts)
     commit = locked_commit()
     cmd = [sys.executable, "tools/robustness_statistics.py", "--stage", args.stage]
     tables = cached_models(commit) if args.stage == "mcs" else statistics()

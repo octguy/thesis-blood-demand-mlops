@@ -1,0 +1,24 @@
+choice,value,worst_pct,mean_pct,worst_situation,within_0.5_in,within_1_in,within_2_in,in_use,safe_choice
+baseline,none,27.0483,5.92499,drop,4,4,4,False,False
+baseline,28,3.33933,1.60321,stable,2,2,5,False,True
+baseline,90,2.91276,1.22656,drop,1,4,6,True,True
+baseline,180,7.33721,1.65237,drop,3,4,6,False,False
+baseline,365,14.6411,2.84785,drop,3,5,5,False,False
+memory,180,6.17737,4.00764,drop,1,1,1,False,False
+memory,365,2.56832,1.72721,drop,1,1,4,False,False
+memory,730,0.77754,0.552792,drop,3,7,7,False,True
+memory,all,0.471555,0.0673649,weekdays,7,7,7,True,True
+interval,never,1.68915,0.48747,weekdays,5,6,7,False,False
+interval,28,0.0228796,0.00753323,noise,7,7,7,False,True
+interval,90,0.398296,0.108335,drop,7,7,7,True,True
+interval,180,0.776834,0.25487,weekdays,5,7,7,False,True
+alert,never,1.68959,1.07181,stable,1,4,7,False,False
+alert,5,0.685118,0.30774,drop,5,7,7,False,True
+alert,7,1.25113,0.731038,stable,2,4,7,True,False
+alert,9,1.66638,1.01647,stable,2,4,7,False,False
+alert,7 either side,1.01482,0.56918,stable,3,6,7,False,True
+alert,every 28 days,0.0641846,0.0182125,growth,7,7,7,False,True
+range,none,3.49429,1.42302,noise,2,3,5,False,False
+range,28,1.13294,0.796719,stable,1,5,7,False,True
+range,56,0.43684,0.189055,stable,7,7,7,True,True
+range,112,0.418376,0.124238,drop,7,7,7,False,True

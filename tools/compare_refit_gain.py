@@ -99,6 +99,7 @@ if __name__ == "__main__":
     ap.add_argument("csv", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
+    a.out.parent.mkdir(parents=True, exist_ok=True)
     daily, change, boot = public(a.csv)
     ref = pd.read_csv(t.OUT / "T3/daily_losses.csv", index_col="date", parse_dates=True)
     for model in daily["level"].columns.get_level_values(0).unique():

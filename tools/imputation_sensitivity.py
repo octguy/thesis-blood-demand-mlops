@@ -86,6 +86,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("reports/zenodo_imputation_sensitivity.csv"))
     args = ap.parse_args()
     rows = study(args.config)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     rows.to_csv(args.out, index=False)
     print(rows.groupby("rule", sort=False).agg(pinball=("pinball", "mean"), complete=("complete_pinball", "mean"),
                                                change=("pinball_change", "mean"), largest=("largest_forecast_change", "max")))

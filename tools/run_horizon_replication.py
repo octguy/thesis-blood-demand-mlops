@@ -64,6 +64,7 @@ def main():
     ap.add_argument("csv", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     if t.study.file_hash(a.csv) != t.read(t.OUT / "T5/result.yaml")["data_sha256"]:
         raise SystemExit("Expected the public Zenodo CSV")
     raw = t.nightly.sources.load({"name": "zenodo_platelet", "path": str(a.csv), "start_date": "2016-01-01", "nrows": 1461}).demand
