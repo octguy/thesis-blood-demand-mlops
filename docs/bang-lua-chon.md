@@ -86,7 +86,6 @@ Một người với một máy tính có thể làm phần dự báo bằng cro
 ## Phần người khác chưa chạy lại được
 
 - **Khôi phục từ bản sao lưu**: cần gói lịch sử chưa công bố.
-- **T1–T7, T9, T11, T12**: nhóm đã chạy lại và ra trùng, nhưng người ngoài cần tag `robustness-protocol-locked`, hiện chưa có trên GitHub.
 - **T8, O2, O3** (cài lỗi vào phần mềm, diễn tập phục hồi, agent làm theo hướng dẫn): làm tay, không có lệnh chạy lại. Chỉ xem được bản ghi.
 - **Xe buýt và tàu**: trang dữ liệu của Chicago từ chối cả hai máy ở Việt Nam mà nhóm đã thử. Cần nơi tải khác.
 - **Hồng cầu (T10)**: số liệu của bệnh viện, không công bố.
